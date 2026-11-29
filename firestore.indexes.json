@@ -1,0 +1,29 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "rooms",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "memberUids", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "updatedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "rooms",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isPublic", "order": "ASCENDING" },
+        { "fieldPath": "phase", "order": "ASCENDING" },
+        { "fieldPath": "revealedAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "rooms", "fieldPath": "items", "indexes": [] },
+    { "collectionGroup": "rooms", "fieldPath": "participants", "indexes": [] },
+    { "collectionGroup": "rooms", "fieldPath": "reactions", "indexes": [] },
+    { "collectionGroup": "rooms", "fieldPath": "fanVotes", "indexes": [] },
+    { "collectionGroup": "rooms", "fieldPath": "tiers", "indexes": [] },
+    { "collectionGroup": "rooms", "fieldPath": "description", "indexes": [] }
+  ]
+}

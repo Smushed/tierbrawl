@@ -1,0 +1,561 @@
+import crypto from 'node:crypto';
+import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import {
+  TIER_WEIGHTS,
+  type PackCrowdStatsDoc,
+  type RoomDocument,
+  type RoomListItem,
+  type TierKey,
+} from '../../../shared/types.js';
+import { LruCache } from '../cache.js';
+import { getAdminFirestore } from '../firebaseAdmin.js';
+import {
+  roomToListItem,
+  type ClaimGuestResult,
+  type DataStore,
+  type DeletionConfirmationDoc,
+  type MutateRoomOptions,
+  type RoomMutationOutcome,
+  type StoredUserProfile,
+} from './types.js';
+
+const ROOMS_COL = 'rooms';
+const PACK_STATS_COL = 'pack_stats';
+const USERS_COL = 'users';
+const GUEST_LINKS_COL = 'guest_links';
+const DELETIONS_COL = 'deletion_confirmations';
+
+interface NullableCacheEntry<T> {
+  doc: T | null;
+}
+
+function anonVoterHash(key: string): string {
+  return `deleted:${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+}
+
+export class FirestoreStore implements DataStore {
+  private readonly db: Firestore;
+  // Bounded LRU caches with negative caching & monotonic room version guards
+  private readonly roomCache = new LruCache<string, NullableCacheEntry<RoomDocument>>(500, 15_000);
+  private readonly packStatsCache = new LruCache<string, NullableCacheEntry<PackCrowdStatsDoc>>(
+    100,
+    5 * 60_000
+  );
+  private readonly userCache = new LruCache<string, NullableCacheEntry<StoredUserProfile>>(
+    500,
+    60_000
+  );
+  private readonly guestLinkSeen = new LruCache<string, true>(500, 30 * 60_000);
+  private readonly publicRoomsCache = new LruCache<string, RoomListItem[]>(4, 60_000);
+
+  constructor(projectId: string) {
+    this.db = getAdminFirestore(projectId);
+  }
+
+  private setRoomCacheMonotonic(code: string, doc: RoomDocument | null): void {
+    if (!doc) {
+      this.roomCache.set(code, { doc: null }, 15_000);
+      return;
+    }
+    const existing = this.roomCache.get(code)?.doc;
+    if (existing && doc.version < existing.version) {
+      return;
+    }
+    // Shorter TTL during active ranking to minimize multi-instance staleness; longer once revealed
+    const ttlMs = doc.phase === 'revealed' ? 30_000 : 2_000;
+    this.roomCache.set(code, { doc: structuredClone(doc) }, ttlMs);
+  }
+
+  async createRoom(room: RoomDocument): Promise<RoomDocument> {
+    const code = room.code.toUpperCase();
+    const docData: RoomDocument = { ...room, code };
+    const ref = this.db.collection(ROOMS_COL).doc(code);
+    await ref.create(docData);
+    this.setRoomCacheMonotonic(code, docData);
+    return structuredClone(docData);
+  }
+
+  async getRoom(code: string): Promise<RoomDocument | null> {
+    const upper = code.toUpperCase();
+    const cached = this.roomCache.get(upper);
+    if (cached !== undefined) {
+      return cached.doc ? structuredClone(cached.doc) : null;
+    }
+    const snap = await this.db.collection(ROOMS_COL).doc(upper).get();
+    if (!snap.exists) {
+      this.setRoomCacheMonotonic(upper, null);
+      return null;
+    }
+    const data = snap.data() as RoomDocument;
+    this.setRoomCacheMonotonic(upper, data);
+    return structuredClone(data);
+  }
+
+  async mutateRoom<T = void>(
+    code: string,
+    updater: (room: RoomDocument) => RoomMutationOutcome<T> | null,
+    options?: MutateRoomOptions
+  ): Promise<{ room: RoomDocument; result: T } | null> {
+    const upper = code.toUpperCase();
+    const roomRef = this.db.collection(ROOMS_COL).doc(upper);
+    const mayReveal = options?.mayReveal ?? false;
+
+    const txOutcome = await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists) return null;
+      const current = structuredClone(snap.data() as RoomDocument);
+
+      // Only read pack_stats inside transaction on paths that may actually transition ranking -> revealed
+      const packRef =
+        mayReveal && current.phase === 'ranking' && current.packId && !current.crowdStatsApplied
+          ? this.db.collection(PACK_STATS_COL).doc(current.packId)
+          : null;
+      const packSnap = packRef ? await tx.get(packRef) : null;
+
+      const outcome = updater(current);
+      if (!outcome) return null;
+
+      tx.set(roomRef, outcome.room);
+
+      let updatedPackStats: PackCrowdStatsDoc | null = null;
+      if (outcome.crowdDelta && outcome.crowdDelta.itemScores.length > 0 && packRef) {
+        const base: PackCrowdStatsDoc = packSnap?.exists
+          ? structuredClone(packSnap.data() as PackCrowdStatsDoc)
+          : {
+              packId: outcome.crowdDelta.packId,
+              roomsCompleted: 0,
+              soloCompleted: 0,
+              updatedAt: Date.now(),
+              items: {},
+            };
+        base.roomsCompleted += 1;
+        base.updatedAt = Date.now();
+        for (const delta of outcome.crowdDelta.itemScores) {
+          const prev = base.items[delta.itemId] ?? { scoreSum: 0, voteCount: 0 };
+          base.items[delta.itemId] = {
+            scoreSum: prev.scoreSum + delta.scoreSum,
+            voteCount: prev.voteCount + delta.voteCount,
+          };
+        }
+        tx.set(packRef, base);
+        updatedPackStats = base;
+      }
+
+      return { room: outcome.room, result: outcome.result, updatedPackStats };
+    });
+
+    if (!txOutcome) return null;
+
+    this.setRoomCacheMonotonic(upper, txOutcome.room);
+    if (txOutcome.room.isPublic && txOutcome.room.phase === 'revealed') {
+      this.publicRoomsCache.clear();
+    }
+    if (txOutcome.updatedPackStats) {
+      this.packStatsCache.set(txOutcome.updatedPackStats.packId, {
+        doc: structuredClone(txOutcome.updatedPackStats),
+      });
+    }
+
+    return {
+      room: structuredClone(txOutcome.room),
+      result: txOutcome.result,
+    };
+  }
+
+  async deleteRoom(code: string, requesterUid: string): Promise<boolean> {
+    const upper = code.toUpperCase();
+    const ref = this.db.collection(ROOMS_COL).doc(upper);
+    const deleted = await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return false;
+      const data = snap.data() as RoomDocument;
+      if (data.ownerUid !== requesterUid) return false;
+      tx.delete(ref);
+      return true;
+    });
+    if (deleted) {
+      this.setRoomCacheMonotonic(upper, null);
+      this.publicRoomsCache.clear();
+    }
+    return deleted;
+  }
+
+  async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
+    const snap = await this.db
+      .collection(ROOMS_COL)
+      .where('memberUids', 'array-contains', uid)
+      .orderBy('updatedAt', 'desc')
+      .limit(limit)
+      .get();
+
+    return snap.docs.map((doc) => {
+      const data = doc.data() as RoomDocument;
+      this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+      return roomToListItem(data, uid);
+    });
+  }
+
+  async listPublicRevealedRooms(limit = 20): Promise<RoomListItem[]> {
+    const cacheKey = `public:${limit}`;
+    const cached = this.publicRoomsCache.get(cacheKey);
+    if (cached) return structuredClone(cached);
+
+    const snap = await this.db
+      .collection(ROOMS_COL)
+      .where('isPublic', '==', true)
+      .where('phase', '==', 'revealed')
+      .orderBy('revealedAt', 'desc')
+      .limit(limit)
+      .get();
+
+    const list = snap.docs.map((doc) => roomToListItem(doc.data() as RoomDocument, null));
+    this.publicRoomsCache.set(cacheKey, structuredClone(list));
+    return list;
+  }
+
+  async recordGuestRoomLink(guestId: string, roomCode: string): Promise<void> {
+    const upper = roomCode.toUpperCase();
+    const seenKey = `${guestId}:${upper}`;
+    if (this.guestLinkSeen.get(seenKey)) return;
+
+    const ref = this.db.collection(GUEST_LINKS_COL).doc(guestId);
+    // Single merge write using arrayUnion (no read transaction needed!)
+    await ref.set(
+      {
+        roomCodes: FieldValue.arrayUnion(upper),
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+    this.guestLinkSeen.set(seenKey, true);
+  }
+
+  async clearGuestLinks(guestId: string): Promise<void> {
+    await this.db.collection(GUEST_LINKS_COL).doc(guestId).delete().catch(() => {});
+  }
+
+  async claimGuestToAccount(
+    guestId: string,
+    uid: string,
+    displayName: string
+  ): Promise<ClaimGuestResult> {
+    const linkRef = this.db.collection(GUEST_LINKS_COL).doc(guestId);
+    const linkSnap = await linkRef.get();
+    if (!linkSnap.exists) {
+      return { roomsClaimed: 0, votesMigrated: 0, duplicateVotesDropped: 0 };
+    }
+    const rawCodes: string[] = Array.isArray(linkSnap.data()?.roomCodes)
+      ? (linkSnap.data()?.roomCodes as string[])
+      : [];
+    const codes = rawCodes.slice(-50);
+
+    let roomsClaimed = 0;
+    let votesMigrated = 0;
+    let duplicateVotesDropped = 0;
+    const guestKey = `guest:${guestId}`;
+    const uidKey = `uid:${uid}`;
+
+    for (const code of codes) {
+      const res = await this.mutateRoom<{
+        claimed: boolean;
+        migrated: number;
+        dropped: number;
+      }>(code, (room) => {
+        let changed = false;
+        let claimed = false;
+        let migrated = 0;
+        let dropped = 0;
+        if (!Array.isArray(room.auditUids)) room.auditUids = [...room.memberUids];
+
+        const existingUidSeat = room.participants.find((p) => p.uid === uid);
+        const guestSeatIdx = room.participants.findIndex((p) => p.guestId === guestId);
+        if (guestSeatIdx >= 0) {
+          const guestSeat = room.participants[guestSeatIdx]!;
+          if (!existingUidSeat) {
+            guestSeat.uid = uid;
+            guestSeat.guestId = null;
+            if (!guestSeat.displayName && displayName) {
+              guestSeat.displayName = displayName;
+            }
+            if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+            if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+            claimed = true;
+            changed = true;
+          } else {
+            if (Object.keys(guestSeat.placements).length === 0) {
+              room.participants.splice(guestSeatIdx, 1);
+            } else {
+              guestSeat.guestId = null;
+            }
+            changed = true;
+          }
+        }
+
+        // Migrate guest reaction author keys for complete future account deletion
+        for (const rx of room.reactions) {
+          if (rx.authorKey === guestKey) {
+            rx.authorKey = uidKey;
+            if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+            changed = true;
+          }
+        }
+
+        const uidVoteCategories = new Set(
+          room.fanVotes.filter((v) => v.voterKey === uidKey).map((v) => v.category)
+        );
+        const nextVotes = [];
+        for (const vote of room.fanVotes) {
+          if (vote.voterKey === guestKey) {
+            if (uidVoteCategories.has(vote.category)) {
+              dropped += 1;
+              changed = true;
+              continue;
+            }
+            uidVoteCategories.add(vote.category);
+            nextVotes.push({ ...vote, voterKey: uidKey });
+            if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+            migrated += 1;
+            changed = true;
+          } else {
+            nextVotes.push(vote);
+          }
+        }
+
+        if (!changed) return null;
+        room.fanVotes = nextVotes;
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return { room, result: { claimed, migrated, dropped } };
+      });
+
+      if (res) {
+        if (res.result.claimed) roomsClaimed += 1;
+        votesMigrated += res.result.migrated;
+        duplicateVotesDropped += res.result.dropped;
+      }
+    }
+
+    await linkRef.delete().catch(() => {});
+    return { roomsClaimed, votesMigrated, duplicateVotesDropped };
+  }
+
+  async getPackCrowdStats(packId: string): Promise<PackCrowdStatsDoc | null> {
+    const cached = this.packStatsCache.get(packId);
+    if (cached !== undefined) return cached.doc ? structuredClone(cached.doc) : null;
+
+    const snap = await this.db.collection(PACK_STATS_COL).doc(packId).get();
+    if (!snap.exists) {
+      // Negative-cache missing pack stats docs so /api/packs costs 0 reads when warm
+      this.packStatsCache.set(packId, { doc: null });
+      return null;
+    }
+    const data = snap.data() as PackCrowdStatsDoc;
+    this.packStatsCache.set(packId, { doc: structuredClone(data) });
+    return structuredClone(data);
+  }
+
+  async recordSoloPackSubmission(
+    packId: string,
+    placements: Record<string, TierKey>
+  ): Promise<PackCrowdStatsDoc> {
+    const ref = this.db.collection(PACK_STATS_COL).doc(packId);
+    const updated = await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const doc: PackCrowdStatsDoc = snap.exists
+        ? structuredClone(snap.data() as PackCrowdStatsDoc)
+        : {
+            packId,
+            roomsCompleted: 0,
+            soloCompleted: 0,
+            updatedAt: Date.now(),
+            items: {},
+          };
+      doc.soloCompleted += 1;
+      doc.updatedAt = Date.now();
+      for (const [itemId, tier] of Object.entries(placements)) {
+        const prev = doc.items[itemId] ?? { scoreSum: 0, voteCount: 0 };
+        doc.items[itemId] = {
+          scoreSum: prev.scoreSum + TIER_WEIGHTS[tier],
+          voteCount: prev.voteCount + 1,
+        };
+      }
+      tx.set(ref, doc);
+      return doc;
+    });
+
+    this.packStatsCache.set(packId, { doc: structuredClone(updated) });
+    return structuredClone(updated);
+  }
+
+  async getUserProfile(uid: string): Promise<StoredUserProfile | null> {
+    const cached = this.userCache.get(uid);
+    if (cached !== undefined) return cached.doc ? structuredClone(cached.doc) : null;
+
+    const snap = await this.db.collection(USERS_COL).doc(uid).get();
+    if (!snap.exists) {
+      this.userCache.set(uid, { doc: null });
+      return null;
+    }
+    const data = snap.data() as StoredUserProfile;
+    this.userCache.set(uid, { doc: structuredClone(data) });
+    return structuredClone(data);
+  }
+
+  async upsertUserProfile(
+    uid: string,
+    patch: {
+      displayName?: string;
+      email?: string | null;
+      providerIds?: string[];
+      doNotSell?: boolean;
+    }
+  ): Promise<StoredUserProfile> {
+    // Fast-path no-op check against cached/existing profile to avoid redundant Firestore write transactions
+    const existing = await this.getUserProfile(uid);
+    const nextDisplay = patch.displayName ?? existing?.displayName ?? 'Player';
+    const nextEmail = patch.email !== undefined ? patch.email : (existing?.email ?? null);
+    const nextProviders = patch.providerIds ?? existing?.providerIds ?? [];
+    const nextDns =
+      patch.doNotSell !== undefined ? patch.doNotSell : (existing?.doNotSell ?? false);
+
+    if (
+      existing &&
+      existing.displayName === nextDisplay &&
+      existing.email === nextEmail &&
+      existing.doNotSell === nextDns &&
+      existing.providerIds.join(',') === nextProviders.join(',')
+    ) {
+      return existing;
+    }
+
+    const ref = this.db.collection(USERS_COL).doc(uid);
+    const now = Date.now();
+    const next: StoredUserProfile = {
+      uid,
+      displayName: nextDisplay,
+      email: nextEmail,
+      providerIds: nextProviders,
+      doNotSell: nextDns,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await ref.set(next, { merge: true });
+    this.userCache.set(uid, { doc: structuredClone(next) });
+    return structuredClone(next);
+  }
+
+  async deleteAndAnonymizeAccount(
+    uid: string,
+    guestId?: string | null
+  ): Promise<{ roomsAnonymized: number }> {
+    await this.db.collection(USERS_COL).doc(uid).delete().catch(() => {});
+    this.userCache.set(uid, { doc: null });
+
+    const uidKey = `uid:${uid}`;
+    const guestKey = guestId ? `guest:${guestId}` : null;
+    const uidAnon = anonVoterHash(uidKey);
+    const guestAnon = guestKey ? anonVoterHash(guestKey) : null;
+
+    const processedCodes = new Set<string>();
+    let roomsAnonymized = 0;
+
+    const scrubRoomCode = async (code: string) => {
+      if (processedCodes.has(code)) return;
+      processedCodes.add(code);
+
+      const res = await this.mutateRoom<boolean>(code, (room) => {
+        let touched = false;
+        if (room.ownerUid === uid) {
+          room.ownerUid = 'deleted';
+          room.hostDisplayName = 'Deleted User';
+          touched = true;
+        }
+        if (room.memberUids.includes(uid)) {
+          room.memberUids = room.memberUids.filter((id) => id !== uid);
+          touched = true;
+        }
+        if (Array.isArray(room.auditUids) && room.auditUids.includes(uid)) {
+          room.auditUids = room.auditUids.filter((id) => id !== uid);
+          touched = true;
+        }
+        for (const p of room.participants) {
+          if (p.uid === uid || (guestId && p.guestId === guestId)) {
+            p.uid = null;
+            p.guestId = null;
+            p.displayName = 'Deleted User';
+            touched = true;
+          }
+        }
+        for (const r of room.reactions) {
+          if (r.authorKey === uidKey || (guestKey && r.authorKey === guestKey)) {
+            r.authorKey = 'deleted';
+            r.authorName = 'Deleted User';
+            touched = true;
+          }
+        }
+        for (const v of room.fanVotes) {
+          if (v.voterKey === uidKey) {
+            v.voterKey = uidAnon;
+            touched = true;
+          } else if (guestKey && guestAnon && v.voterKey === guestKey) {
+            v.voterKey = guestAnon;
+            touched = true;
+          }
+        }
+        if (!touched) return null;
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return { room, result: true };
+      });
+      if (res?.result) roomsAnonymized += 1;
+    };
+
+    // Paginate cleanly over both auditUids and memberUids (no silent 200-room cap!)
+    for (const field of ['auditUids', 'memberUids'] as const) {
+      let guard = 0;
+      while (guard < 50) {
+        guard += 1;
+        const snap = await this.db
+          .collection(ROOMS_COL)
+          .where(field, 'array-contains', uid)
+          .limit(200)
+          .get();
+        if (snap.empty) break;
+        let progressed = false;
+        for (const doc of snap.docs) {
+          if (!processedCodes.has(doc.id)) {
+            progressed = true;
+            await scrubRoomCode(doc.id);
+          }
+        }
+        if (!progressed || snap.docs.length < 200) break;
+      }
+    }
+
+    // Also scrub any active guest_links for this browser session
+    if (guestId) {
+      const linkRef = this.db.collection(GUEST_LINKS_COL).doc(guestId);
+      const linkSnap = await linkRef.get();
+      if (linkSnap.exists) {
+        const codes = Array.isArray(linkSnap.data()?.roomCodes)
+          ? (linkSnap.data()?.roomCodes as string[])
+          : [];
+        for (const code of codes) {
+          await scrubRoomCode(code);
+        }
+        await linkRef.delete().catch(() => {});
+      }
+    }
+
+    return { roomsAnonymized };
+  }
+
+  async saveDeletionConfirmation(doc: DeletionConfirmationDoc): Promise<void> {
+    await this.db.collection(DELETIONS_COL).doc(doc.confirmationCode).set(doc);
+  }
+
+  async getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null> {
+    const snap = await this.db.collection(DELETIONS_COL).doc(code).get();
+    return snap.exists ? (snap.data() as DeletionConfirmationDoc) : null;
+  }
+}

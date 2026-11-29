@@ -1,0 +1,18 @@
+# TIERLOCK — GCP & Firebase Production Deployment Guide
+
+## $0.00/Month Idle Cost Architecture
+- **Cloud Run (`us-central1`, Node 24)**: `min-instances: 0`, `max-instances: 3`, `concurrency: 80`, `--cpu-throttling`, `--cpu-boost`. Zero VPC connector, zero Cloud NAT, zero static IPv4.
+- **Firestore Standard (`(default)`, `us-central1`)**: Free tier (50k reads / 20k writes / 1 GiB storage per day). All client SDK access is blocked via `firestore.rules` (`allow read, write: if false`); Express Admin SDK serves all data behind bounded 500-entry LRU caches and viewer-scoped `ETag` (`304 Not Modified`).
+- **Firebase Hosting CDN**: Serves `/assets/**` with 1-year `immutable` caching and proxies dynamic HTML + API routes to Cloud Run via `pinTag: true`.
+- **Secret Manager**: Stores the pinned `__session` HMAC secret (`tierlock-session-secret`) with single-region `user-managed` replication.
+- **Zero JSON Service-Account Keys**: Runtime SA `tierlock-runtime@<project>.iam.gserviceaccount.com` uses IAM ADC (`roles/datastore.user`, `roles/firebaseauth.admin`, `roles/iam.serviceAccountTokenCreator`).
+
+## One-Time Setup & Deploy
+1. Copy `.env.gcp.example` to `.env.gcp` and populate project & Firebase Web SDK values.
+2. Run `npm run setup:gcp` to enable APIs, create the runtime service account, provision Firestore & Secret Manager, and deploy rules + auth config.
+3. Run `npm run deploy` to execute `npm run check`, `npm run test:e2e`, build & deploy Cloud Run, verify smoke checks, and publish a pinned Firebase Hosting release.
+
+## Enabling Optional OAuth & AdSense
+- **Discord OAuth2**: Set `DISCORD_CLIENT_ID` and `DISCORD_SECRET_NAME` in `.env.gcp` and add callback URL `https://<project>.web.app/api/auth/discord/callback` in the Discord Developer Portal.
+- **Facebook / Apple / GitHub**: Enable in Firebase Console → Authentication → Sign-in method. For Meta data deletion compliance, point Meta's Data Deletion Callback URL to `https://<project>.web.app/api/auth/facebook/data-deletion` and configure `FACEBOOK_SECRET_NAME`.
+- **Google AdSense**: Set `ADSENSE_CLIENT_ID`, `ADSENSE_LEADERBOARD_SLOT`, `ADSENSE_RECTANGLE_SLOT`, and `ADS_TXT_LINE` in `.env.gcp` and redeploy; CSP headers expand automatically.

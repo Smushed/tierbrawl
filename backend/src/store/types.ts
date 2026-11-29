@@ -1,0 +1,109 @@
+import type {
+  PackCrowdStatsDoc,
+  RoomDocument,
+  RoomListItem,
+  TierKey,
+} from '../../../shared/types.js';
+
+export interface StoredUserProfile {
+  uid: string;
+  displayName: string;
+  email: string | null;
+  providerIds: string[];
+  doNotSell: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DeletionConfirmationDoc {
+  confirmationCode: string;
+  provider: 'facebook' | 'self';
+  providerUserHash?: string;
+  status: 'completed';
+  requestedAt: number;
+  completedAt: number;
+  roomsAnonymized: number;
+}
+
+export interface ClaimGuestResult {
+  roomsClaimed: number;
+  votesMigrated: number;
+  duplicateVotesDropped: number;
+}
+
+export interface RoomMutationOutcome<T = void> {
+  room: RoomDocument;
+  result: T;
+  crowdDelta?: {
+    packId: string;
+    itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>;
+  };
+}
+
+export interface MutateRoomOptions {
+  /** Set true ONLY on paths that may transition phase from ranking -> revealed */
+  mayReveal?: boolean;
+}
+
+export interface DataStore {
+  createRoom(room: RoomDocument): Promise<RoomDocument>;
+  getRoom(code: string): Promise<RoomDocument | null>;
+  mutateRoom<T = void>(
+    code: string,
+    updater: (room: RoomDocument) => RoomMutationOutcome<T> | null,
+    options?: MutateRoomOptions
+  ): Promise<{ room: RoomDocument; result: T } | null>;
+  deleteRoom(code: string, requesterUid: string): Promise<boolean>;
+  listUserRooms(uid: string, limit?: number): Promise<RoomListItem[]>;
+  listPublicRevealedRooms(limit?: number): Promise<RoomListItem[]>;
+
+  recordGuestRoomLink(guestId: string, roomCode: string): Promise<void>;
+  claimGuestToAccount(
+    guestId: string,
+    uid: string,
+    displayName: string
+  ): Promise<ClaimGuestResult>;
+  clearGuestLinks(guestId: string): Promise<void>;
+
+  getPackCrowdStats(packId: string): Promise<PackCrowdStatsDoc | null>;
+  recordSoloPackSubmission(
+    packId: string,
+    placements: Record<string, TierKey>
+  ): Promise<PackCrowdStatsDoc>;
+
+  getUserProfile(uid: string): Promise<StoredUserProfile | null>;
+  upsertUserProfile(
+    uid: string,
+    patch: {
+      displayName?: string;
+      email?: string | null;
+      providerIds?: string[];
+      doNotSell?: boolean;
+    }
+  ): Promise<StoredUserProfile>;
+  deleteAndAnonymizeAccount(
+    uid: string,
+    guestId?: string | null
+  ): Promise<{ roomsAnonymized: number }>;
+
+  saveDeletionConfirmation(doc: DeletionConfirmationDoc): Promise<void>;
+  getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null>;
+}
+
+export function roomToListItem(room: RoomDocument, viewerUid: string | null): RoomListItem {
+  return {
+    code: room.code,
+    title: room.title,
+    category: room.category,
+    packId: room.packId,
+    phase: room.phase,
+    isPublic: room.isPublic,
+    isHost: viewerUid !== null && room.ownerUid === viewerUid,
+    itemCount: room.items.length,
+    participantCount: room.participants.length,
+    lockedCount: room.participants.filter((p) => p.lockedIn).length,
+    createdAt: room.createdAt,
+    updatedAt: room.updatedAt,
+    revealedAt: room.revealedAt,
+  };
+}

@@ -1,0 +1,306 @@
+import type {
+  AppPublicConfig,
+  BallotPlacements,
+  CatalogSuggestion,
+  FanPollCategory,
+  GroupSuggestion,
+  PackCrowdStatsDoc,
+  PrivacyPreferences,
+  ReactionKind,
+  RoomListItem,
+  RoomPublicResponse,
+  SoloCrowdComparison,
+  StarterPack,
+  TierConfig,
+  TierItem,
+  UserProfileSummary,
+} from '../../../shared/types';
+
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+type TokenGetter = () => Promise<string | null>;
+
+let tokenGetter: TokenGetter = async () => null;
+const etagCache = new Map<string, { etag: string; data: unknown }>();
+
+export function setApiTokenGetter(fn: TokenGetter): void {
+  tokenGetter = fn;
+}
+
+export function clearRoomEtagCache(code?: string): void {
+  if (!code) {
+    etagCache.clear();
+    return;
+  }
+  etagCache.delete(`/api/rooms/${code.toUpperCase()}`);
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    body?: unknown;
+    useEtag?: boolean;
+    doNotSellHeader?: boolean;
+  } = {}
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Requested-With': 'TIERLOCK',
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (options.doNotSellHeader) {
+    headers['X-Do-Not-Sell'] = '1';
+  }
+
+  const token = await tokenGetter();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const cached = options.useEtag ? etagCache.get(path) : undefined;
+  if (cached) {
+    headers['If-None-Match'] = cached.etag;
+  }
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (res.status === 304 && cached) {
+    return cached.data as T;
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    parsed = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!res.ok) {
+    const errObj = (parsed?.error as { code?: string; message?: string } | undefined) ?? {};
+    throw new ApiError(
+      res.status,
+      errObj.code ?? 'REQUEST_FAILED',
+      errObj.message ?? `Request failed (${res.status})`
+    );
+  }
+
+  if (options.useEtag) {
+    const etag = res.headers.get('etag');
+    if (etag) {
+      etagCache.set(path, { etag, data: parsed });
+    }
+  }
+
+  return parsed as T;
+}
+
+export interface MeResponse {
+  authenticated: boolean;
+  user: UserProfileSummary | null;
+  hasGuestSession: boolean;
+  privacy: PrivacyPreferences;
+}
+
+export interface PacksDiscoveryResponse {
+  spotlight: {
+    dateKey: string;
+    packId: string;
+    promptHook: string;
+  };
+  packs: Array<
+    StarterPack & {
+      crowdMeta: { roomsCompleted: number; soloCompleted: number };
+    }
+  >;
+  suggestions: GroupSuggestion[];
+}
+
+export interface CreateRoomPayload {
+  title: string;
+  description?: string;
+  category?: string;
+  packId?: string | null;
+  isPublic?: boolean;
+  hostDisplayName?: string;
+  timerSeconds?: number;
+  startTimerImmediately?: boolean;
+  autoRevealWhenAllLocked?: boolean;
+  tiers?: TierConfig[];
+  items: Array<Pick<TierItem, 'name' | 'subtitle' | 'imageUrl'> & { id?: string }>;
+  clonedFromCode?: string | null;
+}
+
+export const api = {
+  getConfig: () => apiFetch<AppPublicConfig>('/api/config'),
+  getMe: () => apiFetch<MeResponse>('/api/me'),
+  deleteMe: () =>
+    apiFetch<{ deleted: boolean; roomsAnonymized: number; confirmationCode: string }>('/api/me', {
+      method: 'DELETE',
+    }),
+  getPrivacy: () => apiFetch<PrivacyPreferences>('/api/privacy'),
+  updatePrivacy: (doNotSell: boolean) =>
+    apiFetch<PrivacyPreferences>('/api/privacy', {
+      method: 'PUT',
+      body: { doNotSell },
+    }),
+  claimGuest: () =>
+    apiFetch<{
+      claimed: boolean;
+      roomsClaimed: number;
+      votesMigrated: number;
+      duplicateVotesDropped: number;
+    }>('/api/auth/claim-guest', { method: 'POST', body: {} }),
+
+  getPacks: () => apiFetch<PacksDiscoveryResponse>('/api/packs'),
+  getPack: (packId: string) =>
+    apiFetch<{ pack: StarterPack; crowdStats: PackCrowdStatsDoc | null }>(
+      `/api/packs/${encodeURIComponent(packId)}`
+    ),
+  scoreSoloPack: (packId: string, placements: BallotPlacements) =>
+    apiFetch<{ comparison: SoloCrowdComparison; crowdStats: PackCrowdStatsDoc }>(
+      `/api/solo/${encodeURIComponent(packId)}/score`,
+      { method: 'POST', body: { placements } }
+    ),
+
+  suggestCatalog: (q: string) =>
+    apiFetch<{ suggestions: CatalogSuggestion[] }>(
+      `/api/catalog/suggest?q=${encodeURIComponent(q)}`
+    ),
+  resolveImages: (queries: string[]) =>
+    apiFetch<{ images: Record<string, string | null> }>('/api/catalog/resolve-images', {
+      method: 'POST',
+      body: { queries },
+    }),
+
+  getMyBoards: () => apiFetch<{ boards: RoomListItem[] }>('/api/my-boards'),
+  getPublicRooms: () => apiFetch<{ rooms: RoomListItem[] }>('/api/rooms/public'),
+
+  createRoom: (payload: CreateRoomPayload) =>
+    apiFetch<{ room: RoomPublicResponse }>('/api/rooms', {
+      method: 'POST',
+      body: payload,
+    }),
+  getRoom: (code: string, useEtag = true) =>
+    apiFetch<{ room: RoomPublicResponse }>(`/api/rooms/${encodeURIComponent(code.toUpperCase())}`, {
+      useEtag,
+    }),
+  deleteRoom: (code: string) =>
+    apiFetch<{ deleted: boolean; code: string }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}`,
+      { method: 'DELETE' }
+    ),
+  joinRoom: (code: string, displayName: string) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/join`,
+      { method: 'POST', body: { displayName } }
+    );
+  },
+  saveBallot: (code: string, placements: BallotPlacements) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/ballot`,
+      { method: 'PUT', body: { placements } }
+    );
+  },
+  lockBallot: (code: string, lockedIn: boolean, placements?: BallotPlacements) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/lock`,
+      { method: 'POST', body: { lockedIn, placements } }
+    );
+  },
+  startTimer: (code: string) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/start-timer`,
+      { method: 'POST', body: {} }
+    );
+  },
+  revealRoom: (code: string) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/reveal`,
+      { method: 'POST', body: {} }
+    );
+  },
+  postReaction: (
+    code: string,
+    payload: {
+      kind: ReactionKind;
+      authorName?: string;
+      targetParticipantId?: string | null;
+      targetItemId?: string | null;
+    }
+  ) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/reactions`,
+      { method: 'POST', body: payload }
+    );
+  },
+  castFanVote: (code: string, category: FanPollCategory, targetParticipantId: string) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/fan-vote`,
+      { method: 'POST', body: { category, targetParticipantId } }
+    );
+  },
+  rematchRoom: (code: string, options?: { title?: string; timerSeconds?: number; isPublic?: boolean }) =>
+    apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/rematch`,
+      { method: 'POST', body: options ?? {} }
+    ),
+};
+
+export function sendTelemetry(
+  event: string,
+  extra?: {
+    roomCode?: string;
+    packId?: string;
+    meta?: Record<string, string | number | boolean | null>;
+  }
+): void {
+  const payload = JSON.stringify({ event, ...extra });
+  void tokenGetter()
+    .then((token) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERLOCK',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      return fetch('/api/telemetry', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: payload,
+        keepalive: true,
+      });
+    })
+    .catch(() => {});
+}

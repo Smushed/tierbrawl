@@ -1,0 +1,380 @@
+import crypto from 'node:crypto';
+import {
+  TIER_WEIGHTS,
+  type PackCrowdStatsDoc,
+  type RoomDocument,
+  type RoomListItem,
+  type TierKey,
+} from '../../../shared/types.js';
+import {
+  roomToListItem,
+  type ClaimGuestResult,
+  type DataStore,
+  type DeletionConfirmationDoc,
+  type MutateRoomOptions,
+  type RoomMutationOutcome,
+  type StoredUserProfile,
+} from './types.js';
+
+function deepClone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function makeRoomConflictError(code: string): Error & { code: string } {
+  const err = new Error(`Room code ${code} already exists`) as Error & { code: string };
+  err.code = 'ALREADY_EXISTS';
+  return err;
+}
+
+function anonVoterHash(key: string): string {
+  return `deleted:${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+}
+
+export class MemoryStore implements DataStore {
+  private readonly rooms = new Map<string, RoomDocument>();
+  private readonly guestLinks = new Map<string, Set<string>>();
+  private readonly packStats = new Map<string, PackCrowdStatsDoc>();
+  private readonly users = new Map<string, StoredUserProfile>();
+  private readonly deletions = new Map<string, DeletionConfirmationDoc>();
+
+  async createRoom(room: RoomDocument): Promise<RoomDocument> {
+    const code = room.code.toUpperCase();
+    if (this.rooms.has(code)) {
+      throw makeRoomConflictError(code);
+    }
+    const copy = deepClone({ ...room, code });
+    this.rooms.set(code, copy);
+    return deepClone(copy);
+  }
+
+  async getRoom(code: string): Promise<RoomDocument | null> {
+    const found = this.rooms.get(code.toUpperCase());
+    return found ? deepClone(found) : null;
+  }
+
+  async mutateRoom<T = void>(
+    code: string,
+    updater: (room: RoomDocument) => RoomMutationOutcome<T> | null,
+    _options?: MutateRoomOptions
+  ): Promise<{ room: RoomDocument; result: T } | null> {
+    const upper = code.toUpperCase();
+    const existing = this.rooms.get(upper);
+    if (!existing) return null;
+
+    const draft = deepClone(existing);
+    const outcome = updater(draft);
+    if (!outcome) return null;
+
+    this.rooms.set(upper, deepClone(outcome.room));
+
+    if (outcome.crowdDelta && outcome.crowdDelta.itemScores.length > 0) {
+      this.applyCrowdDelta(outcome.crowdDelta.packId, outcome.crowdDelta.itemScores, true);
+    }
+
+    return {
+      room: deepClone(outcome.room),
+      result: outcome.result,
+    };
+  }
+
+  async deleteRoom(code: string, requesterUid: string): Promise<boolean> {
+    const upper = code.toUpperCase();
+    const existing = this.rooms.get(upper);
+    if (!existing) return false;
+    if (existing.ownerUid !== requesterUid) return false;
+    this.rooms.delete(upper);
+    return true;
+  }
+
+  async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
+    const items: RoomDocument[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.memberUids.includes(uid) || room.ownerUid === uid) {
+        items.push(room);
+      }
+    }
+    items.sort((a, b) => b.updatedAt - a.updatedAt);
+    return items.slice(0, limit).map((r) => roomToListItem(r, uid));
+  }
+
+  async listPublicRevealedRooms(limit = 20): Promise<RoomListItem[]> {
+    const items: RoomDocument[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.isPublic && room.phase === 'revealed') {
+        items.push(room);
+      }
+    }
+    items.sort((a, b) => (b.revealedAt ?? b.updatedAt) - (a.revealedAt ?? a.updatedAt));
+    return items.slice(0, limit).map((r) => roomToListItem(r, null));
+  }
+
+  async recordGuestRoomLink(guestId: string, roomCode: string): Promise<void> {
+    const upper = roomCode.toUpperCase();
+    let set = this.guestLinks.get(guestId);
+    if (!set) {
+      set = new Set<string>();
+      this.guestLinks.set(guestId, set);
+    }
+    set.add(upper);
+    if (set.size > 50) {
+      const oldest = set.values().next().value;
+      if (oldest) set.delete(oldest);
+    }
+  }
+
+  async clearGuestLinks(guestId: string): Promise<void> {
+    this.guestLinks.delete(guestId);
+  }
+
+  async claimGuestToAccount(
+    guestId: string,
+    uid: string,
+    displayName: string
+  ): Promise<ClaimGuestResult> {
+    const codes = this.guestLinks.get(guestId);
+    if (!codes || codes.size === 0) {
+      return { roomsClaimed: 0, votesMigrated: 0, duplicateVotesDropped: 0 };
+    }
+
+    let roomsClaimed = 0;
+    let votesMigrated = 0;
+    let duplicateVotesDropped = 0;
+
+    const guestKey = `guest:${guestId}`;
+    const uidKey = `uid:${uid}`;
+
+    for (const code of codes) {
+      const room = this.rooms.get(code);
+      if (!room) continue;
+      let changed = false;
+
+      const existingUidSeat = room.participants.find((p) => p.uid === uid);
+      const guestSeatIdx = room.participants.findIndex((p) => p.guestId === guestId);
+
+      if (guestSeatIdx >= 0) {
+        const guestSeat = room.participants[guestSeatIdx]!;
+        if (!existingUidSeat) {
+          guestSeat.uid = uid;
+          guestSeat.guestId = null;
+          if (!guestSeat.displayName && displayName) {
+            guestSeat.displayName = displayName;
+          }
+          if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+          if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+          roomsClaimed += 1;
+          changed = true;
+        } else {
+          // Account already has a seat; drop redundant empty guest seat or unlink without duplicate vote
+          if (Object.keys(guestSeat.placements).length === 0) {
+            room.participants.splice(guestSeatIdx, 1);
+          } else {
+            guestSeat.guestId = null;
+          }
+          changed = true;
+        }
+      }
+
+      // Migrate reactions authored by guest so DELETE /api/me finds & scrubs them
+      for (const rx of room.reactions) {
+        if (rx.authorKey === guestKey) {
+          rx.authorKey = uidKey;
+          if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+          changed = true;
+        }
+      }
+
+      // Migrate fan votes with zero double-voting
+      const nextVotes = [];
+      const uidVoteCategories = new Set(
+        room.fanVotes.filter((v) => v.voterKey === uidKey).map((v) => v.category)
+      );
+      for (const vote of room.fanVotes) {
+        if (vote.voterKey === guestKey) {
+          if (uidVoteCategories.has(vote.category)) {
+            duplicateVotesDropped += 1;
+            changed = true;
+            continue;
+          }
+          uidVoteCategories.add(vote.category);
+          nextVotes.push({ ...vote, voterKey: uidKey });
+          if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+          votesMigrated += 1;
+          changed = true;
+        } else {
+          nextVotes.push(vote);
+        }
+      }
+
+      if (changed) {
+        room.fanVotes = nextVotes;
+        room.version += 1;
+        room.updatedAt = Date.now();
+      }
+    }
+
+    this.guestLinks.delete(guestId);
+    return { roomsClaimed, votesMigrated, duplicateVotesDropped };
+  }
+
+  private applyCrowdDelta(
+    packId: string,
+    itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>,
+    fromRoom: boolean
+  ): PackCrowdStatsDoc {
+    const existing = this.packStats.get(packId) ?? {
+      packId,
+      roomsCompleted: 0,
+      soloCompleted: 0,
+      updatedAt: Date.now(),
+      items: {},
+    };
+    const next = deepClone(existing);
+    if (fromRoom) next.roomsCompleted += 1;
+    else next.soloCompleted += 1;
+    next.updatedAt = Date.now();
+
+    for (const delta of itemScores) {
+      const prev = next.items[delta.itemId] ?? { scoreSum: 0, voteCount: 0 };
+      next.items[delta.itemId] = {
+        scoreSum: prev.scoreSum + delta.scoreSum,
+        voteCount: prev.voteCount + delta.voteCount,
+      };
+    }
+
+    this.packStats.set(packId, next);
+    return deepClone(next);
+  }
+
+  async getPackCrowdStats(packId: string): Promise<PackCrowdStatsDoc | null> {
+    const found = this.packStats.get(packId);
+    return found ? deepClone(found) : null;
+  }
+
+  async recordSoloPackSubmission(
+    packId: string,
+    placements: Record<string, TierKey>
+  ): Promise<PackCrowdStatsDoc> {
+    const deltas = Object.entries(placements).map(([itemId, tier]) => ({
+      itemId,
+      scoreSum: TIER_WEIGHTS[tier],
+      voteCount: 1,
+    }));
+    return this.applyCrowdDelta(packId, deltas, false);
+  }
+
+  async getUserProfile(uid: string): Promise<StoredUserProfile | null> {
+    const found = this.users.get(uid);
+    return found ? deepClone(found) : null;
+  }
+
+  async upsertUserProfile(
+    uid: string,
+    patch: {
+      displayName?: string;
+      email?: string | null;
+      providerIds?: string[];
+      doNotSell?: boolean;
+    }
+  ): Promise<StoredUserProfile> {
+    const existing = this.users.get(uid);
+    const nextDisplay = patch.displayName ?? existing?.displayName ?? 'Player';
+    const nextEmail = patch.email !== undefined ? patch.email : (existing?.email ?? null);
+    const nextProviders = patch.providerIds ?? existing?.providerIds ?? [];
+    const nextDns = patch.doNotSell !== undefined ? patch.doNotSell : (existing?.doNotSell ?? false);
+
+    if (
+      existing &&
+      existing.displayName === nextDisplay &&
+      existing.email === nextEmail &&
+      existing.doNotSell === nextDns &&
+      existing.providerIds.join(',') === nextProviders.join(',')
+    ) {
+      return deepClone(existing);
+    }
+
+    const now = Date.now();
+    const next: StoredUserProfile = {
+      uid,
+      displayName: nextDisplay,
+      email: nextEmail,
+      providerIds: nextProviders,
+      doNotSell: nextDns,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    this.users.set(uid, deepClone(next));
+    return deepClone(next);
+  }
+
+  async deleteAndAnonymizeAccount(
+    uid: string,
+    guestId?: string | null
+  ): Promise<{ roomsAnonymized: number }> {
+    this.users.delete(uid);
+    if (guestId) this.guestLinks.delete(guestId);
+
+    const uidKey = `uid:${uid}`;
+    const guestKey = guestId ? `guest:${guestId}` : null;
+    const uidAnon = anonVoterHash(uidKey);
+    const guestAnon = guestKey ? anonVoterHash(guestKey) : null;
+
+    let roomsAnonymized = 0;
+
+    for (const room of this.rooms.values()) {
+      let touched = false;
+      if (room.ownerUid === uid) {
+        room.ownerUid = 'deleted';
+        room.hostDisplayName = 'Deleted User';
+        touched = true;
+      }
+      if (room.memberUids.includes(uid)) {
+        room.memberUids = room.memberUids.filter((id) => id !== uid);
+        touched = true;
+      }
+      if (room.auditUids?.includes(uid)) {
+        room.auditUids = room.auditUids.filter((id) => id !== uid);
+        touched = true;
+      }
+      for (const p of room.participants) {
+        if (p.uid === uid || (guestId && p.guestId === guestId)) {
+          p.uid = null;
+          p.guestId = null;
+          p.displayName = 'Deleted User';
+          touched = true;
+        }
+      }
+      for (const r of room.reactions) {
+        if (r.authorKey === uidKey || (guestKey && r.authorKey === guestKey)) {
+          r.authorKey = 'deleted';
+          r.authorName = 'Deleted User';
+          touched = true;
+        }
+      }
+      for (const v of room.fanVotes) {
+        if (v.voterKey === uidKey) {
+          v.voterKey = uidAnon;
+          touched = true;
+        } else if (guestKey && guestAnon && v.voterKey === guestKey) {
+          v.voterKey = guestAnon;
+          touched = true;
+        }
+      }
+      if (touched) {
+        room.version += 1;
+        room.updatedAt = Date.now();
+        roomsAnonymized += 1;
+      }
+    }
+
+    return { roomsAnonymized };
+  }
+
+  async saveDeletionConfirmation(doc: DeletionConfirmationDoc): Promise<void> {
+    this.deletions.set(doc.confirmationCode, deepClone(doc));
+  }
+
+  async getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null> {
+    const found = this.deletions.get(code);
+    return found ? deepClone(found) : null;
+  }
+}

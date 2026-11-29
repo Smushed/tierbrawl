@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 100% server-only access via Cloud Run Firebase Admin SDK.
+    // Prevents any client-side reads of unrevealed blind ballots or free-tier read abuse.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

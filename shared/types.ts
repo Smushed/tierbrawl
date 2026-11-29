@@ -1,0 +1,405 @@
+export const TIER_KEYS = ['S', 'A', 'B', 'C', 'D', 'F'] as const;
+export type TierKey = (typeof TIER_KEYS)[number];
+
+export const TIER_WEIGHTS: Record<TierKey, number> = {
+  S: 5,
+  A: 4,
+  B: 3,
+  C: 2,
+  D: 1,
+  F: 0,
+};
+
+export interface TierConfig {
+  key: TierKey;
+  label: string;
+  subtitle: string;
+  color: string;
+  textColor: string;
+}
+
+export const DEFAULT_TIER_CONFIGS: TierConfig[] = [
+  { key: 'S', label: 'S', subtitle: 'APEX', color: '#FF3B5C', textColor: '#FFFFFF' },
+  { key: 'A', label: 'A', subtitle: 'ELITE', color: '#FF8A2B', textColor: '#090B10' },
+  { key: 'B', label: 'B', subtitle: 'SOLID', color: '#FACC15', textColor: '#090B10' },
+  { key: 'C', label: 'C', subtitle: 'MID', color: '#22C55E', textColor: '#090B10' },
+  { key: 'D', label: 'D', subtitle: 'ROUGH', color: '#38BDF8', textColor: '#090B10' },
+  { key: 'F', label: 'F', subtitle: 'TRASH', color: '#64748B', textColor: '#FFFFFF' },
+];
+
+export const TIER_COLOR_SWATCHES = [
+  '#FF3B5C',
+  '#FF8A2B',
+  '#FACC15',
+  '#22C55E',
+  '#38BDF8',
+  '#64748B',
+  '#F43F5E',
+  '#FB923C',
+  '#D9FF3F',
+  '#10B981',
+  '#06B6D4',
+  '#94A3B8',
+] as const;
+
+export const TIMER_PRESETS = [0, 90, 180, 300] as const;
+export type TimerPreset = (typeof TIMER_PRESETS)[number];
+
+export const REACTION_KINDS = ['VALID', 'CRIMINAL', 'BASED', 'RIGGED'] as const;
+export type ReactionKind = (typeof REACTION_KINDS)[number];
+
+export const FAN_POLL_CATEGORIES = ['best', 'unhinged'] as const;
+export type FanPollCategory = (typeof FAN_POLL_CATEGORIES)[number];
+
+export type RoomPhase = 'ranking' | 'revealed';
+
+export interface TierItem {
+  id: string;
+  name: string;
+  subtitle?: string;
+  imageUrl?: string;
+}
+
+export type BallotPlacements = Record<string, TierKey>;
+
+export interface ParticipantRecord {
+  id: string;
+  displayName: string;
+  uid: string | null;
+  guestId: string | null;
+  isHost: boolean;
+  joinedAt: number;
+  lockedIn: boolean;
+  lockedAt: number | null;
+  placements: BallotPlacements;
+  updatedAt: number;
+}
+
+export interface PublicParticipant {
+  id: string;
+  displayName: string;
+  isHost: boolean;
+  isYou: boolean;
+  joinedAt: number;
+  lockedIn: boolean;
+  lockedAt: number | null;
+  placedCount: number;
+  /** ONLY populated when room.phase === 'revealed' */
+  placements?: BallotPlacements;
+}
+
+export interface ReactionChirp {
+  id: string;
+  kind: ReactionKind;
+  authorName: string;
+  authorKey: string;
+  targetParticipantId?: string | null;
+  targetItemId?: string | null;
+  createdAt: number;
+}
+
+export interface FanVoteRecord {
+  voterKey: string;
+  category: FanPollCategory;
+  targetParticipantId: string;
+  createdAt: number;
+}
+
+export interface FanPollSummary {
+  best: Record<string, number>;
+  unhinged: Record<string, number>;
+  totalBestVotes: number;
+  totalUnhingedVotes: number;
+  myVotes: {
+    best: string | null;
+    unhinged: string | null;
+  };
+}
+
+export interface RoomDocument {
+  code: string;
+  title: string;
+  description: string;
+  category: string;
+  packId: string | null;
+  isPublic: boolean;
+  ownerUid: string;
+  hostDisplayName: string;
+  memberUids: string[];
+  /** Includes hosts, participants, and signed-in spectators who reacted or voted (used strictly for complete DELETE /api/me anonymization). */
+  auditUids: string[];
+  autoRevealWhenAllLocked?: boolean;
+  tiers: TierConfig[];
+  items: TierItem[];
+  phase: RoomPhase;
+  timerSeconds: number;
+  timerStartedAt: number | null;
+  timerEndsAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  revealedAt: number | null;
+  crowdStatsApplied: boolean;
+  clonedFromCode: string | null;
+  version: number;
+  participants: ParticipantRecord[];
+  reactions: ReactionChirp[];
+  fanVotes: FanVoteRecord[];
+}
+
+export type ConsensusBadge = 'UNANIMOUS' | 'LOCKED' | 'SPLIT' | 'WARZONE';
+
+export interface ItemPlayerVote {
+  participantId: string;
+  displayName: string;
+  tier: TierKey;
+  score: number;
+  deltaFromMean: number;
+}
+
+export interface ItemConsensus {
+  item: TierItem;
+  poolIndex: number;
+  consensusTier: TierKey | null;
+  mean: number | null;
+  stdDev: number;
+  spread: number;
+  voteCount: number;
+  badge: ConsensusBadge | null;
+  histogram: Record<TierKey, number>;
+  votes: ItemPlayerVote[];
+}
+
+export interface SuperlativeAward {
+  id:
+    | 'biggestHater'
+    | 'biggestGlazer'
+    | 'wildestHotTake'
+    | 'hiveMind'
+    | 'mostPolarizing'
+    | 'unanimousLock';
+  title: string;
+  tag: string;
+  subjectName: string;
+  subjectParticipantId?: string;
+  subjectItemId?: string;
+  metricLabel: string;
+  callout: string;
+}
+
+export interface ParticipantConsensusStats {
+  participantId: string;
+  displayName: string;
+  placedCount: number;
+  averageScore: number;
+  maeFromConsensus: number;
+  contrarianIndex: number;
+  tierCounts: Record<TierKey, number>;
+  wildestPick: {
+    itemId: string;
+    itemName: string;
+    playerTier: TierKey;
+    roomTier: TierKey;
+    roomMean: number;
+    delta: number;
+  } | null;
+}
+
+export interface ConsensusReport {
+  tiers: Record<TierKey, ItemConsensus[]>;
+  unrankedItems: ItemConsensus[];
+  itemsById: Record<string, ItemConsensus>;
+  participantStats: ParticipantConsensusStats[];
+  superlatives: SuperlativeAward[];
+  activeBallotCount: number;
+  totalVotesCast: number;
+  averageAgreementPct: number;
+}
+
+export interface RoomPublicResponse {
+  code: string;
+  title: string;
+  description: string;
+  category: string;
+  packId: string | null;
+  isPublic: boolean;
+  hostDisplayName: string;
+  tiers: TierConfig[];
+  items: TierItem[];
+  phase: RoomPhase;
+  timerSeconds: number;
+  timerStartedAt: number | null;
+  timerEndsAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  revealedAt: number | null;
+  clonedFromCode: string | null;
+  version: number;
+  serverNow: number;
+  viewer: {
+    isAuthenticated: boolean;
+    isHost: boolean;
+    participantId: string | null;
+    displayName: string | null;
+    lockedIn: boolean;
+    placements: BallotPlacements;
+  };
+  progress: {
+    joinedCount: number;
+    lockedCount: number;
+  };
+  participants: PublicParticipant[];
+  /** ONLY present when phase === 'revealed' */
+  consensus: ConsensusReport | null;
+  /** ONLY present when phase === 'revealed' */
+  reactions: ReactionChirp[];
+  /** ONLY present when phase === 'revealed' */
+  reactionCounts: Record<ReactionKind, number>;
+  /** ONLY present when phase === 'revealed' */
+  fanPoll: FanPollSummary | null;
+}
+
+export interface RoomListItem {
+  code: string;
+  title: string;
+  category: string;
+  packId: string | null;
+  phase: RoomPhase;
+  isPublic: boolean;
+  isHost: boolean;
+  itemCount: number;
+  participantCount: number;
+  lockedCount: number;
+  createdAt: number;
+  updatedAt: number;
+  revealedAt: number | null;
+}
+
+export type SuggestionCategory =
+  | 'Sports'
+  | 'Food & Drink'
+  | 'Movies & TV'
+  | 'Gaming & Music'
+  | 'Group Chat Chaos';
+
+export interface PackItemSeed {
+  id: string;
+  name: string;
+  subtitle?: string;
+  wikiTitle?: string;
+  seedMean: number;
+  seedVotes: number;
+}
+
+export interface StarterPack {
+  id: string;
+  slug: string;
+  title: string;
+  shortTitle: string;
+  category: SuggestionCategory;
+  tagline: string;
+  accentColor: string;
+  items: PackItemSeed[];
+}
+
+export interface GroupSuggestion {
+  id: string;
+  title: string;
+  category: SuggestionCategory;
+  tagline: string;
+  timerSeconds: TimerPreset;
+  items: string[];
+}
+
+export interface PackItemCrowdAggregate {
+  scoreSum: number;
+  voteCount: number;
+}
+
+export interface PackCrowdStatsDoc {
+  packId: string;
+  roomsCompleted: number;
+  soloCompleted: number;
+  updatedAt: number;
+  items: Record<string, PackItemCrowdAggregate>;
+}
+
+export interface SoloItemDiff {
+  item: TierItem;
+  playerTier: TierKey | null;
+  playerScore: number | null;
+  crowdTier: TierKey;
+  crowdMean: number;
+  crowdVotes: number;
+  delta: number | null;
+}
+
+export interface SoloCrowdComparison {
+  packId: string;
+  packTitle: string;
+  placedCount: number;
+  totalItems: number;
+  contrarianScore: number;
+  exactTierMatchPct: number;
+  maeVsCrowd: number;
+  agreementLabel: string;
+  agreementSummary: string;
+  wildestTake: {
+    itemId: string;
+    itemName: string;
+    playerTier: TierKey;
+    crowdTier: TierKey;
+    crowdMean: number;
+    delta: number;
+  } | null;
+  crowdTiers: Record<TierKey, SoloItemDiff[]>;
+  playerTiers: Record<TierKey, SoloItemDiff[]>;
+  diffs: SoloItemDiff[];
+}
+
+export interface CatalogSuggestion {
+  name: string;
+  subtitle?: string;
+  imageUrl?: string;
+  source: 'pack' | 'wikipedia';
+}
+
+export interface PrivacyPreferences {
+  doNotSell: boolean;
+  gpcDetected: boolean;
+  commercialSaleEligible: boolean;
+}
+
+export interface AppPublicConfig {
+  appName: string;
+  appOrigin: string;
+  authMode: 'firebase' | 'local';
+  firebase: {
+    apiKey: string;
+    authDomain: string;
+    projectId: string;
+    appId: string;
+  } | null;
+  providers: {
+    google: boolean;
+    discord: boolean;
+    facebook: boolean;
+    apple: boolean;
+    github: boolean;
+    emailPassword: boolean;
+  };
+  adsense: {
+    enabled: boolean;
+    clientId: string | null;
+    leaderboardSlot: string | null;
+    rectangleSlot: string | null;
+  };
+}
+
+export interface UserProfileSummary {
+  uid: string;
+  displayName: string;
+  email: string | null;
+  providerIds: string[];
+  doNotSell: boolean;
+  createdAt?: number;
+}

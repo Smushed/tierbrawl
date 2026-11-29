@@ -1,0 +1,33 @@
+{
+  "name": "tierlock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TIERLOCK — Multiplayer Blind Tier-List & Consensus Reveal War Room",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend && npm run build -w backend",
+    "start": "node dist/backend/src/server.js",
+    "type-check": "npm run type-check -w frontend && npm run type-check -w backend",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "check": "npm run type-check && npm test && npm run build",
+    "setup:gcp": "bash scripts/setup-gcp.sh",
+    "deploy": "bash scripts/deploy-gcp.sh",
+    "smoke:deployment": "node scripts/smoke-deployment.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^24.9.1",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
