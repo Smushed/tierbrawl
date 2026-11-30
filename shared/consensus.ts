@@ -558,7 +558,7 @@ export function computeSoloVsCrowd(
   const contrarianScore = Math.min(100, Math.round((maeVsCrowd / 2.2) * 100));
 
   let agreementLabel = 'CONSENSUS ARCHITECT';
-  let agreementSummary = 'Your ballot tracks tightly with global TIERLOCK crowd averages.';
+  let agreementSummary = 'Your ballot tracks tightly with global Tier Brawl crowd averages.';
   if (contrarianScore >= 72) {
     agreementLabel = 'PURE CHAOS AGENT';
     agreementSummary = 'You woke up and chose maximum group-chat violence against the crowd.';

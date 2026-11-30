@@ -47,7 +47,7 @@ env = {
     'FIREBASE_APP_ID': os.environ['FIREBASE_APP_ID'],
     'APP_ORIGIN': f"https://{os.environ.get('APP_DOMAIN') or (os.environ['GCP_PROJECT_ID'] + '.web.app')}",
 }
-for opt in ('DISCORD_CLIENT_ID', 'ADSENSE_CLIENT_ID', 'ADSENSE_LEADERBOARD_SLOT', 'ADSENSE_RECTANGLE_SLOT', 'ADS_TXT_LINE'):
+for opt in ('APP_DOMAIN', 'DISCORD_CLIENT_ID', 'ADSENSE_CLIENT_ID', 'ADSENSE_LEADERBOARD_SLOT', 'ADSENSE_RECTANGLE_SLOT', 'ADS_TXT_LINE'):
     if os.environ.get(opt):
         env[opt] = os.environ[opt]
 with open(sys.argv[1], 'w') as fh:
@@ -173,7 +173,10 @@ node scripts/smoke-deployment.mjs "$hosting_url"
 
 echo ""
 echo "=================================================================="
-echo "TIERLOCK LIVE DEPLOYMENT VERIFIED!"
+echo "TIER BRAWL LIVE DEPLOYMENT VERIFIED!"
+if [[ -n "${APP_DOMAIN:-}" ]]; then
+  echo "  Custom Domain:       https://${APP_DOMAIN}"
+fi
 echo "  Website (CDN + SSL): $hosting_url"
 echo "  Cloud Run Origin:    $service_url"
 echo "=================================================================="

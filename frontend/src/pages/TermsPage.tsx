@@ -4,13 +4,13 @@ export function TermsPage() {
   return (
     <div className="container page-pad legal-page">
       <span className="eyebrow-tag">PLAIN-ENGLISH TERMS OF SERVICE</span>
-      <h1 className="page-title">TIERLOCK Terms of Service</h1>
+      <h1 className="page-title">Tier Brawl Terms of Service</h1>
       <p className="legal-updated">Effective Date: November 28, 2026</p>
 
       <article className="panel-card legal-prose">
-        <h2>1. What TIERLOCK Is</h2>
+        <h2>1. What Tier Brawl Is</h2>
         <p>
-          TIERLOCK is a free, ad-supported multiplayer blind tier-list and consensus reveal web
+          Tier Brawl is a free, ad-supported multiplayer blind tier-list and consensus reveal web
           application. Signed-in hosts can create rooms with curated packs or custom items; invited
           guests can join with a nickname and rank items simultaneously in secret before the room
           reveals its averaged consensus board and superlatives.
@@ -18,7 +18,7 @@ export function TermsPage() {
 
         <h2>2. Free Ad-Supported &amp; Commercial Digital Media Model</h2>
         <p>
-          We operate TIERLOCK as a free consumer digital media platform supported by display
+          We operate Tier Brawl as a free consumer digital media platform supported by display
           advertising (including Google AdSense when enabled), sponsorships, email and partner
           marketing, audience analytics, and commercial data licensing or sales of aggregated and
           audience-matched activity data as described transparently in our{' '}
@@ -35,7 +35,7 @@ export function TermsPage() {
           <li>
             Do not upload illegal, hateful, harassing, defamatory, malware-laced, or copyright-infringing
             content, and do not attempt to scrape, rate-abuse, bypass blind-phase protections, or
-            disrupt TIERLOCK servers.
+            disrupt Tier Brawl servers.
           </li>
           <li>
             We reserve the right to remove rooms, block abusive IP addresses, or suspend accounts
@@ -46,7 +46,7 @@ export function TermsPage() {
         <h2>4. User-Created Boards &amp; License</h2>
         <p>
           You retain ownership of custom item lists and images you create. By submitting topics,
-          tier rankings, reaction chirps, fan votes, or public boards to TIERLOCK, you grant us a
+          tier rankings, reaction chirps, fan votes, or public boards to Tier Brawl, you grant us a
           worldwide, royalty-free, transferable license to host, display, compute consensus and
           global crowd statistics from, share, analyze, and commercially license or monetize that
           activity data in accordance with our <Link to="/privacy">Privacy Policy</Link>.
@@ -54,9 +54,9 @@ export function TermsPage() {
 
         <h2>5. Disclaimer &amp; Limitation of Liability</h2>
         <p>
-          TIERLOCK is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without warranties
+          Tier Brawl is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without warranties
           of uninterrupted uptime or permanent storage of casual game rooms. To the maximum extent
-          permitted by law, TIERLOCK and its operators are not liable for indirect, incidental, or
+          permitted by law, Tier Brawl and its operators are not liable for indirect, incidental, or
           consequential damages arising from your use of the service.
         </p>
 

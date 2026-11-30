@@ -25,8 +25,9 @@ function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     storageMode: 'memory',
     authMode: 'local',
     appOrigin: 'http://127.0.0.1:4999',
-    gcpProjectId: 'tierlock-test',
-    guestCookieSecret: 'test-tierlock-hmac-secret-key-0123456789abcdef',
+    gcpProjectId: 'tierbrawl-test',
+    appDomain: 'tierbrawl.com',
+    guestCookieSecret: 'test-tierbrawl-hmac-secret-key-0123456789abcdef',
     firebase: null,
     discord: null,
     facebookAppSecret: 'test-fb-app-secret-0123456789',
@@ -70,7 +71,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
     // 1. Unauthenticated host creation is rejected
     const unauthCreate = await fetch(`${srv.baseUrl}/api/rooms`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERLOCK' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
       body: JSON.stringify({
         title: 'Should Fail',
         items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
@@ -144,7 +145,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
     // 5. Guest joins with ZERO signup -> gets signed __session cookie
     const joinRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/join`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERLOCK' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
       body: JSON.stringify({ displayName: 'Jordan' }),
     });
     assert.equal(joinRes.status, 200);
@@ -195,7 +196,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
         Cookie: guestCookie,
       },
       body: JSON.stringify({
@@ -227,7 +228,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
         Cookie: guestCookie,
       },
       body: JSON.stringify({ kind: 'CRIMINAL', targetParticipantId: hostParticipantId }),
@@ -239,7 +240,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
         Cookie: guestCookie,
       },
       body: JSON.stringify({ category: 'best', targetParticipantId: hostParticipantId }),
@@ -248,7 +249,7 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
         Cookie: guestCookie,
       },
       body: JSON.stringify({ category: 'unhinged', targetParticipantId: guestParticipantId }),

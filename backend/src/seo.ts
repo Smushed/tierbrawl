@@ -57,7 +57,7 @@ export function buildPageMeta(
     const code = roomMatch[1]!.toUpperCase();
     if (!room) {
       return {
-        title: `Room ${code} — TIERLOCK`,
+        title: `Room ${code} — Tier Brawl`,
         description: 'Multiplayer blind tier-list and consensus reveal war room.',
         canonicalUrl: `${origin}/r/${code}`,
         ogImageUrl: `${origin}/api/og/default.svg`,
@@ -66,7 +66,7 @@ export function buildPageMeta(
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'WebPage',
-          name: `TIERLOCK Room ${code}`,
+          name: `Tier Brawl Room ${code}`,
           url: `${origin}/r/${code}`,
         },
       };
@@ -75,12 +75,12 @@ export function buildPageMeta(
     const indexable = room.isPublic && room.phase === 'revealed';
     const title =
       room.phase === 'revealed'
-        ? `${room.title} — Consensus Reveal | TIERLOCK`
-        : `${room.title} — Join Blind Tier-List (${code}) | TIERLOCK`;
+        ? `${room.title} — Consensus Reveal | Tier Brawl`
+        : `${room.title} — Join Blind Tier-List (${code}) | Tier Brawl`;
     const description =
       room.phase === 'revealed'
         ? `${room.participants.length} players locked in blind on "${room.title}". View the averaged S–F consensus tier board, superlatives, and wildest hot takes.`
-        : `Join "${room.title}" on TIERLOCK (${room.items.length} items). Rank S–F in total secrecy with zero signup required.`;
+        : `Join "${room.title}" on Tier Brawl (${room.items.length} items). Rank S–F in total secrecy with zero signup required.`;
 
     const jsonLd: Record<string, unknown> = indexable
       ? {
@@ -120,8 +120,8 @@ export function buildPageMeta(
     const pack = getStarterPack(soloMatch[1]!);
     if (pack) {
       return {
-        title: `${pack.title} — Solo vs. Global Crowd Tier List | TIERLOCK`,
-        description: `Rank ${pack.items.length} ${pack.title} contenders S–F and compare your ballot against global TIERLOCK crowd averages.`,
+        title: `${pack.title} — Solo vs. Global Crowd Tier List | Tier Brawl`,
+        description: `Rank ${pack.items.length} ${pack.title} contenders S–F and compare your ballot against global Tier Brawl crowd averages.`,
         canonicalUrl: `${origin}/solo/${pack.slug}`,
         ogImageUrl: `${origin}/api/og/pack/${pack.slug}.svg`,
         robots: 'index, follow',
@@ -139,7 +139,7 @@ export function buildPageMeta(
 
   if (cleanPath === '/packs') {
     return {
-      title: 'Curated Tier-List Packs & Group Chat Topics | TIERLOCK',
+      title: 'Curated Tier-List Packs & Group Chat Topics | Tier Brawl',
       description:
         'Browse 12+ starter packs and 18+ ready-to-rank multiplayer debate boards across sports, fast food, movies, video games, snacks, and group chat chaos.',
       canonicalUrl: `${origin}/packs`,
@@ -149,7 +149,7 @@ export function buildPageMeta(
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
-        name: 'TIERLOCK Starter Packs',
+        name: 'Tier Brawl Starter Packs',
         url: `${origin}/packs`,
       },
     };
@@ -157,7 +157,7 @@ export function buildPageMeta(
 
   if (cleanPath === '/create') {
     return {
-      title: 'Create Blind Tier-List War Room | TIERLOCK',
+      title: 'Create Blind Tier-List War Room | Tier Brawl',
       description:
         'Launch a 6-character invite multiplayer tier-list war room in 30 seconds with custom tiers, countdown clocks, and blind reveal consensus math.',
       canonicalUrl: `${origin}/create`,
@@ -167,7 +167,7 @@ export function buildPageMeta(
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
-        name: 'Create TIERLOCK Room',
+        name: 'Create Tier Brawl Room',
         url: `${origin}/create`,
       },
     };
@@ -175,7 +175,7 @@ export function buildPageMeta(
 
   if (cleanPath === '/my-boards') {
     return {
-      title: 'My Boards — TIERLOCK',
+      title: 'My Boards — Tier Brawl',
       description: 'Saved and hosted multiplayer blind tier-list war rooms.',
       canonicalUrl: `${origin}/my-boards`,
       ogImageUrl: `${origin}/api/og/default.svg`,
@@ -192,9 +192,9 @@ export function buildPageMeta(
 
   if (cleanPath === '/privacy') {
     return {
-      title: 'Privacy Policy & Your Privacy Choices | TIERLOCK',
+      title: 'Privacy Policy & Your Privacy Choices | Tier Brawl',
       description:
-        'Plain-English TIERLOCK privacy policy, commercial logging and advertising disclosure, CCPA/CPRA Do Not Sell toggle, and self-service account deletion.',
+        'Plain-English Tier Brawl privacy policy, commercial logging and advertising disclosure, CCPA/CPRA Do Not Sell toggle, and self-service account deletion.',
       canonicalUrl: `${origin}/privacy`,
       ogImageUrl: `${origin}/api/og/default.svg`,
       robots: 'index, follow',
@@ -202,7 +202,7 @@ export function buildPageMeta(
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
-        name: 'TIERLOCK Privacy Policy',
+        name: 'Tier Brawl Privacy Policy',
         url: `${origin}/privacy`,
       },
     };
@@ -210,8 +210,8 @@ export function buildPageMeta(
 
   if (cleanPath === '/terms') {
     return {
-      title: 'Terms of Service | TIERLOCK',
-      description: 'Plain-English TIERLOCK terms of service, content guidelines, and ad-supported commercial terms.',
+      title: 'Terms of Service | Tier Brawl',
+      description: 'Plain-English Tier Brawl terms of service, content guidelines, and ad-supported commercial terms.',
       canonicalUrl: `${origin}/terms`,
       ogImageUrl: `${origin}/api/og/default.svg`,
       robots: 'index, follow',
@@ -219,7 +219,7 @@ export function buildPageMeta(
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebPage',
-        name: 'TIERLOCK Terms of Service',
+        name: 'Tier Brawl Terms of Service',
         url: `${origin}/terms`,
       },
     };
@@ -227,7 +227,7 @@ export function buildPageMeta(
 
   // Default Home
   return {
-    title: 'TIERLOCK — Multiplayer Blind Tier-List & Consensus Reveal',
+    title: 'Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal',
     description:
       'Rank anything S–F simultaneously in secret with friends, then reveal the averaged group consensus board, superlatives, and who holds the wildest hot take.',
     canonicalUrl: `${origin}/`,
@@ -237,7 +237,7 @@ export function buildPageMeta(
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
-      name: 'TIERLOCK',
+      name: 'Tier Brawl',
       applicationCategory: 'GameApplication',
       operatingSystem: 'Any',
       url: `${origin}/`,
@@ -277,7 +277,7 @@ export function injectSeoIntoHtml(
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
     `<meta name="robots" content="${escapeHtml(meta.robots)}" />`,
     `<link rel="canonical" href="${escapeHtml(meta.canonicalUrl)}" />`,
-    `<meta property="og:site_name" content="TIERLOCK" />`,
+    `<meta property="og:site_name" content="Tier Brawl" />`,
     `<meta property="og:type" content="${escapeHtml(meta.ogType)}" />`,
     `<meta property="og:title" content="${escapeHtml(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
@@ -340,8 +340,8 @@ export function renderDefaultOgSvg(): string {
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#090B10"/>
   <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="64" width="218" height="36" rx="4" fill="#D9FF3F"/>
-  <text x="80" y="89" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="2">TIERLOCK WAR ROOM</text>
+  <rect x="64" y="64" width="248" height="36" rx="4" fill="#D9FF3F"/>
+  <text x="80" y="89" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="2">TIER BRAWL WAR ROOM</text>
   <text x="64" y="168" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="58" font-weight="900" letter-spacing="-1">MULTIPLAYER BLIND TIER-LISTS</text>
   <text x="64" y="216" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="26" font-weight="500">Rank S–F in total secret with friends. Reveal group consensus &amp; wildest hot takes.</text>
   ${rowsMarkup}
@@ -398,8 +398,8 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <rect width="1200" height="630" fill="#090B10"/>
   <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="58" width="290" height="36" rx="4" fill="#D9FF3F"/>
-  <text x="80" y="83" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="900" letter-spacing="1.5">TIERLOCK • GLOBAL CROWD</text>
+  <rect x="64" y="58" width="320" height="36" rx="4" fill="#D9FF3F"/>
+  <text x="80" y="83" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="900" letter-spacing="1.5">TIER BRAWL • GLOBAL CROWD</text>
   <text x="1136" y="84" text-anchor="end" fill="#94A3B8" font-family="monospace" font-size="18" font-weight="700">${pack.items.length} CONTENDERS • ${escapeXml(pack.category.toUpperCase())}</text>
   <text x="64" y="162" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="900">${escapeXml(truncateText(pack.title, 34))}</text>
   <text x="64" y="210" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="24">${escapeXml(truncateText(pack.tagline, 78))}</text>
@@ -425,7 +425,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
   <rect x="64" y="328" width="1072" height="122" rx="10" fill="#10141D" stroke="#2B364C" stroke-width="2"/>
   <text x="104" y="382" fill="#D9FF3F" font-family="monospace" font-size="30" font-weight="800">${lockedCount}/${room.participants.length} RANKED &amp; LOCKED IN</text>
   <text x="104" y="424" fill="#CBD5E1" font-family="system-ui, -apple-system, sans-serif" font-size="23">All ballots are sealed on the server until Consensus Reveal. Click to lock your tiers.</text>
-  <text x="64" y="554" fill="#64748B" font-family="monospace" font-size="20" font-weight="700">TIERLOCK // MULTIPLAYER BLIND TIER-LIST WAR ROOM</text>
+  <text x="64" y="554" fill="#64748B" font-family="monospace" font-size="20" font-weight="700">TIER BRAWL // MULTIPLAYER BLIND TIER-LIST WAR ROOM</text>
 </svg>`;
   }
 
@@ -526,5 +526,5 @@ export function renderAdsTxt(config: AppConfig): string {
     const pubId = config.adsense.clientId.replace(/^ca-/, '');
     return `google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`;
   }
-  return '# TIERLOCK ads.txt — configure ADS_TXT_LINE or ADSENSE_CLIENT_ID when AdSense is active\n';
+  return '# Tier Brawl (tierbrawl.com) ads.txt — configure ADS_TXT_LINE or ADSENSE_CLIENT_ID when AdSense is active\n';
 }

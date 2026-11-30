@@ -8,6 +8,7 @@ export interface AppConfig {
   storageMode: 'memory' | 'firestore';
   authMode: 'local' | 'firebase';
   appOrigin: string;
+  appDomain: string | null;
   gcpProjectId: string;
   guestCookieSecret: string;
   firebase: {
@@ -46,15 +47,21 @@ export function loadConfig(): AppConfig {
   const authModeRaw = cleanEnv('AUTH_MODE') || (isProd ? 'firebase' : 'local');
   const authMode: 'local' | 'firebase' = authModeRaw === 'firebase' ? 'firebase' : 'local';
 
-  const gcpProjectId = cleanEnv('GCP_PROJECT_ID') || cleanEnv('FIREBASE_PROJECT_ID') || 'tierlock-live';
+  const gcpProjectId =
+    cleanEnv('GCP_PROJECT_ID') || cleanEnv('FIREBASE_PROJECT_ID') || 'tierbrawl-live';
+  const appDomain = cleanEnv('APP_DOMAIN') || null;
   const appOrigin = (
     cleanEnv('APP_ORIGIN') ||
-    (isProd ? `https://${gcpProjectId}.web.app` : `http://localhost:${port}`)
+    (isProd
+      ? appDomain
+        ? `https://${appDomain}`
+        : `https://${gcpProjectId}.web.app`
+      : `http://localhost:${port}`)
   ).replace(/\/+$/, '');
 
   const guestCookieSecret =
     cleanEnv('GUEST_COOKIE_SECRET') ||
-    (isProd ? '' : 'dev-tierlock-hmac-secret-do-not-use-in-prod-9f4c2a1b8e7d');
+    (isProd ? '' : 'dev-tierbrawl-hmac-secret-do-not-use-in-prod-9f4c2a1b8e7d');
 
   // Strict production & Firestore safety guardrails
   if (authMode === 'local' && storageMode === 'firestore') {
@@ -108,6 +115,7 @@ export function loadConfig(): AppConfig {
     storageMode,
     authMode,
     appOrigin,
+    appDomain,
     gcpProjectId,
     guestCookieSecret,
     firebase,
@@ -125,7 +133,7 @@ export function loadConfig(): AppConfig {
 export function getPublicConfig(config: AppConfig): AppPublicConfig {
   const fbActive = config.authMode === 'firebase' && config.firebase !== null;
   return {
-    appName: 'TIERLOCK',
+    appName: 'Tier Brawl',
     appOrigin: config.appOrigin,
     authMode: config.authMode,
     firebase: config.firebase,

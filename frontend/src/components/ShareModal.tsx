@@ -131,15 +131,15 @@ export function ShareModal({
         : shareUrl;
 
   const headline = room
-    ? `TIERLOCK Consensus: ${room.title} — see who dropped the wildest hot take`
+    ? `Tier Brawl Consensus: ${room.title} — see who dropped the wildest hot take`
     : soloComparison
-      ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (TIERLOCK)`
-      : 'TIERLOCK Tier List';
+      ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (Tier Brawl)`
+      : 'Tier Brawl Tier List';
 
   const socialUrls = buildSocialShareUrls(headline, shareUrl);
   const filename = room
-    ? `tierlock-${room.code.toLowerCase()}-${posterMode}.png`
-    : `tierlock-solo-${soloComparison?.packId ?? 'board'}.png`;
+    ? `tierbrawl-${room.code.toLowerCase()}-${posterMode}.png`
+    : `tierbrawl-solo-${soloComparison?.packId ?? 'board'}.png`;
 
   const flashStatus = (msg: string) => {
     setStatusMsg('');
@@ -245,7 +245,7 @@ export function ShareModal({
           {rendering ? (
             <div className="poster-loading">Rendering 1200px PNG Poster…</div>
           ) : previewUrl ? (
-            <img src={previewUrl} alt="Generated TIERLOCK tier-list poster" />
+            <img src={previewUrl} alt="Generated Tier Brawl tier-list poster" />
           ) : (
             <div className="poster-loading">Preview unavailable</div>
           )}

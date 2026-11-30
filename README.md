@@ -1,8 +1,8 @@
-# TIERLOCK — Multiplayer Blind Tier-List & Consensus Reveal
+# Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal
 
-**Lock your tiers in secret. Expose the worst takes.**
+**Lock your tiers in secret. Expose the worst takes.** — Live at **https://tierbrawl.com**
 
-TIERLOCK is a fast, competitive multiplayer tier-list war room where a group ranks 15–30 items simultaneously in complete secrecy and reveals their mathematically averaged consensus board, broadcast superlatives, ballot comparison matrix, and shareable 1200px PNG posters.
+Tier Brawl is a fast, competitive multiplayer tier-list war room where a group ranks 15–30 items simultaneously in complete secrecy and reveals their mathematically averaged consensus board, broadcast superlatives, ballot comparison matrix, and shareable 1200px PNG posters.
 
 ## Key Features
 - **30-Second Multiplayer Setup**: Signed-in hosts pick from 12 curated Starter Packs (25–28 items each), 18 Ready-to-Rank Group Chat Suggestions, or build a custom list via Smart Autocomplete (local index + Wikimedia thumbnails), bulk paste, and client-side `112×112` WebP image crop/upload.

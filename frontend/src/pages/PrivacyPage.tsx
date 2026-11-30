@@ -109,8 +109,8 @@ export function PrivacyPage() {
       <article className="panel-card legal-prose">
         <h2>1. Data We Collect &amp; Log</h2>
         <p>
-          We run TIERLOCK as a free ad-supported media platform and keep transparent structured
-          application and commercial event logs. When you use TIERLOCK, we collect and log:
+          We run Tier Brawl as a free ad-supported media platform and keep transparent structured
+          application and commercial event logs. When you use Tier Brawl, we collect and log:
         </p>
         <ul>
           <li>
@@ -133,7 +133,7 @@ export function PrivacyPage() {
 
         <h2>2. How We Use, Monetize &amp; Share Data</h2>
         <p>
-          In plain English: TIERLOCK is free to play because we monetize the platform through normal
+          In plain English: Tier Brawl is free to play because we monetize the platform through normal
           digital media business channels. Unless you opt out using the{' '}
           <strong>Do Not Sell or Share</strong> control above (or send a <code>Sec-GPC: 1</code>{' '}
           signal), we may use, license, share, or sell collected audience, preference, and activity
@@ -185,7 +185,7 @@ export function PrivacyPage() {
           <AlertTriangle size={18} aria-hidden="true" /> Instant Self-Service Account Deletion
         </h2>
         <p>
-          Delete your TIERLOCK account immediately. We remove your user profile, revoke your
+          Delete your Tier Brawl account immediately. We remove your user profile, revoke your
           authentication credentials, clear your session cookie, and anonymize your display name to
           &ldquo;Deleted User&rdquo; across all rooms you hosted or joined.
         </p>

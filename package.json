@@ -1,9 +1,9 @@
 {
-  "name": "tierlock",
+  "name": "tierbrawl",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TIERLOCK — Multiplayer Blind Tier-List & Consensus Reveal War Room",
+  "description": "Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal War Room",
   "engines": {
     "node": ">=24"
   },

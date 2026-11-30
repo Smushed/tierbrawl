@@ -153,7 +153,7 @@ export function buildRoomPosterInput(
         headline: a.subjectName,
         detail: a.callout,
       })),
-      footerRight: `TIERLOCK // ROOM ${room.code}`,
+      footerRight: `TIER BRAWL // ROOM ${room.code}`,
     };
   }
 
@@ -214,7 +214,7 @@ export function buildRoomPosterInput(
     tiers: room.tiers,
     rows,
     callouts,
-    footerRight: `TIERLOCK // ROOM ${room.code}`,
+    footerRight: `TIER BRAWL // ROOM ${room.code}`,
   };
 }
 
@@ -233,7 +233,7 @@ export function buildSoloPosterInput(comparison: SoloCrowdComparison): PosterInp
     {
       tag: 'CROWD VERDICT',
       headline: `${comparison.agreementLabel} (${comparison.contrarianScore}/100)`,
-      detail: `${comparison.exactTierMatchPct}% exact match vs global TIERLOCK crowd averages.`,
+      detail: `${comparison.exactTierMatchPct}% exact match vs global Tier Brawl crowd averages.`,
     },
   ];
   if (comparison.wildestTake) {
@@ -253,7 +253,7 @@ export function buildSoloPosterInput(comparison: SoloCrowdComparison): PosterInp
     tiers: DEFAULT_TIER_CONFIGS,
     rows,
     callouts,
-    footerRight: `TIERLOCK // SOLO/${comparison.packId.toUpperCase()}`,
+    footerRight: `TIER BRAWL // SOLO/${comparison.packId.toUpperCase()}`,
   };
 }
 
@@ -514,7 +514,7 @@ export async function renderPosterCanvas(
   ctx.fillText('LOCK YOUR TIERS IN SECRET. EXPOSE THE WORST TAKES.', padX, footY);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#D9FF3F';
-  ctx.fillText(window.location.host || 'TIERLOCK', width - padX, footY);
+  ctx.fillText(window.location.host || 'tierbrawl.com', width - padX, footY);
   ctx.textAlign = 'left';
 
   const blob = await new Promise<Blob>((resolve, reject) => {

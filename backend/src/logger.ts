@@ -108,7 +108,7 @@ export function logCommercialEvent(payload: CommercialEventPayload): void {
   const rawEntry: Record<string, unknown> = {
     severity,
     timestamp: new Date().toISOString(),
-    service: 'tierlock',
+    service: 'tierbrawl',
     event: payload.event,
     requestId: payload.requestId ?? null,
     ip: payload.ip ?? null,

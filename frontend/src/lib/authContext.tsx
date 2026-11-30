@@ -14,7 +14,7 @@ import {
   subscribeFirebaseAuth,
 } from './firebase';
 
-const LOCAL_USER_STORAGE_KEY = 'tierlock_local_user_v1';
+const LOCAL_USER_STORAGE_KEY = 'tierbrawl_local_user_v1';
 
 interface LocalAuthUser {
   uid: string;
@@ -45,7 +45,7 @@ function readStoredLocalUser(): LocalAuthUser | null {
       return {
         uid: parsed.uid,
         displayName: parsed.displayName,
-        email: typeof parsed.email === 'string' ? parsed.email : `${parsed.uid}@tierlock.local`,
+        email: typeof parsed.email === 'string' ? parsed.email : `${parsed.uid}@tierbrawl.local`,
       };
     }
     return null;
@@ -186,7 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInLocalHelper = useCallback(
     async (email: string, displayName?: string) => {
-      const cleanEmail = email.trim().toLowerCase() || 'host@tierlock.local';
+      const cleanEmail = email.trim().toLowerCase() || 'host@tierbrawl.local';
       const baseName =
         displayName?.trim() || cleanEmail.split('@')[0]?.replace(/[^a-zA-Z0-9 _-]/g, '') || 'Host';
       const uid = `local-${cleanEmail.replace(/[^a-z0-9]/g, '').slice(0, 24) || 'user'}`;
@@ -206,7 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInProvider = useCallback(
     async (provider: 'google' | 'facebook' | 'apple' | 'github') => {
       if (config?.authMode === 'local') {
-        await signInLocalHelper(`${provider}.player@tierlock.local`, `${provider.toUpperCase()} Host`);
+        await signInLocalHelper(`${provider}.player@tierbrawl.local`, `${provider.toUpperCase()} Host`);
         closeAuthModal();
         return;
       }

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Lock, ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Swords } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 
 export function Footer() {
@@ -10,8 +10,8 @@ export function Footer() {
       <div className="container footer-inner">
         <div className="footer-brand">
           <div className="footer-brand-row">
-            <Lock size={14} aria-hidden="true" />
-            <strong>TIERLOCK</strong>
+            <Swords size={14} aria-hidden="true" />
+            <strong>TIER BRAWL</strong>
             <span className="footer-sep">//</span>
             <span>Multiplayer Blind Tier-List &amp; Consensus War Room</span>
           </div>

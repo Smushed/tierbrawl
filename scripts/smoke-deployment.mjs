@@ -31,7 +31,7 @@ async function main() {
     const res = await fetch(`${baseUrl}/api/config`);
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.equal(json.appName, 'TIERLOCK');
+    assert.equal(json.appName, 'Tier Brawl');
     assert.equal(json.authMode, 'firebase');
     assert.ok(json.firebase?.apiKey);
   });
@@ -40,7 +40,7 @@ async function main() {
     const res = await fetch(`${baseUrl}/`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /<title>TIERLOCK/i);
+    assert.match(html, /<title>Tier Brawl/i);
     assert.match(html, /og:image/);
     assert.match(html, /application\/ld\+json/);
   });
@@ -90,7 +90,7 @@ async function main() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
       },
       body: JSON.stringify({
         title: 'Smoke Guard',

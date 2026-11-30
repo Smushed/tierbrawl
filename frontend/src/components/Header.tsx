@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, FolderKanban, Lock, LogIn, LogOut, Plus } from 'lucide-react';
+import { ArrowRight, FolderKanban, LogIn, LogOut, Plus, Swords } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 
 export function Header() {
@@ -21,11 +21,11 @@ export function Header() {
     <header className="site-header">
       <div className="container header-inner">
         <div className="header-left">
-          <Link to="/" className="brand-mark" aria-label="TIERLOCK Home">
+          <Link to="/" className="brand-mark" aria-label="Tier Brawl Home">
             <span className="brand-emblem" aria-hidden="true">
-              <Lock size={15} strokeWidth={2.75} />
+              <Swords size={15} strokeWidth={2.75} />
             </span>
-            <span className="brand-wordmark">TIERLOCK</span>
+            <span className="brand-wordmark">TIER BRAWL</span>
             <span className="brand-tag">LIVE</span>
           </Link>
 

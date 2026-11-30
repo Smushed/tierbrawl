@@ -75,7 +75,7 @@ export function HomePage() {
             </h1>
             <p className="hero-lead">
               Drop a 6-character link in Discord or the group chat. Everyone ranks 15–30 items S–F
-              simultaneously with zero peeking, then TIERLOCK reveals the averaged consensus board,
+              simultaneously with zero peeking, then Tier Brawl reveals the averaged consensus board,
               Wildest Hot Take, Biggest Hater, and Ballot Comparison Matrix.
             </p>
 
@@ -196,7 +196,7 @@ export function HomePage() {
       </section>
 
       {/* 3-Step Flow Strip */}
-      <section className="container flow-strip" aria-label="How TIERLOCK works">
+      <section className="container flow-strip" aria-label="How Tier Brawl works">
         <div className="flow-card">
           <div className="flow-num">01</div>
           <div>

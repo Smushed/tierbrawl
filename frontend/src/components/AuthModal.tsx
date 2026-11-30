@@ -69,7 +69,7 @@ export function AuthModal() {
       <div className="dialog-header">
         <div className="dialog-title-wrap">
           <span className="dialog-eyebrow">
-            <Lock size={13} aria-hidden="true" /> TIERLOCK ACCOUNT
+            <Lock size={13} aria-hidden="true" /> TIER BRAWL ACCOUNT
           </span>
           <h1 id="auth-dialog-title">
             {mode === 'signup'

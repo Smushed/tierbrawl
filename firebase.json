@@ -8,7 +8,7 @@
       "anonymous": false,
       "emailPassword": true,
       "googleSignIn": {
-        "oAuthBrandDisplayName": "TIERLOCK",
+        "oAuthBrandDisplayName": "Tier Brawl",
         "supportEmail": "smushedcode@gmail.com"
       }
     }
@@ -44,7 +44,7 @@
       {
         "source": "**",
         "run": {
-          "serviceId": "tierlock",
+          "serviceId": "tierbrawl",
           "region": "us-central1",
           "pinTag": true
         }

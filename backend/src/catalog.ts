@@ -4,7 +4,7 @@ import { GROUP_SUGGESTIONS } from '../../shared/suggestions.js';
 import type { CatalogSuggestion } from '../../shared/types.js';
 import { LruCache } from './cache.js';
 
-const WIKI_USER_AGENT = 'TIERLOCK/1.0 (https://tierlock-live.web.app; smushedcode@gmail.com)';
+const WIKI_USER_AGENT = 'TierBrawl/1.0 (https://tierbrawl.com; smushedcode@gmail.com)';
 
 interface LocalIndexEntry {
   name: string;

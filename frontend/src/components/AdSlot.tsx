@@ -67,7 +67,7 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
       ) : (
         <div className="house-sponsor">
           <div className="house-sponsor-copy">
-            <span className="house-badge">TIERLOCK STUDIO</span>
+            <span className="house-badge">TIER BRAWL STUDIO</span>
             {!showHostPromo ? (
               <p>
                 <strong>Test your takes solo right now.</strong> Rank 25+ curated contenders and see

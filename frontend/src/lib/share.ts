@@ -99,7 +99,7 @@ export function buildRoomDiscordSummary(
   shareUrl: string
 ): string {
   const lines: string[] = [
-    `🏆 **TIERLOCK CONSENSUS: ${room.title.toUpperCase()}**`,
+    `🏆 **TIER BRAWL CONSENSUS: ${room.title.toUpperCase()}**`,
     `${room.consensus.activeBallotCount} blind ballots • ${room.consensus.averageAgreementPct}% room agreement`,
     '',
   ];
@@ -129,7 +129,7 @@ export function buildSoloDiscordSummary(
   shareUrl: string
 ): string {
   const lines: string[] = [
-    `🎯 **TIERLOCK SOLO VERDICT: ${comparison.packTitle.toUpperCase()}**`,
+    `🎯 **TIER BRAWL SOLO VERDICT: ${comparison.packTitle.toUpperCase()}**`,
     `Verdict: **${comparison.agreementLabel}** (Contrarian Index ${comparison.contrarianScore}/100 • ${comparison.exactTierMatchPct}% crowd match)`,
     '',
   ];

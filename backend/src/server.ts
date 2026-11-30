@@ -17,7 +17,7 @@ const server = app.listen(config.port, '0.0.0.0', () => {
       `${JSON.stringify({
         severity: 'INFO',
         event: 'server.started',
-        service: 'tierlock',
+        service: 'tierbrawl',
         port: config.port,
         storageMode: config.storageMode,
         authMode: config.authMode,

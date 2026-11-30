@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 
-const projectId = process.argv[2] || 'tierlock-live';
+const projectId = process.argv[2] || 'tierbrawl-live';
+const appDomain = process.env.APP_DOMAIN || 'tierbrawl.com';
 const gcloudBin = process.env.GCLOUD_BIN || '/opt/google-cloud-cli/bin/gcloud';
 
 function getAccessToken() {
@@ -62,7 +63,7 @@ async function main() {
     console.log(`Firebase already active on ${projectId}`);
   }
 
-  // 2. Ensure Web App exists
+  // 2. Ensure Web App exists (properly await LRO even when protobuf omits `done: false`)
   const appsRes = await apiRequest(
     `https://firebase.googleapis.com/v1beta1/projects/${projectId}/webApps`
   );
@@ -73,14 +74,29 @@ async function main() {
       `https://firebase.googleapis.com/v1beta1/projects/${projectId}/webApps`,
       {
         method: 'POST',
-        body: JSON.stringify({ displayName: 'TIERLOCK Web' }),
+        body: JSON.stringify({ displayName: 'Tier Brawl Web' }),
       }
     );
     if (!createApp.ok) {
       throw new Error(`createWebApp failed (${createApp.status}): ${JSON.stringify(createApp.json)}`);
     }
-    app =
-      createApp.json?.done === false ? await waitOperation(createApp.json.name) : createApp.json;
+    if (createApp.json?.appId) {
+      app = createApp.json;
+    } else if (createApp.json?.name && !createApp.json?.done) {
+      app = await waitOperation(createApp.json.name);
+    } else if (createApp.json?.response?.appId) {
+      app = createApp.json.response;
+    }
+    if (!app?.appId) {
+      const refetch = await apiRequest(
+        `https://firebase.googleapis.com/v1beta1/projects/${projectId}/webApps`
+      );
+      app = refetch.json?.apps?.[0];
+    }
+  }
+
+  if (!app?.appId) {
+    throw new Error('Could not resolve Firebase Web App ID.');
   }
 
   // 3. Fetch Web SDK Config
@@ -102,13 +118,18 @@ async function main() {
     `https://identitytoolkit.googleapis.com/admin/v2/projects/${projectId}/config`
   );
   const existingDomains = authCfgGet.json?.authorizedDomains || [];
+  const bareDomain = appDomain ? appDomain.replace(/^www\./i, '') : '';
   const domains = Array.from(
-    new Set([
-      ...existingDomains,
-      'localhost',
-      `${projectId}.firebaseapp.com`,
-      `${projectId}.web.app`,
-    ])
+    new Set(
+      [
+        ...existingDomains,
+        'localhost',
+        `${projectId}.firebaseapp.com`,
+        `${projectId}.web.app`,
+        bareDomain,
+        bareDomain ? `www.${bareDomain}` : '',
+      ].filter(Boolean)
+    )
   );
 
   const authPatch = await apiRequest(

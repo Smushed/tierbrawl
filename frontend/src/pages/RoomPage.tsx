@@ -380,7 +380,7 @@ export function RoomPage() {
         <div className="panel-card empty-state-card">
           <AlertTriangle size={28} aria-hidden="true" />
           <h1>Room #{upperCode} Not Found</h1>
-          <p>Check the 6-character invite code or launch a brand new TIERLOCK war room.</p>
+          <p>Check the 6-character invite code or launch a brand new Tier Brawl war room.</p>
           <div className="empty-state-actions">
             <Link to="/create" className="btn btn-primary">
               Host a War Room

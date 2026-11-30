@@ -392,7 +392,7 @@ function loadFrontendHtmlTemplate(frontendDistDir: string): string {
     <!--SEO_HEAD-->
   </head>
   <body>
-    <div id="root">TIERLOCK</div>
+    <div id="root">Tier Brawl</div>
   </body>
 </html>`;
 }
@@ -441,6 +441,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     `https://${config.gcpProjectId}.web.app`,
     `https://${config.gcpProjectId}.firebaseapp.com`,
   ]);
+  if (config.appDomain) {
+    const bare = config.appDomain.replace(/^www\./i, '');
+    allowedOrigins.add(`https://${bare}`);
+    allowedOrigins.add(`https://www.${bare}`);
+  }
   if (!config.isProd) {
     allowedOrigins.add('http://localhost:5173');
     allowedOrigins.add('http://127.0.0.1:5173');
@@ -487,7 +492,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     // Allow non-browser / fetch calls that include Authorization Bearer or explicit X-Requested-With header
     // (or in test environment with JSON Content-Type), blocking cross-site plain form submissions
     const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
-    const hasXhr = req.headers['x-requested-with'] === 'TIERLOCK';
+    const hasXhr = req.headers['x-requested-with'] === 'TIERBRAWL';
     const isJson = Boolean(req.headers['content-type']?.includes('application/json'));
     if (hasBearer || hasXhr || (config.isTest && isJson)) {
       return next();
@@ -577,7 +582,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      service: 'tierlock',
+      service: 'tierbrawl',
       storageMode: config.storageMode,
       authMode: config.authMode,
       now: Date.now(),
@@ -904,7 +909,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'NOT_FOUND', 'Deletion confirmation code not found.');
       }
       if (req.headers.accept?.includes('text/html')) {
-        res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Data Deletion Status — TIERLOCK</title></head><body style="background:#090B10;color:#F8FAFC;font-family:system-ui,sans-serif;padding:2rem;"><h1>TIERLOCK Data Deletion Confirmation</h1><p>Confirmation Code: <code>${escapeHtml(doc.confirmationCode)}</code></p><p>Status: <strong>${escapeHtml(doc.status)}</strong></p><p>Rooms anonymized: ${doc.roomsAnonymized}</p></body></html>`);
+        res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Data Deletion Status — Tier Brawl</title></head><body style="background:#090B10;color:#F8FAFC;font-family:system-ui,sans-serif;padding:2rem;"><h1>Tier Brawl Data Deletion Confirmation</h1><p>Confirmation Code: <code>${escapeHtml(doc.confirmationCode)}</code></p><p>Status: <strong>${escapeHtml(doc.status)}</strong></p><p>Rooms anonymized: ${doc.roomsAnonymized}</p></body></html>`);
         return;
       }
       res.json({
@@ -1063,7 +1068,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(
           401,
           'HOST_SIGNIN_REQUIRED',
-          'Sign in to host a multiplayer TIERLOCK war room. Friends join free with zero signup.'
+          'Sign in to host a multiplayer Tier Brawl war room. Friends join free with zero signup.'
         );
       }
 

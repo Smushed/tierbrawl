@@ -57,7 +57,7 @@ async function apiFetch<T>(
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'X-Requested-With': 'TIERLOCK',
+    'X-Requested-With': 'TIERBRAWL',
   };
 
   if (options.body !== undefined) {
@@ -291,7 +291,7 @@ export function sendTelemetry(
     .then((token) => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERLOCK',
+        'X-Requested-With': 'TIERBRAWL',
       };
       if (token) headers.Authorization = `Bearer ${token}`;
       return fetch('/api/telemetry', {

@@ -37,7 +37,7 @@ gcloud services enable \
 runtime_identity="$GCP_SERVICE_ACCOUNT@$GCP_PROJECT_ID.iam.gserviceaccount.com"
 gcloud iam service-accounts describe "$runtime_identity" --project "$GCP_PROJECT_ID" >/dev/null 2>&1 || \
   gcloud iam service-accounts create "$GCP_SERVICE_ACCOUNT" \
-    --display-name='TIERLOCK Cloud Run runtime' \
+    --display-name='Tier Brawl Cloud Run runtime' \
     --project "$GCP_PROJECT_ID" --quiet
 
 echo "==> Granting least-privilege IAM roles to $runtime_identity (zero JSON keys)..."
