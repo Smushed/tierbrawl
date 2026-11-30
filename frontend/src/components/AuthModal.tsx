@@ -129,8 +129,7 @@ export function AuthModal() {
           >
             <span className="oauth-badge oauth-discord" aria-hidden="true">D</span>
             <span>
-              Continue with Discord
-              {!isLocalMode && !discordReady ? ' (Setup Pending)' : ''}
+              {!isLocalMode && !discordReady ? 'Discord (Setup Pending)' : 'Continue with Discord'}
             </span>
           </button>
 

@@ -2774,6 +2774,8 @@ dialog::backdrop {
   justify-content: flex-start;
   padding-inline: 0.75rem;
   font-size: 0.84rem;
+  white-space: normal;
+  text-align: left;
 }
 
 .btn-oauth:hover:not(:disabled) {
