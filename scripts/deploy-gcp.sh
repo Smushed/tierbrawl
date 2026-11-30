@@ -78,7 +78,7 @@ fi
 
 joined_secrets="$(IFS=,; echo "${secret_bindings[*]}")"
 
-echo "==> Deploying $GCP_SERVICE to Cloud Run ($GCP_REGION, $0/mo idle scale-to-zero)..."
+echo "==> Deploying $GCP_SERVICE to Cloud Run ($GCP_REGION, \$0/mo idle scale-to-zero)..."
 gcloud run deploy "$GCP_SERVICE" \
   --source . \
   --project "$GCP_PROJECT_ID" \

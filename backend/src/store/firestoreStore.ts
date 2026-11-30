@@ -181,18 +181,34 @@ export class FirestoreStore implements DataStore {
   }
 
   async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
-    const snap = await this.db
-      .collection(ROOMS_COL)
-      .where('memberUids', 'array-contains', uid)
-      .orderBy('updatedAt', 'desc')
-      .limit(limit)
-      .get();
+    try {
+      const snap = await this.db
+        .collection(ROOMS_COL)
+        .where('memberUids', 'array-contains', uid)
+        .orderBy('updatedAt', 'desc')
+        .limit(limit)
+        .get();
 
-    return snap.docs.map((doc) => {
-      const data = doc.data() as RoomDocument;
-      this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
-      return roomToListItem(data, uid);
-    });
+      return snap.docs.map((doc) => {
+        const data = doc.data() as RoomDocument;
+        this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        return roomToListItem(data, uid);
+      });
+    } catch {
+      // Graceful fallback while composite index finishes building
+      const snap = await this.db
+        .collection(ROOMS_COL)
+        .where('memberUids', 'array-contains', uid)
+        .limit(limit)
+        .get();
+      const items = snap.docs.map((doc) => {
+        const data = doc.data() as RoomDocument;
+        this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        return roomToListItem(data, uid);
+      });
+      items.sort((a, b) => b.updatedAt - a.updatedAt);
+      return items;
+    }
   }
 
   async listPublicRevealedRooms(limit = 20): Promise<RoomListItem[]> {
@@ -200,17 +216,22 @@ export class FirestoreStore implements DataStore {
     const cached = this.publicRoomsCache.get(cacheKey);
     if (cached) return structuredClone(cached);
 
-    const snap = await this.db
-      .collection(ROOMS_COL)
-      .where('isPublic', '==', true)
-      .where('phase', '==', 'revealed')
-      .orderBy('revealedAt', 'desc')
-      .limit(limit)
-      .get();
+    try {
+      const snap = await this.db
+        .collection(ROOMS_COL)
+        .where('isPublic', '==', true)
+        .where('phase', '==', 'revealed')
+        .orderBy('revealedAt', 'desc')
+        .limit(limit)
+        .get();
 
-    const list = snap.docs.map((doc) => roomToListItem(doc.data() as RoomDocument, null));
-    this.publicRoomsCache.set(cacheKey, structuredClone(list));
-    return list;
+      const list = snap.docs.map((doc) => roomToListItem(doc.data() as RoomDocument, null));
+      this.publicRoomsCache.set(cacheKey, structuredClone(list));
+      return list;
+    } catch {
+      // Graceful fallback while composite index finishes initial creation
+      return [];
+    }
   }
 
   async recordGuestRoomLink(guestId: string, roomCode: string): Promise<void> {
