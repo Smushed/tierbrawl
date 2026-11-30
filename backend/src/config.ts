@@ -21,7 +21,6 @@ export interface AppConfig {
     clientId: string;
     clientSecret: string;
   } | null;
-  facebookAppSecret: string | null;
   adsense: {
     clientId: string | null;
     leaderboardSlot: string | null;
@@ -101,7 +100,6 @@ export function loadConfig(): AppConfig {
       ? { clientId: discordClientId, clientSecret: discordClientSecret }
       : null;
 
-  const facebookAppSecret = cleanEnv('FACEBOOK_APP_SECRET') || null;
   const adsenseClientId = cleanEnv('ADSENSE_CLIENT_ID') || null;
   const adsenseLeaderboardSlot = cleanEnv('ADSENSE_LEADERBOARD_SLOT') || null;
   const adsenseRectangleSlot = cleanEnv('ADSENSE_RECTANGLE_SLOT') || null;
@@ -120,7 +118,6 @@ export function loadConfig(): AppConfig {
     guestCookieSecret,
     firebase,
     discord,
-    facebookAppSecret,
     adsense: {
       clientId: adsenseClientId,
       leaderboardSlot: adsenseLeaderboardSlot,
@@ -140,9 +137,6 @@ export function getPublicConfig(config: AppConfig): AppPublicConfig {
     providers: {
       google: fbActive,
       discord: fbActive && config.discord !== null,
-      facebook: fbActive,
-      apple: fbActive,
-      github: fbActive,
       emailPassword: true,
     },
     adsense: {

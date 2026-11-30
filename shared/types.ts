@@ -382,9 +382,6 @@ export interface AppPublicConfig {
   providers: {
     google: boolean;
     discord: boolean;
-    facebook: boolean;
-    apple: boolean;
-    github: boolean;
     emailPassword: boolean;
   };
   adsense: {

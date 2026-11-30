@@ -13,6 +13,6 @@
 3. Run `npm run deploy` to execute `npm run check`, `npm run test:e2e`, build & deploy Cloud Run, verify smoke checks, and publish a pinned Firebase Hosting release.
 
 ## Enabling Optional OAuth & AdSense
+- **Google Sign-In**: Enabled in Firebase Console → Authentication → Sign-in method.
 - **Discord OAuth2**: Set `DISCORD_CLIENT_ID` and `DISCORD_SECRET_NAME` in `.env.gcp` and add callback URL `https://tierbrawl.com/api/auth/discord/callback` in the Discord Developer Portal.
-- **Facebook / Apple / GitHub**: Enable in Firebase Console → Authentication → Sign-in method. For Meta data deletion compliance, point Meta's Data Deletion Callback URL to `https://tierbrawl.com/api/auth/facebook/data-deletion` and configure `FACEBOOK_SECRET_NAME`.
 - **Google AdSense**: Set `ADSENSE_CLIENT_ID`, `ADSENSE_LEADERBOARD_SLOT`, `ADSENSE_RECTANGLE_SLOT`, and `ADS_TXT_LINE` in `.env.gcp` and redeploy; CSP headers expand automatically.

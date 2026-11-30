@@ -30,7 +30,7 @@ export function TermsPage() {
         <ul>
           <li>
             You are responsible for keeping your login credentials secure across Google, Discord,
-            Facebook, Apple, GitHub, or Email/Password sign-in.
+            or Email/Password sign-in.
           </li>
           <li>
             Do not upload illegal, hateful, harassing, defamatory, malware-laced, or copyright-infringing

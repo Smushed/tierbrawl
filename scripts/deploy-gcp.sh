@@ -72,9 +72,6 @@ secret_bindings+=("GUEST_COOKIE_SECRET=$(resolve_secret_version "$GUEST_COOKIE_S
 if [[ -n "${DISCORD_SECRET_NAME:-}" ]]; then
   secret_bindings+=("DISCORD_CLIENT_SECRET=$(resolve_secret_version "$DISCORD_SECRET_NAME" "latest")")
 fi
-if [[ -n "${FACEBOOK_SECRET_NAME:-}" ]]; then
-  secret_bindings+=("FACEBOOK_APP_SECRET=$(resolve_secret_version "$FACEBOOK_SECRET_NAME" "latest")")
-fi
 
 joined_secrets="$(IFS=,; echo "${secret_bindings[*]}")"
 

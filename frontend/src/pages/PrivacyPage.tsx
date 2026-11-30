@@ -120,7 +120,7 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Account Identifiers:</strong> Firebase UID, display name, OAuth provider
-            (Google, Discord, Facebook, Apple, GitHub, or Email/Password), your email address, and a
+            (Google, Discord, or Email/Password), your email address, and a
             lowercase SHA-256 hash of your email (<code>emailSha256</code>) for ad-tech and audience
             matching.
           </li>
@@ -165,14 +165,7 @@ export function PrivacyPage() {
           Reveal occurs.
         </p>
 
-        <h2>4. Facebook / Meta Data Deletion</h2>
-        <p>
-          If you signed in with Facebook and request data deletion through Facebook Settings, Meta
-          automatically notifies our HMAC-verified callback endpoint, which deletes your profile,
-          anonymizes your room participations, and returns a verifiable confirmation status URL.
-        </p>
-
-        <h2>5. Contact</h2>
+        <h2>4. Contact</h2>
         <p>
           Privacy requests:{' '}
           <a href="mailto:smushedcode@gmail.com">smushedcode@gmail.com</a>.

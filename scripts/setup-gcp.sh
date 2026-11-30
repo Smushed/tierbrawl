@@ -87,7 +87,7 @@ gcloud secrets add-iam-policy-binding "$GUEST_COOKIE_SECRET_NAME" \
   --member="serviceAccount:$runtime_identity" \
   --role=roles/secretmanager.secretAccessor --condition=None --quiet >/dev/null
 
-for optional_secret in "${DISCORD_SECRET_NAME:-}" "${FACEBOOK_SECRET_NAME:-}"; do
+for optional_secret in "${DISCORD_SECRET_NAME:-}"; do
   [[ -n "$optional_secret" ]] || continue
   gcloud secrets describe "$optional_secret" --project "$GCP_PROJECT_ID" >/dev/null 2>&1 || \
     gcloud secrets create "$optional_secret" --project "$GCP_PROJECT_ID" \

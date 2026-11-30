@@ -132,36 +132,6 @@ export function AuthModal() {
               {!isLocalMode && !discordReady ? 'Discord (Setup Pending)' : 'Continue with Discord'}
             </span>
           </button>
-
-          <button
-            type="button"
-            className="btn btn-oauth"
-            disabled={busy}
-            onClick={() => void runAction(() => signInProvider('github'))}
-          >
-            <span className="oauth-badge oauth-github" aria-hidden="true">GH</span>
-            <span>GitHub</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-oauth"
-            disabled={busy}
-            onClick={() => void runAction(() => signInProvider('apple'))}
-          >
-            <span className="oauth-badge oauth-apple" aria-hidden="true">AP</span>
-            <span>Apple</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-oauth oauth-full"
-            disabled={busy}
-            onClick={() => void runAction(() => signInProvider('facebook'))}
-          >
-            <span className="oauth-badge oauth-facebook" aria-hidden="true">f</span>
-            <span>Continue with Facebook</span>
-          </button>
         </div>
 
         <div className="divider-label">

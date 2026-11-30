@@ -17,8 +17,7 @@ export interface StoredUserProfile {
 
 export interface DeletionConfirmationDoc {
   confirmationCode: string;
-  provider: 'facebook' | 'self';
-  providerUserHash?: string;
+  provider: 'self';
   status: 'completed';
   requestedAt: number;
   completedAt: number;

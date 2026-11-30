@@ -2763,10 +2763,6 @@ dialog::backdrop {
   gap: 0.5rem;
 }
 
-.oauth-full {
-  grid-column: 1 / -1;
-}
-
 .btn-oauth {
   background: var(--bg-card);
   border-color: var(--border-strong);
@@ -2803,21 +2799,6 @@ dialog::backdrop {
 
 .oauth-discord {
   background: #5865f2;
-  color: #ffffff;
-}
-
-.oauth-github {
-  background: #24292f;
-  color: #ffffff;
-}
-
-.oauth-apple {
-  background: #f8fafc;
-  color: #090b10;
-}
-
-.oauth-facebook {
-  background: #1877f2;
   color: #ffffff;
 }
 

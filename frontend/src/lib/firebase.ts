@@ -1,11 +1,8 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
-  FacebookAuthProvider,
   getAuth,
-  GithubAuthProvider,
   GoogleAuthProvider,
-  OAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithCustomToken,
@@ -46,22 +43,10 @@ export function subscribeFirebaseAuth(
 
 export async function signInWithProvider(
   auth: Auth,
-  providerName: 'google' | 'facebook' | 'apple' | 'github'
+  _providerName: 'google'
 ): Promise<User> {
-  let provider;
-  if (providerName === 'google') {
-    provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-  } else if (providerName === 'facebook') {
-    provider = new FacebookAuthProvider();
-    provider.addScope('email');
-  } else if (providerName === 'github') {
-    provider = new GithubAuthProvider();
-  } else {
-    provider = new OAuthProvider('apple.com');
-    provider.addScope('email');
-    provider.addScope('name');
-  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
   return cred.user;
 }

@@ -64,7 +64,7 @@ export interface AuthContextValue {
   authModalReason: string | null;
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
-  signInProvider: (provider: 'google' | 'facebook' | 'apple' | 'github') => Promise<void>;
+  signInProvider: (provider: 'google') => Promise<void>;
   startDiscordSignIn: (nextPath?: string) => void;
   completeDiscordSignIn: (customToken: string) => Promise<void>;
   signInEmail: (email: string, password: string) => Promise<void>;
@@ -204,7 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInProvider = useCallback(
-    async (provider: 'google' | 'facebook' | 'apple' | 'github') => {
+    async (provider: 'google') => {
       if (config?.authMode === 'local') {
         await signInLocalHelper(`${provider}.player@tierbrawl.local`, `${provider.toUpperCase()} Host`);
         closeAuthModal();

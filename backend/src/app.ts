@@ -27,7 +27,6 @@ import {
   ensureGuestId,
   resolveRequestIdentity,
   startDiscordOAuth,
-  verifyFacebookSignedRequest,
   writeSessionCookie,
   type RequestIdentity,
 } from './auth.js';
@@ -43,7 +42,6 @@ import {
 } from './logger.js';
 import {
   buildPageMeta,
-  escapeHtml,
   injectSeoIntoHtml,
   renderAdsTxt,
   renderDefaultOgSvg,
@@ -350,9 +348,6 @@ function buildContentSecurityPolicy(config: AppConfig): string {
     "'self'",
     'https://*.firebaseapp.com',
     'https://accounts.google.com',
-    'https://appleid.apple.com',
-    'https://github.com',
-    'https://www.facebook.com',
     ...(ads
       ? [
           'https://googleads.g.doubleclick.net',
@@ -457,8 +452,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
   app.use('/api', (req, _res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-    // Meta Data Deletion Webhook uses signed_request HMAC verification instead of browser Origin
-    if (req.path === '/auth/facebook/data-deletion') return next();
 
     const host = req.headers.host;
     const dynamicAllowed = new Set(allowedOrigins);
@@ -827,98 +820,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         next: result.nextPath,
       }).toString();
       res.redirect(302, `/auth/discord-complete#${fragment}`);
-    })
-  );
-
-  // ---- Facebook Meta Data Deletion Callback ----
-  app.post(
-    '/api/auth/facebook/data-deletion',
-    authJoinLimiter,
-    asyncHandler(async (req, res) => {
-      if (!config.facebookAppSecret) {
-        throw new HttpError(503, 'FACEBOOK_NOT_CONFIGURED', 'Facebook app secret is not configured.');
-      }
-      const signedRequest =
-        typeof req.body?.signed_request === 'string' ? req.body.signed_request : '';
-      const payload = verifyFacebookSignedRequest(signedRequest, config.facebookAppSecret);
-
-      // Resolve candidate UIDs first, anonymize Firestore BEFORE deleting Firebase Auth user
-      let roomsAnonymized = 0;
-      const candidateUids = new Set<string>([`facebook:${payload.user_id}`]);
-      let fbAuthUid: string | null = null;
-
-      if (config.authMode === 'firebase') {
-        try {
-          const fbUser = await getAdminAuth(config.gcpProjectId).getUserByProviderUid(
-            'facebook.com',
-            payload.user_id
-          );
-          candidateUids.add(fbUser.uid);
-          fbAuthUid = fbUser.uid;
-        } catch {
-          // User not found in Firebase Auth
-        }
-      }
-
-      for (const uid of candidateUids) {
-        const outcome = await store.deleteAndAnonymizeAccount(uid);
-        roomsAnonymized += outcome.roomsAnonymized;
-      }
-
-      if (config.authMode === 'firebase' && fbAuthUid) {
-        await getAdminAuth(config.gcpProjectId).deleteUser(fbAuthUid).catch(() => {});
-      }
-
-      const confirmationCode = `FB-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
-      const now = Date.now();
-      const providerUserHash = crypto
-        .createHash('sha256')
-        .update(`fb:${payload.user_id}`)
-        .digest('hex');
-      await store.saveDeletionConfirmation({
-        confirmationCode,
-        provider: 'facebook',
-        providerUserHash,
-        status: 'completed',
-        requestedAt: now,
-        completedAt: now,
-        roomsAnonymized,
-      });
-
-      logCommercialEvent({
-        event: 'auth.facebook_data_deletion',
-        requestId: String(res.locals.requestId ?? ''),
-        ip: getClientIp(req),
-        userAgent: String(req.headers['user-agent'] ?? ''),
-        meta: { confirmationCode, roomsAnonymized },
-      });
-
-      res.json({
-        url: `${config.appOrigin}/api/auth/facebook/deletion-status/${confirmationCode}`,
-        confirmation_code: confirmationCode,
-      });
-    })
-  );
-
-  app.get(
-    '/api/auth/facebook/deletion-status/:code',
-    asyncHandler(async (req, res) => {
-      const code = String(req.params.code ?? '').trim();
-      const doc = await store.getDeletionConfirmation(code);
-      if (!doc) {
-        throw new HttpError(404, 'NOT_FOUND', 'Deletion confirmation code not found.');
-      }
-      if (req.headers.accept?.includes('text/html')) {
-        res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Data Deletion Status — Tier Brawl</title></head><body style="background:#090B10;color:#F8FAFC;font-family:system-ui,sans-serif;padding:2rem;"><h1>Tier Brawl Data Deletion Confirmation</h1><p>Confirmation Code: <code>${escapeHtml(doc.confirmationCode)}</code></p><p>Status: <strong>${escapeHtml(doc.status)}</strong></p><p>Rooms anonymized: ${doc.roomsAnonymized}</p></body></html>`);
-        return;
-      }
-      res.json({
-        confirmationCode: doc.confirmationCode,
-        provider: doc.provider,
-        status: doc.status,
-        completedAt: doc.completedAt,
-        roomsAnonymized: doc.roomsAnonymized,
-      });
     })
   );
 

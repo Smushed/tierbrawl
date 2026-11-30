@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from '../backend/src/app.js';
@@ -30,7 +29,6 @@ function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     guestCookieSecret: 'test-tierbrawl-hmac-secret-key-0123456789abcdef',
     firebase: null,
     discord: null,
-    facebookAppSecret: 'test-fb-app-secret-0123456789',
     adsense: { clientId: null, leaderboardSlot: null, rectangleSlot: null },
     adsTxtLine: null,
     ...overrides,
@@ -345,52 +343,19 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
   }
 });
 
-test('Facebook Meta HMAC data-deletion callback & AdSense-adaptive CSP & prod guardrails', async () => {
-  // 1. Default strict CSP (no AdSense)
+test('Auth providers scope, AdSense-adaptive CSP & prod guardrails', async () => {
+  // 1. Default strict CSP (no AdSense) and only Google + Discord + Email/Password providers
   const strictSrv = await startTestServer();
   try {
     const healthRes = await fetch(`${strictSrv.baseUrl}/api/health`);
     const csp = healthRes.headers.get('content-security-policy') ?? '';
     assert.doesNotMatch(csp, /googlesyndication/);
+    assert.doesNotMatch(csp, /facebook\.com|appleid\.apple\.com|github\.com/);
 
-    // Invalid Meta signature -> 403
-    const badFb = await fetch(`${strictSrv.baseUrl}/api/auth/facebook/data-deletion`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'signed_request=invalid.payload',
-    });
-    assert.equal(badFb.status, 403);
-
-    // Valid Meta HMAC-SHA256 signed_request -> 200 + status check works
-    const payloadB64 = Buffer.from(
-      JSON.stringify({ algorithm: 'HMAC-SHA256', user_id: 'fb-user-999' }),
-      'utf8'
-    )
-      .toString('base64')
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
-    const sigB64 = crypto
-      .createHmac('sha256', 'test-fb-app-secret-0123456789')
-      .update(payloadB64, 'utf8')
-      .digest('base64')
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '');
-
-    const goodFb = await fetch(`${strictSrv.baseUrl}/api/auth/facebook/data-deletion`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `signed_request=${encodeURIComponent(`${sigB64}.${payloadB64}`)}`,
-    });
-    assert.equal(goodFb.status, 200);
-    const fbJson = (await goodFb.json()) as { url: string; confirmation_code: string };
-    assert.match(fbJson.confirmation_code, /^FB-/);
-
-    const statusRes = await fetch(
-      `${strictSrv.baseUrl}/api/auth/facebook/deletion-status/${fbJson.confirmation_code}`
-    );
-    assert.equal(statusRes.status, 200);
+    const cfgRes = await fetch(`${strictSrv.baseUrl}/api/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfgJson = (await cfgRes.json()) as { providers: Record<string, boolean> };
+    assert.deepEqual(Object.keys(cfgJson.providers).sort(), ['discord', 'emailPassword', 'google']);
   } finally {
     await strictSrv.close();
   }
