@@ -1,18 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Crosshair,
-  EyeOff,
-  Flame,
-  Lock,
-  Plus,
-  Shuffle,
-  Trophy,
-  Users,
-  Zap,
-} from 'lucide-react';
-import { STARTER_PACKS } from '../../../shared/packs';
+import { ArrowRight, Flame, Shuffle, Users } from 'lucide-react';
+import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import {
   getDailySpotlight,
   GROUP_SUGGESTIONS,
@@ -20,15 +9,33 @@ import {
 } from '../../../shared/suggestions';
 import type { RoomListItem, SuggestionCategory } from '../../../shared/types';
 import { AdSlot } from '../components/AdSlot';
+import { StarterPackCard } from '../components/StarterPackCard';
 import { api, sendTelemetry } from '../lib/api';
 
 export function HomePage() {
   const navigate = useNavigate();
   const [joinCode, setJoinCode] = useState('');
   const [activeCategory, setActiveCategory] = useState<SuggestionCategory | 'All'>('All');
+  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const [publicRooms, setPublicRooms] = useState<RoomListItem[]>([]);
 
   const spotlight = useMemo(() => getDailySpotlight(), []);
+
+  // Resolve bundled first-party thumbnails for the Fast Food hero preview board
+  const heroArt = useMemo(() => {
+    const ff = getStarterPack('fast-food-chains');
+    const byName = new Map<string, { url: string; fit?: 'cover' | 'contain' }>();
+    for (const it of ff?.items ?? []) {
+      if (it.imageUrl) byName.set(it.name, { url: it.imageUrl, fit: it.imageFit });
+    }
+    return byName;
+  }, []);
+
+  // Show 6 distinct starter packs (2x3 grid) without duplicating today's Daily Debate spotlight
+  const featuredPacks = useMemo(
+    () => STARTER_PACKS.filter((p) => p.id !== spotlight.pack.id).slice(0, 6),
+    [spotlight.pack.id]
+  );
 
   useEffect(() => {
     void api
@@ -42,6 +49,11 @@ export function HomePage() {
     return GROUP_SUGGESTIONS.filter((s) => s.category === activeCategory);
   }, [activeCategory]);
 
+  const visibleSuggestions = useMemo(() => {
+    if (activeCategory !== 'All' || showAllSuggestions) return filteredSuggestions;
+    return filteredSuggestions.slice(0, 10);
+  }, [activeCategory, filteredSuggestions, showAllSuggestions]);
+
   const handleCodeJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = joinCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -49,7 +61,7 @@ export function HomePage() {
     navigate(`/r/${clean}`);
   };
 
-  const handleSurpriseMe = () => {
+  const handleRandomDebate = () => {
     const allChoices = [
       ...STARTER_PACKS.map((p) => `/create?pack=${encodeURIComponent(p.id)}`),
       ...GROUP_SUGGESTIONS.map((s) => `/create?suggestion=${encodeURIComponent(s.id)}`),
@@ -60,43 +72,31 @@ export function HomePage() {
   };
 
   return (
-    <div className="page-stack">
-      {/* Broadcast War Room Hero */}
+    <div className="home-flow">
+      {/* Hero: Punchy War-Room Headline + Clean Highlighted Preview Board */}
       <section className="hero-band">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <div className="hero-kicker-row">
-              <span className="pill pill-lime">LIVE BLIND RANKING</span>
-              <span className="pill pill-dark">ZERO SIGNUP FOR GUESTS</span>
-            </div>
             <h1 className="hero-title">
-              LOCK YOUR TIERS IN SECRET.{' '}
-              <span className="hero-accent">EXPOSE THE WORST TAKES.</span>
+              Lock your tiers in secret.
+              <br />
+              Expose the worst takes.
             </h1>
-            <p className="hero-lead">
-              Drop a 6-character link in Discord or the group chat. Everyone ranks 15–30 items S–F
-              simultaneously with zero peeking, then Tier Brawl reveals the averaged consensus board,
-              Wildest Hot Take, Biggest Hater, and Ballot Comparison Matrix.
-            </p>
 
-            <div className="hero-actions">
+            <div className="hero-cta-row">
               <Link to="/create" className="btn btn-primary btn-lg">
-                <Plus size={18} strokeWidth={2.7} aria-hidden="true" />
-                <span>Start a War Room</span>
+                <span>Start a Room</span>
+                <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
               </Link>
-              <Link to={`/solo/${spotlight.pack.slug}`} className="btn btn-secondary btn-lg">
-                <Crosshair size={18} aria-hidden="true" />
-                <span>Play Solo vs. Crowd</span>
+              <Link to={`/solo/${spotlight.pack.slug}`} className="hero-alt-link">
+                <span>or play solo</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </Link>
-              <button type="button" className="btn btn-ghost btn-lg" onClick={handleSurpriseMe}>
-                <Shuffle size={17} aria-hidden="true" />
-                <span>Surprise Us</span>
-              </button>
             </div>
 
-            <form className="hero-join-bar" onSubmit={handleCodeJoin}>
+            <form className="hero-join-strip" onSubmit={handleCodeJoin}>
               <label htmlFor="hero-code-input" className="hero-join-label">
-                GOT AN INVITE CODE?
+                Join code
               </label>
               <div className="hero-join-controls">
                 <input
@@ -111,280 +111,318 @@ export function HomePage() {
                 />
                 <button
                   type="submit"
-                  className="btn btn-accent"
+                  className="btn btn-primary btn-sm"
                   disabled={joinCode.trim().length < 4}
                 >
-                  <span>Join Room</span>
-                  <ArrowRight size={15} aria-hidden="true" />
+                  <span>Join</span>
+                  <ArrowRight size={14} aria-hidden="true" />
                 </button>
               </div>
             </form>
           </div>
 
-          {/* Broadcast Preview Graphic */}
-          <div className="hero-scoreboard" aria-label="Sample consensus reveal preview">
-            <div className="scoreboard-chrome">
-              <span className="live-dot" aria-hidden="true" />
-              <span>BROADCAST PREVIEW // ROOM #FAST99</span>
-              <span className="mono-lime">6/6 LOCKED</span>
+          {/* Highlighted Revealed Board Preview */}
+          <div className="hero-verdict" aria-label="Example revealed tier list">
+            <div className="verdict-chrome">
+              <span className="verdict-room-id">Fast Food Chains</span>
+              <span className="verdict-status">6/6 players locked</span>
             </div>
 
             <div className="mini-tier-stack">
               <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#FF3B5C', color: '#FFF' }}>
+                <span className="mini-stamp" style={{ background: '#D92D42', color: '#FFFFFF' }}>
                   S
                 </span>
                 <div className="mini-pills">
-                  <span className="mini-item">
-                    In-N-Out <em>4.83</em>
-                  </span>
                   <span className="mini-item is-lock">
-                    Chick-fil-A <em>UNANIMOUS</em>
+                    {heroArt.get('Chick-fil-A') && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get('Chick-fil-A')?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get('Chick-fil-A')!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Chick-fil-A</span> <strong>UNANIMOUS</strong>
+                  </span>
+                  <span className="mini-item">
+                    {heroArt.get('In-N-Out Burger') && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get('In-N-Out Burger')?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get('In-N-Out Burger')!.url} alt="" />
+                      </span>
+                    )}
+                    <span>In-N-Out</span> <em>4.8/5</em>
                   </span>
                 </div>
               </div>
               <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#FF8A2B', color: '#090B10' }}>
+                <span className="mini-stamp" style={{ background: '#F97316', color: '#0B0D12' }}>
                   A
                 </span>
                 <div className="mini-pills">
                   <span className="mini-item">
-                    Culver&apos;s <em>4.33</em>
+                    {heroArt.get("Culver's") && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get("Culver's")?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get("Culver's")!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Culver&apos;s</span> <em>4.3/5</em>
                   </span>
                   <span className="mini-item">
-                    Popeyes <em>3.83</em>
+                    {heroArt.get('Popeyes') && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get('Popeyes')?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get('Popeyes')!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Popeyes</span> <em>3.8/5</em>
                   </span>
                 </div>
               </div>
               <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#FACC15', color: '#090B10' }}>
+                <span className="mini-stamp" style={{ background: '#F5C518', color: '#0B0D12' }}>
                   B
                 </span>
                 <div className="mini-pills">
-                  <span className="mini-item is-hot">
-                    Taco Bell <em>WAR ZONE</em>
+                  <span className="mini-item is-warzone">
+                    {heroArt.get('Taco Bell') && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get('Taco Bell')?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get('Taco Bell')!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Taco Bell</span> <strong>WAR ZONE</strong>
                   </span>
                   <span className="mini-item">
-                    Wendy&apos;s <em>3.00</em>
+                    {heroArt.get("Wendy's") && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get("Wendy's")?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get("Wendy's")!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Wendy&apos;s</span> <em>3.0/5</em>
                   </span>
                 </div>
               </div>
               <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#64748B', color: '#FFF' }}>
+                <span className="mini-stamp" style={{ background: '#475063', color: '#F5F7FB' }}>
                   F
                 </span>
                 <div className="mini-pills">
-                  <span className="mini-item">
-                    Subway <em>0.67</em>
+                  <span className="mini-item is-lock">
+                    {heroArt.get('Subway') && (
+                      <span
+                        className={`mini-thumb ${
+                          heroArt.get('Subway')?.fit === 'contain' ? 'is-fit-contain' : ''
+                        }`}
+                      >
+                        <img src={heroArt.get('Subway')!.url} alt="" />
+                      </span>
+                    )}
+                    <span>Subway</span> <em>0.4/5</em>
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="scoreboard-callout">
-              <div className="scoreboard-callout-head">
-                <Flame size={14} aria-hidden="true" />
-                <span>WILDEST HOT TAKE • Δ 4.83 TIERS</span>
-              </div>
+            <div className="verdict-callout">
+              <span className="verdict-callout-label">
+                <Flame size={13} aria-hidden="true" /> WILDEST TAKE · F VS S-TIER
+              </span>
               <p>
-                <strong>@Jordan</strong> put <strong>In-N-Out</strong> in F-Tier while the room
-                averaged S-Tier (4.83).
+                <strong>@Jordan</strong> put <strong>In-N-Out</strong> in F. The room went S.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3-Step Flow Strip */}
-      <section className="container flow-strip" aria-label="How Tier Brawl works">
-        <div className="flow-card">
-          <div className="flow-num">01</div>
-          <div>
-            <h3>Launch in 30 Seconds</h3>
-            <p>
-              Pick a curated pack or paste 15–30 custom items. Get a 6-character invite link with
-              optional countdown clock.
-            </p>
-          </div>
-        </div>
-        <div className="flow-card">
-          <div className="flow-num">02</div>
-          <div>
-            <h3>
-              <EyeOff size={15} aria-hidden="true" /> 100% Blind Ranking
-            </h3>
-            <p>
-              Friends join with just a nickname — zero signup. Opponent picks are redacted on the
-              server until reveal.
-            </p>
-          </div>
-        </div>
-        <div className="flow-card">
-          <div className="flow-num">03</div>
-          <div>
-            <h3>
-              <Trophy size={15} aria-hidden="true" /> Consensus &amp; Superlatives
-            </h3>
-            <p>
-              Averaged S–F board, Biggest Hater, Wildest Hot Take, comparison matrix, fan poll, and
-              1200px PNG poster export.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Today's Debate Spotlight */}
-      <section className="container">
-        <div className="spotlight-card">
+      {/* Full-Bleed Obsidian Band: Daily Debate */}
+      <section className="spotlight-band" aria-label="Daily debate spotlight">
+        <div className="container spotlight-inner">
           <div className="spotlight-left">
-            <div className="spotlight-eyebrow">
-              <Zap size={14} aria-hidden="true" />
-              <span>TODAY&apos;S DEBATE SPOTLIGHT • {spotlight.dateKey}</span>
-            </div>
-            <h2>{spotlight.pack.title}</h2>
-            <p>{spotlight.promptHook}</p>
+            <span className="spotlight-kicker">
+              DAILY DEBATE · {spotlight.dateKey} · {spotlight.pack.items.length} ITEMS
+            </span>
+            <h2 className="spotlight-title">{spotlight.pack.title}</h2>
             <div className="spotlight-sample-items">
-              {spotlight.pack.items.slice(0, 8).map((it) => (
-                <span key={it.id} className="sample-chip">
-                  {it.name}
+              {spotlight.pack.items.slice(0, 6).map((it) => (
+                <span key={it.id} className="sample-chip has-thumb">
+                  {it.imageUrl && (
+                    <span
+                      className={`sample-chip-thumb ${it.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                    >
+                      <img src={it.imageUrl} alt="" loading="lazy" />
+                    </span>
+                  )}
+                  <span>{it.name}</span>
                 </span>
               ))}
               <span className="sample-chip is-more">
-                +{spotlight.pack.items.length - 8} more
+                +{spotlight.pack.items.length - 6} more
               </span>
             </div>
           </div>
           <div className="spotlight-actions">
             <Link
               to={`/create?pack=${encodeURIComponent(spotlight.pack.id)}`}
-              className="btn btn-primary"
+              className="btn btn-primary btn-lg"
             >
-              <Lock size={15} aria-hidden="true" />
-              <span>Host Multiplayer Room</span>
+              <span>Host This Board</span>
+              <ArrowRight size={16} aria-hidden="true" />
             </Link>
-            <Link to={`/solo/${spotlight.pack.slug}`} className="btn btn-secondary">
-              <Crosshair size={15} aria-hidden="true" />
-              <span>Rank Solo vs. Global Crowd</span>
+            <Link to={`/solo/${spotlight.pack.slug}`} className="spotlight-solo-link">
+              <span>Play solo vs. crowd</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
         </div>
       </section>
 
-      {/* Curated Starter Packs */}
-      <section className="container">
-        <div className="section-head-row">
-          <div>
-            <span className="eyebrow-tag">CURATED STARTER PACKS</span>
-            <h2 className="section-title">25–28 Contenders • Live Global Crowd Averages</h2>
+      {/* Starter Packs (3-Col High-Signal Contender Hint Cards) */}
+      <section className="home-section">
+        <div className="container">
+          <div className="section-head-row">
+            <h2 className="section-title">Starter Packs</h2>
+            <Link to="/packs" className="section-text-link">
+              <span>All {STARTER_PACKS.length} packs</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
           </div>
-          <Link to="/packs" className="btn btn-ghost btn-sm">
-            <span>View All {STARTER_PACKS.length} Packs</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
 
-        <div className="packs-grid">
-          {STARTER_PACKS.slice(0, 8).map((pack) => (
-            <article key={pack.id} className="pack-card">
-              <div className="pack-card-stripe" style={{ backgroundColor: pack.accentColor }} />
-              <div className="pack-card-body">
-                <div className="pack-card-meta">
-                  <span className="pack-cat">{pack.category}</span>
-                  <span className="mono-dim">{pack.items.length} items</span>
-                </div>
-                <h3>{pack.title}</h3>
-                <p>{pack.tagline}</p>
-                <div className="pack-card-actions">
-                  <Link
-                    to={`/create?pack=${encodeURIComponent(pack.id)}`}
-                    className="btn btn-primary btn-xs"
-                  >
-                    Host Room
-                  </Link>
-                  <Link to={`/solo/${pack.slug}`} className="btn btn-secondary btn-xs">
-                    Solo vs. Crowd
-                  </Link>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* Zero-CLS Ad / House Sponsor Slot */}
-      <section className="container">
-        <AdSlot variant="leaderboard" placement="home-mid" />
-      </section>
-
-      {/* Ready-to-Rank Group Chat Suggestions */}
-      <section className="container">
-        <div className="section-head-row">
-          <div>
-            <span className="eyebrow-tag">READY-TO-RANK TOPICS</span>
-            <h2 className="section-title">18 Group Chat Debate Starters</h2>
-          </div>
-          <div className="category-filter-row" role="tablist" aria-label="Filter topics by category">
-            {(['All', ...SUGGESTION_CATEGORIES] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                role="tab"
-                aria-selected={activeCategory === cat}
-                className={`filter-pill ${activeCategory === cat ? 'is-active' : ''}`}
-                onClick={() => setActiveCategory(cat)}
-              >
-                {cat}
-              </button>
+          <div className="packs-grid">
+            {featuredPacks.map((pack) => (
+              <StarterPackCard key={pack.id} pack={pack} />
             ))}
           </div>
         </div>
+      </section>
 
-        <div className="suggestions-grid">
-          {filteredSuggestions.map((sug) => (
-            <Link
-              key={sug.id}
-              to={`/create?suggestion=${encodeURIComponent(sug.id)}`}
-              className="suggestion-card"
-            >
-              <div className="suggestion-top">
-                <span className="pack-cat">{sug.category}</span>
-                <span className="mono-dim">{sug.items.length} items</span>
+      {/* Zero-CLS Ad / Custom Board Break */}
+      <section className="home-section home-section-tight">
+        <div className="container">
+          <AdSlot variant="leaderboard" placement="home-mid" />
+        </div>
+      </section>
+
+      {/* Borderless 2-Line Fight-Card Ledger: Debate Starters */}
+      <section className="home-section">
+        <div className="container">
+          <div className="section-head-row">
+            <div className="section-title-group">
+              <h2 className="section-title">Debate Starters</h2>
+              <button type="button" className="inline-shuffle-btn" onClick={handleRandomDebate}>
+                <Shuffle size={13} aria-hidden="true" />
+                <span>Random</span>
+              </button>
+            </div>
+            <div className="category-tabs" role="tablist" aria-label="Filter topics by category">
+              {(['All', ...SUGGESTION_CATEGORIES] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === cat}
+                  className={`cat-tab ${activeCategory === cat ? 'is-active' : ''}`}
+                  onClick={() => setActiveCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ledger-grid">
+            {visibleSuggestions.map((sug, idx) => (
+              <div key={sug.id} className="ledger-row ledger-row-split">
+                <Link
+                  to={`/create?suggestion=${encodeURIComponent(sug.id)}`}
+                  className="ledger-row-link"
+                >
+                  <span className="ledger-num">{String(idx + 1).padStart(2, '0')}</span>
+                  <div className="ledger-main">
+                    <span className="ledger-title">{sug.title}</span>
+                    <span className="ledger-preview">{sug.items.slice(0, 4).join(' · ')}</span>
+                  </div>
+                  <span className="ledger-meta">
+                    <span className="ledger-cat">{sug.category} ·</span>
+                    <span className="ledger-count">{sug.items.length} items</span>
+                    {sug.timerSeconds === 90 && <span className="ledger-speed">90s</span>}
+                  </span>
+                  <ArrowRight size={16} className="ledger-arrow" aria-hidden="true" />
+                </Link>
+                <Link
+                  to={`/solo/custom?suggestion=${encodeURIComponent(sug.id)}`}
+                  className="ledger-solo-pill"
+                  aria-label={`Play ${sug.title} solo`}
+                >
+                  Solo
+                </Link>
               </div>
-              <h3>{sug.title}</h3>
-              <p>{sug.tagline}</p>
-              <span className="suggestion-cta">
-                Load in Room Builder <ArrowRight size={13} aria-hidden="true" />
-              </span>
-            </Link>
-          ))}
+            ))}
+          </div>
+
+          {activeCategory === 'All' && filteredSuggestions.length > 10 && (
+            <div className="section-more-row">
+              <button
+                type="button"
+                className="section-text-link"
+                onClick={() => setShowAllSuggestions((v) => !v)}
+              >
+                <span>
+                  {showAllSuggestions
+                    ? 'Show fewer'
+                    : `Show all ${filteredSuggestions.length} topics`}
+                </span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
       {/* Public Revealed Boards (when available) */}
       {publicRooms.length > 0 && (
-        <section className="container">
-          <div className="section-head-row">
-            <div>
-              <span className="eyebrow-tag">PUBLIC CONSENSUS ARCHIVE</span>
-              <h2 className="section-title">Recent Revealed War Rooms</h2>
+        <section className="home-section">
+          <div className="container">
+            <div className="section-head-row">
+              <h2 className="section-title">Recent Verdicts</h2>
             </div>
-          </div>
-          <div className="public-rooms-grid">
-            {publicRooms.slice(0, 6).map((room) => (
-              <Link key={room.code} to={`/r/${room.code}`} className="board-summary-card">
-                <div className="board-summary-top">
-                  <span className="pill pill-lime">REVEALED</span>
-                  <span className="mono-dim">#{room.code}</span>
-                </div>
-                <h3>{room.title}</h3>
-                <div className="board-summary-foot">
-                  <span>
-                    <Users size={13} aria-hidden="true" /> {room.participantCount} ballots
-                  </span>
-                  <span>{room.itemCount} items</span>
-                </div>
-              </Link>
-            ))}
+            <div className="public-rooms-grid">
+              {publicRooms.slice(0, 6).map((room) => (
+                <Link key={room.code} to={`/r/${room.code}`} className="board-summary-card">
+                  <div className="board-summary-top">
+                    <span className="pill pill-ink">REVEALED</span>
+                    <span className="mono-dim">#{room.code}</span>
+                  </div>
+                  <h3>{room.title}</h3>
+                  <div className="board-summary-foot">
+                    <span>
+                      <Users size={13} aria-hidden="true" /> {room.participantCount} ballots
+                    </span>
+                    <span>{room.itemCount} items</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
         </section>
       )}

@@ -29,8 +29,8 @@ export function TermsPage() {
         <h2>3. Accounts, Guest Sessions &amp; Acceptable Use</h2>
         <ul>
           <li>
-            You are responsible for keeping your login credentials secure across Google, Discord,
-            or Email/Password sign-in.
+            You are responsible for keeping your login credentials secure across Google or Discord
+            sign-in.
           </li>
           <li>
             Do not upload illegal, hateful, harassing, defamatory, malware-laced, or copyright-infringing

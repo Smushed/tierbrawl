@@ -52,6 +52,7 @@ async function apiFetch<T>(
     body?: unknown;
     useEtag?: boolean;
     doNotSellHeader?: boolean;
+    keepalive?: boolean;
   } = {}
 ): Promise<T> {
   const method = options.method ?? 'GET';
@@ -82,6 +83,7 @@ async function apiFetch<T>(
     headers,
     credentials: 'same-origin',
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    ...(options.keepalive ? { keepalive: true } : {}),
   });
 
   if (res.status === 304 && cached) {
@@ -150,8 +152,9 @@ export interface CreateRoomPayload {
   timerSeconds?: number;
   startTimerImmediately?: boolean;
   autoRevealWhenAllLocked?: boolean;
+  autoRevealMinPlayers?: number;
   tiers?: TierConfig[];
-  items: Array<Pick<TierItem, 'name' | 'subtitle' | 'imageUrl'> & { id?: string }>;
+  items: Array<Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit'> & { id?: string }>;
   clonedFromCode?: string | null;
 }
 
@@ -175,6 +178,19 @@ export const api = {
       votesMigrated: number;
       duplicateVotesDropped: number;
     }>('/api/auth/claim-guest', { method: 'POST', body: {} }),
+  localSignIn: (provider: 'google' | 'discord', displayName?: string) =>
+    apiFetch<{
+      token: string;
+      user: {
+        uid: string;
+        displayName: string;
+        email: string;
+        providerIds: string[];
+      };
+    }>('/api/auth/local-signin', {
+      method: 'POST',
+      body: displayName ? { provider, displayName } : { provider },
+    }),
 
   getPacks: () => apiFetch<PacksDiscoveryResponse>('/api/packs'),
   getPack: (packId: string) =>
@@ -196,6 +212,10 @@ export const api = {
       method: 'POST',
       body: { queries },
     }),
+  searchImages: (q: string) =>
+    apiFetch<{ images: Array<{ title: string; url: string }> }>(
+      `/api/catalog/search-images?q=${encodeURIComponent(q)}`
+    ),
 
   getMyBoards: () => apiFetch<{ boards: RoomListItem[] }>('/api/my-boards'),
   getPublicRooms: () => apiFetch<{ rooms: RoomListItem[] }>('/api/rooms/public'),
@@ -221,18 +241,42 @@ export const api = {
       { method: 'POST', body: { displayName } }
     );
   },
-  saveBallot: (code: string, placements: BallotPlacements) => {
+  saveBallot: (
+    code: string,
+    placements: BallotPlacements,
+    placementOrder?: string[],
+    options?: { keepalive?: boolean }
+  ) => {
     clearRoomEtagCache(code);
     return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/ballot`,
-      { method: 'PUT', body: { placements } }
+      {
+        method: 'PUT',
+        body: {
+          placements,
+          ...(placementOrder ? { placementOrder } : {}),
+        },
+        keepalive: options?.keepalive,
+      }
     );
   },
-  lockBallot: (code: string, lockedIn: boolean, placements?: BallotPlacements) => {
+  lockBallot: (
+    code: string,
+    lockedIn: boolean,
+    placements?: BallotPlacements,
+    placementOrder?: string[]
+  ) => {
     clearRoomEtagCache(code);
     return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/lock`,
-      { method: 'POST', body: { lockedIn, placements } }
+      {
+        method: 'POST',
+        body: {
+          lockedIn,
+          placements,
+          ...(placementOrder ? { placementOrder } : {}),
+        },
+      }
     );
   },
   startTimer: (code: string) => {

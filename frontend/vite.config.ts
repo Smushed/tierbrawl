@@ -14,12 +14,13 @@ export default defineConfig({
     },
   },
   server: {
+    host: 'localhost',
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8080',
-      '/ads.txt': 'http://localhost:8080',
-      '/robots.txt': 'http://localhost:8080',
-      '/sitemap.xml': 'http://localhost:8080',
+      '/api': 'http://127.0.0.1:8080',
+      '/ads.txt': 'http://127.0.0.1:8080',
+      '/robots.txt': 'http://127.0.0.1:8080',
+      '/sitemap.xml': 'http://127.0.0.1:8080',
     },
   },
   build: {
@@ -33,6 +34,7 @@ export default defineConfig({
           react: ['react', 'react-dom', 'react-router-dom'],
           firebase: ['firebase/app', 'firebase/auth'],
           icons: ['lucide-react'],
+          dnd: ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
         },
       },
     },

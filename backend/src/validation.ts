@@ -26,6 +26,7 @@ export const tierItemInputSchema = z.object({
   name: z.string().trim().min(1, 'Item name required').max(80, 'Item name max 80 chars'),
   subtitle: z.string().trim().max(60).optional(),
   imageUrl: z.string().trim().max(30_000).optional(),
+  imageFit: z.enum(['cover', 'contain']).optional(),
 });
 
 export const createRoomSchema = z
@@ -45,7 +46,8 @@ export const createRoomSchema = z
       .optional()
       .default(0),
     startTimerImmediately: z.boolean().optional().default(false),
-    autoRevealWhenAllLocked: z.boolean().optional().default(true),
+    autoRevealWhenAllLocked: z.boolean().optional().default(false),
+    autoRevealMinPlayers: z.number().int().min(2).max(60).optional().default(2),
     tiers: z.array(tierConfigSchema).length(6).optional(),
     items: z
       .array(tierItemInputSchema)
@@ -91,11 +93,13 @@ export const joinRoomSchema = z.object({
 
 export const saveBallotSchema = z.object({
   placements: z.record(z.string().min(1).max(80), tierKeySchema),
+  placementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
 });
 
 export const lockBallotSchema = z.object({
   lockedIn: z.boolean(),
   placements: z.record(z.string().min(1).max(80), tierKeySchema).optional(),
+  placementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
 });
 
 export const reactionChirpSchema = z.object({
@@ -118,6 +122,11 @@ export const privacyUpdateSchema = z.object({
   doNotSell: z.boolean(),
 });
 
+export const localSignInSchema = z.object({
+  provider: z.enum(['google', 'discord']),
+  displayName: z.string().trim().min(1, 'Display name required').max(32, 'Max 32 characters').optional(),
+});
+
 export const telemetrySchema = z.object({
   event: z
     .string()
@@ -131,7 +140,7 @@ export const telemetrySchema = z.object({
 });
 
 export const resolveImagesSchema = z.object({
-  queries: z.array(z.string().trim().min(1).max(100)).min(1).max(36),
+  queries: z.array(z.string().trim().min(1).max(100)).min(1).max(40),
 });
 
 export const rematchSchema = z.object({

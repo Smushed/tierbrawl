@@ -6,6 +6,11 @@ import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { computeConsensusReport, computeSoloVsCrowd } from '../../shared/consensus.js';
+import {
+  MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
+  MAX_GUEST_ROOM_INLINE_IMAGES,
+  validateRoomImageBudget,
+} from '../../shared/imageUrl.js';
 import { getStarterPack, STARTER_PACKS } from '../../shared/packs.js';
 import { getDailySpotlight, GROUP_SUGGESTIONS } from '../../shared/suggestions.js';
 import {
@@ -25,12 +30,14 @@ import {
   clearSessionCookie,
   completeDiscordOAuth,
   ensureGuestId,
+  isLoopbackRemoteAddress,
   resolveRequestIdentity,
+  signLocalDevToken,
   startDiscordOAuth,
   writeSessionCookie,
   type RequestIdentity,
 } from './auth.js';
-import { resolveImagesBatch, suggestFromCatalogAndWiki } from './catalog.js';
+import { resolveImagesBatch, searchCatalogImages, suggestFromCatalogAndWiki } from './catalog.js';
 import { getPublicConfig, type AppConfig } from './config.js';
 import { HttpError } from './errors.js';
 import { getAdminAuth } from './firebaseAdmin.js';
@@ -40,6 +47,7 @@ import {
   logCommercialEvent,
   type MonetizationFlags,
 } from './logger.js';
+import { renderOgSvgToPng } from './ogRaster.js';
 import {
   buildPageMeta,
   injectSeoIntoHtml,
@@ -55,6 +63,7 @@ import {
   createRoomSchema,
   fanVoteSchema,
   joinRoomSchema,
+  localSignInSchema,
   lockBallotSchema,
   normalizeTierOrder,
   privacyUpdateSchema,
@@ -68,10 +77,11 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const MAX_PARTICIPANTS_PER_ROOM = 24;
+const MAX_PARTICIPANTS_PER_ROOM = 60;
 const MAX_REACTIONS_PER_ROOM = 80;
 const MAX_FAN_VOTES_PER_ROOM = 500;
 const TIMER_GRACE_MS = 1_500;
+const GUEST_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function isAlreadyExistsError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -163,6 +173,12 @@ function getViewerVoterKey(identity: RequestIdentity): string | null {
   return null;
 }
 
+function isRoomHost(room: RoomDocument, identity: RequestIdentity): boolean {
+  if (identity.user && room.ownerUid && room.ownerUid === identity.user.uid) return true;
+  if (identity.guestId && room.ownerGuestId && room.ownerGuestId === identity.guestId) return true;
+  return false;
+}
+
 function sanitizePlacementsForRoom(
   room: RoomDocument,
   placements: Record<string, TierKey>
@@ -177,17 +193,32 @@ function sanitizePlacementsForRoom(
   return clean;
 }
 
+function sanitizePlacementOrder(
+  room: RoomDocument,
+  order: string[] | undefined,
+  placements: BallotPlacements
+): string[] | undefined {
+  if (!Array.isArray(order)) return undefined;
+  const validIds = new Set(room.items.map((i) => i.id));
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const id of order) {
+    if (typeof id !== 'string' || !validIds.has(id) || seen.has(id) || !placements[id]) continue;
+    seen.add(id);
+    clean.push(id);
+  }
+  return clean;
+}
+
 export function serializeRoomForViewer(
   room: RoomDocument,
   identity: RequestIdentity
 ): RoomPublicResponse {
   const isRevealed = room.phase === 'revealed';
   const viewerSeat = findViewerParticipant(room, identity);
-  const isHost = Boolean(
-    (identity.user && room.ownerUid === identity.user.uid) || viewerSeat?.isHost
-  );
+  const isHost = isRoomHost(room, identity) || Boolean(viewerSeat?.isHost);
 
-  // CRITICAL BLIND REDACTION: Never attach opponent placements when phase !== 'revealed'
+  // CRITICAL BLIND REDACTION: Never attach opponent placements or placementOrder when phase !== 'revealed'
   const participants: PublicParticipant[] = room.participants.map((p) => {
     const isYou = viewerSeat?.id === p.id;
     const base: PublicParticipant = {
@@ -202,6 +233,9 @@ export function serializeRoomForViewer(
     };
     if (isRevealed) {
       base.placements = { ...p.placements };
+      if (Array.isArray(p.placementOrder) && p.placementOrder.length > 0) {
+        base.placementOrder = [...p.placementOrder];
+      }
     }
     return base;
   });
@@ -279,6 +313,8 @@ export function serializeRoomForViewer(
     packId: room.packId,
     isPublic: room.isPublic,
     hostDisplayName: room.hostDisplayName,
+    autoRevealWhenAllLocked: Boolean(room.autoRevealWhenAllLocked),
+    autoRevealMinPlayers: Math.max(2, room.autoRevealMinPlayers ?? 2),
     tiers: room.tiers,
     items: room.items,
     phase: room.phase,
@@ -298,6 +334,7 @@ export function serializeRoomForViewer(
       displayName: viewerSeat?.displayName ?? identity.user?.displayName ?? null,
       lockedIn: viewerSeat?.lockedIn ?? false,
       placements: viewerSeat ? { ...viewerSeat.placements } : {},
+      ...(viewerSeat?.placementOrder ? { placementOrder: [...viewerSeat.placementOrder] } : {}),
     },
     progress: {
       joinedCount: room.participants.length,
@@ -311,10 +348,18 @@ export function serializeRoomForViewer(
   };
 }
 
-function buildContentSecurityPolicy(config: AppConfig): string {
+function extractInlineThemeScriptHash(htmlTemplate: string): string | null {
+  const match = /<script\s+data-theme-init>([\s\S]*?)<\/script>/i.exec(htmlTemplate);
+  if (!match?.[1]) return null;
+  const digest = crypto.createHash('sha256').update(match[1], 'utf8').digest('base64');
+  return `'sha256-${digest}'`;
+}
+
+function buildContentSecurityPolicy(config: AppConfig, extraScriptSrc: string[] = []): string {
   const ads = Boolean(config.adsense.clientId);
   const scriptSrc = [
     "'self'",
+    ...extraScriptSrc,
     'https://apis.google.com',
     'https://accounts.google.com',
     ...(ads
@@ -334,6 +379,8 @@ function buildContentSecurityPolicy(config: AppConfig): string {
     'https://securetoken.googleapis.com',
     'https://www.googleapis.com',
     'https://*.firebaseapp.com',
+    'https://upload.wikimedia.org',
+    'https://thumb.wikimedia.org',
     ...(ads
       ? [
           'https://pagead2.googlesyndication.com',
@@ -384,6 +431,7 @@ function loadFrontendHtmlTemplate(frontendDistDir: string): string {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!--SEO_HEAD-->
   </head>
   <body>
@@ -407,11 +455,17 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   const resolvedDistDir =
     frontendDistDir ?? path.resolve(__dirname, '../../../dist/frontend');
   const htmlTemplate = loadFrontendHtmlTemplate(resolvedDistDir);
-  const cspHeader = buildContentSecurityPolicy(config);
+  const themeInitHash = extractInlineThemeScriptHash(htmlTemplate);
+  const cspHeader = buildContentSecurityPolicy(config, themeInitHash ? [themeInitHash] : []);
+  // Ephemeral per-process HMAC secret for local dev tokens — strictly null outside memory-only non-prod local mode
+  const localAuthSecret =
+    config.authMode === 'local' && !config.isProd && config.storageMode === 'memory'
+      ? crypto.randomBytes(32).toString('hex')
+      : null;
 
   // Core middleware
   app.use(compression());
-  app.use(express.json({ limit: '600kb' }));
+  app.use(express.json({ limit: '700kb' }));
   app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
   // Request ID & Security Headers
@@ -515,6 +569,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     });
 
   const createRoomLimiter = makeLimiter(15 * 60 * 1000, 20);
+  const guestCreateRoomLimiter = makeLimiter(60 * 60 * 1000, 5);
   const authJoinLimiter = makeLimiter(15 * 60 * 1000, 60);
   const ballotLimiter = makeLimiter(5 * 60 * 1000, 180);
   const soloLimiter = makeLimiter(15 * 60 * 1000, 15);
@@ -530,6 +585,18 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       Promise.resolve(fn(req, res, next)).catch(next);
     };
 
+  const applyLimiter = (
+    limiter: ReturnType<typeof makeLimiter>,
+    req: Request,
+    res: Response
+  ): Promise<boolean> =>
+    new Promise((resolve, reject) => {
+      limiter(req, res, (err?: unknown) => {
+        if (err) reject(err);
+        else resolve(!res.headersSent);
+      });
+    });
+
   async function resolveContext(
     req: Request,
     options?: { checkRevoked?: boolean }
@@ -538,7 +605,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     monetizationFlags: MonetizationFlags;
     accountDoNotSell: boolean;
   }> {
-    const identity = await resolveRequestIdentity(req, config, options);
+    const identity = await resolveRequestIdentity(req, config, {
+      checkRevoked: options?.checkRevoked,
+      localAuthSecret,
+    });
     let accountDoNotSell = false;
     if (identity.user) {
       const profile = await store.getUserProfile(identity.user.uid);
@@ -783,6 +853,62 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     })
   );
 
+  // ---- Local Dev Auth (strictly loopback + memory-only + non-production; omitted in Firebase mode) ----
+  if (localAuthSecret) {
+    app.post(
+      '/api/auth/local-signin',
+      authJoinLimiter,
+      asyncHandler(async (req, res) => {
+        if (!isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
+          throw new HttpError(
+            403,
+            'LOOPBACK_REQUIRED',
+            'Local dev sign-in is restricted to loopback connections.'
+          );
+        }
+        const parsed = localSignInSchema.safeParse(req.body ?? {});
+        if (!parsed.success) {
+          throw new HttpError(
+            400,
+            'INVALID_INPUT',
+            'Invalid local dev sign-in request.',
+            parsed.error.flatten()
+          );
+        }
+        const { provider, displayName } = parsed.data;
+        const cleanName = (
+          displayName?.trim() || (provider === 'discord' ? 'Discord Host' : 'Google Host')
+        ).slice(0, 32);
+        const slug =
+          cleanName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 24) || 'user';
+        const uid = `local-${provider}-${slug}`;
+        const email = `${slug}.${provider}@tierbrawl.local`;
+        const providerIds = provider === 'discord' ? ['discord'] : ['google.com'];
+
+        const token = signLocalDevToken(
+          { uid, displayName: cleanName, email, providerIds },
+          localAuthSecret
+        );
+
+        await store.upsertUserProfile(uid, {
+          displayName: cleanName,
+          email,
+          providerIds,
+        });
+
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({
+          token,
+          user: { uid, displayName: cleanName, email, providerIds },
+        });
+      })
+    );
+  }
+
   // ---- Discord OAuth2 ----
   app.get(
     '/api/auth/discord/start',
@@ -790,6 +916,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const { identity } = await resolveContext(req);
       const url = startDiscordOAuth(req, res, identity.session, config);
+      res.setHeader('Cache-Control', 'private, no-store');
       res.redirect(302, url);
     })
   );
@@ -819,6 +946,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         token: result.customToken,
         next: result.nextPath,
       }).toString();
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
       res.redirect(302, `/auth/discord-complete#${fragment}`);
     })
   );
@@ -929,9 +1058,24 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const parsed = resolveImagesSchema.safeParse(req.body);
       if (!parsed.success) {
-        throw new HttpError(400, 'INVALID_INPUT', 'Provide 1 to 36 item names to resolve.');
+        throw new HttpError(400, 'INVALID_INPUT', 'Provide 1 to 40 item names to resolve.');
       }
       const images = await resolveImagesBatch(parsed.data.queries);
+      res.json({ images });
+    })
+  );
+
+  app.get(
+    '/api/catalog/search-images',
+    catalogLimiter,
+    asyncHandler(async (req, res) => {
+      const q = String(req.query.q ?? '').trim().slice(0, 80);
+      if (q.length < 2) {
+        res.json({ images: [] });
+        return;
+      }
+      const images = await searchCatalogImages(q);
+      res.setHeader('Cache-Control', 'public, max-age=300');
       res.json({ images });
     })
   );
@@ -965,12 +1109,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     createRoomLimiter,
     asyncHandler(async (req, res) => {
       const { identity, monetizationFlags } = await resolveContext(req);
-      if (!identity.user) {
-        throw new HttpError(
-          401,
-          'HOST_SIGNIN_REQUIRED',
-          'Sign in to host a multiplayer Tier Brawl war room. Friends join free with zero signup.'
-        );
+      const isGuestHost = !identity.user;
+
+      if (isGuestHost) {
+        const ok = await applyLimiter(guestCreateRoomLimiter, req, res);
+        if (!ok) return;
       }
 
       const parsed = createRoomSchema.safeParse(req.body);
@@ -985,7 +1128,35 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       const input = parsed.data;
       const now = Date.now();
-      const hostDisplayName = (input.hostDisplayName || identity.user.displayName || 'Host')
+
+      // Guarded guest hosting: cap inline photo uploads at 10 (135 KB) & force unlisted 30-day TTL
+      if (isGuestHost) {
+        const guestImgCheck = validateRoomImageBudget(input.items, {
+          maxInlineImages: MAX_GUEST_ROOM_INLINE_IMAGES,
+          maxInlineEncodedChars: MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
+        });
+        if (!guestImgCheck.ok) {
+          throw new HttpError(
+            401,
+            'HOST_SIGNIN_REQUIRED_FOR_BULK_PHOTOS',
+            `Guest rooms support up to ${MAX_GUEST_ROOM_INLINE_IMAGES} uploaded photos. Sign in free to upload up to 40 photos and save boards permanently.`
+          );
+        }
+      }
+
+      let nextIdentity = identity;
+      let ownerGuestId: string | null = null;
+      if (isGuestHost) {
+        const ensured = ensureGuestId(res, identity.session, config);
+        ownerGuestId = ensured.guestId;
+        nextIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
+      }
+
+      const hostDisplayName = (
+        input.hostDisplayName ||
+        nextIdentity.user?.displayName ||
+        'Host'
+      )
         .trim()
         .slice(0, 32);
 
@@ -1002,6 +1173,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           name: it.name.trim(),
           ...(it.subtitle?.trim() ? { subtitle: it.subtitle.trim() } : {}),
           ...(it.imageUrl?.trim() ? { imageUrl: it.imageUrl.trim() } : {}),
+          ...(it.imageFit ? { imageFit: it.imageFit } : {}),
         };
       });
 
@@ -1024,12 +1196,15 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           description: input.description,
           category: input.category,
           packId: input.packId && getStarterPack(input.packId) ? input.packId : null,
-          isPublic: input.isPublic,
-          ownerUid: identity.user.uid,
+          isPublic: isGuestHost ? false : input.isPublic,
+          ownerUid: nextIdentity.user?.uid ?? null,
+          ownerGuestId: isGuestHost ? ownerGuestId : null,
+          expiresAt: isGuestHost ? now + GUEST_ROOM_TTL_MS : null,
           hostDisplayName,
-          memberUids: [identity.user.uid],
-          auditUids: [identity.user.uid],
+          memberUids: nextIdentity.user ? [nextIdentity.user.uid] : [],
+          auditUids: nextIdentity.user ? [nextIdentity.user.uid] : [],
           autoRevealWhenAllLocked: input.autoRevealWhenAllLocked,
+          autoRevealMinPlayers: input.autoRevealMinPlayers,
           tiers,
           items,
           phase: 'ranking',
@@ -1046,8 +1221,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             {
               id: `p-${crypto.randomBytes(6).toString('hex')}`,
               displayName: hostDisplayName,
-              uid: identity.user.uid,
-              guestId: null,
+              uid: nextIdentity.user?.uid ?? null,
+              guestId: isGuestHost ? ownerGuestId : null,
               isHost: true,
               joinedAt: now,
               lockedIn: false,
@@ -1071,13 +1246,17 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(500, 'CODE_GEN_FAILED', 'Could not allocate room code. Retry.');
       }
 
-      await store.upsertUserProfile(identity.user.uid, {
-        displayName: identity.user.displayName,
-        email: identity.user.email,
-        providerIds: identity.user.providerIds,
-      });
+      if (nextIdentity.user) {
+        await store.upsertUserProfile(nextIdentity.user.uid, {
+          displayName: nextIdentity.user.displayName,
+          email: nextIdentity.user.email,
+          providerIds: nextIdentity.user.providerIds,
+        });
+      } else if (ownerGuestId) {
+        await store.recordGuestRoomLink(ownerGuestId, created.code);
+      }
 
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(req, res, nextIdentity, monetizationFlags, {
         event: 'room.created',
         roomCode: created.code,
         roomTopic: created.title,
@@ -1087,11 +1266,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           itemCount: created.items.length,
           timerSeconds: created.timerSeconds,
           isPublic: created.isPublic,
+          guestHosted: isGuestHost,
           clonedFromCode: created.clonedFromCode,
         },
       });
 
-      res.status(201).json({ room: serializeRoomForViewer(created, identity) });
+      res.status(201).json({ room: serializeRoomForViewer(created, nextIdentity) });
     })
   );
 
@@ -1354,6 +1534,14 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             room.timerEndsAt !== null && now > room.timerEndsAt + TIMER_GRACE_MS;
           if (!pastGrace) {
             seat.placements = sanitizePlacementsForRoom(room, parsed.data.placements);
+            const cleanOrder = sanitizePlacementOrder(
+              room,
+              parsed.data.placementOrder,
+              seat.placements
+            );
+            if (cleanOrder) {
+              seat.placementOrder = cleanOrder;
+            }
             seat.updatedAt = now;
           }
 
@@ -1474,6 +1662,23 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               );
             }
             seat.placements = sanitizePlacementsForRoom(room, parsed.data.placements);
+            const cleanOrder = sanitizePlacementOrder(
+              room,
+              parsed.data.placementOrder,
+              seat.placements
+            );
+            if (cleanOrder) {
+              seat.placementOrder = cleanOrder;
+            }
+          } else if (parsed.data.placementOrder) {
+            const cleanOrder = sanitizePlacementOrder(
+              room,
+              parsed.data.placementOrder,
+              seat.placements
+            );
+            if (cleanOrder) {
+              seat.placementOrder = cleanOrder;
+            }
           }
 
           if (parsed.data.lockedIn && Object.keys(seat.placements).length === 0) {
@@ -1486,11 +1691,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
           let crowdDelta: RoomMutationOutcome['crowdDelta'];
           let autoRevealed = false;
-          // Auto-reveal when enabled and >= 2 joined participants are ALL locked in
+          // Auto-reveal ONLY when explicitly enabled and >= minPlayers joined participants are ALL locked in
+          const minPlayers = Math.max(2, room.autoRevealMinPlayers ?? 2);
           if (
             parsed.data.lockedIn &&
-            room.autoRevealWhenAllLocked !== false &&
-            room.participants.length >= 2 &&
+            room.autoRevealWhenAllLocked === true &&
+            room.participants.length >= minPlayers &&
             room.participants.every((p) => p.lockedIn)
           ) {
             crowdDelta = transitionToRevealed(room, now);
@@ -1554,12 +1760,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
       const { identity, monetizationFlags } = await resolveContext(req);
-      if (!identity.user) {
+      if (!identity.user && !identity.guestId) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can start the clock.');
       }
 
       const outcome = await store.mutateRoom<void>(code, (room) => {
-        if (room.ownerUid !== identity.user!.uid) {
+        if (!isRoomHost(room, identity)) {
           throw new HttpError(403, 'HOST_ONLY', 'Only the room host can start the clock.');
         }
         if (room.phase !== 'ranking') {
@@ -1599,14 +1805,14 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
       const { identity, monetizationFlags } = await resolveContext(req);
-      if (!identity.user) {
+      if (!identity.user && !identity.guestId) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can trigger Reveal Consensus.');
       }
 
       const outcome = await store.mutateRoom<boolean>(
         code,
         (room) => {
-          if (room.ownerUid !== identity.user!.uid) {
+          if (!isRoomHost(room, identity)) {
             throw new HttpError(403, 'HOST_ONLY', 'Only the room host can trigger Reveal Consensus.');
           }
           if (room.phase === 'revealed') {
@@ -1844,8 +2050,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const sourceCode = String(req.params.code ?? '').trim().toUpperCase();
       const { identity, monetizationFlags } = await resolveContext(req);
-      if (!identity.user) {
-        throw new HttpError(401, 'HOST_SIGNIN_REQUIRED', 'Sign in to launch a rematch room.');
+      const isGuestHost = !identity.user;
+
+      if (isGuestHost) {
+        const ok = await applyLimiter(guestCreateRoomLimiter, req, res);
+        if (!ok) return;
       }
 
       const parsed = rematchSchema.safeParse(req.body ?? {});
@@ -1858,8 +2067,37 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Source room not found.');
       }
 
+      if (isGuestHost) {
+        const guestImgCheck = validateRoomImageBudget(sourceRoom.items, {
+          maxInlineImages: MAX_GUEST_ROOM_INLINE_IMAGES,
+          maxInlineEncodedChars: MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
+        });
+        if (!guestImgCheck.ok) {
+          throw new HttpError(
+            401,
+            'HOST_SIGNIN_REQUIRED_FOR_BULK_PHOTOS',
+            'Sign in free to launch a rematch with more than 10 uploaded photos.'
+          );
+        }
+      }
+
+      let nextIdentity = identity;
+      let ownerGuestId: string | null = null;
+      if (isGuestHost) {
+        const ensured = ensureGuestId(res, identity.session, config);
+        ownerGuestId = ensured.guestId;
+        nextIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
+      }
+
+      const viewerSeat = findViewerParticipant(sourceRoom, nextIdentity);
       const now = Date.now();
-      const hostDisplayName = (identity.user.displayName || 'Host').trim().slice(0, 32);
+      const hostDisplayName = (
+        nextIdentity.user?.displayName ||
+        viewerSeat?.displayName ||
+        'Host'
+      )
+        .trim()
+        .slice(0, 32);
 
       let created: RoomDocument | null = null;
       for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -1870,12 +2108,15 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           description: sourceRoom.description,
           category: sourceRoom.category,
           packId: sourceRoom.packId,
-          isPublic: parsed.data.isPublic ?? sourceRoom.isPublic,
-          ownerUid: identity.user.uid,
+          isPublic: isGuestHost ? false : (parsed.data.isPublic ?? sourceRoom.isPublic),
+          ownerUid: nextIdentity.user?.uid ?? null,
+          ownerGuestId: isGuestHost ? ownerGuestId : null,
+          expiresAt: isGuestHost ? now + GUEST_ROOM_TTL_MS : null,
           hostDisplayName,
-          memberUids: [identity.user.uid],
-          auditUids: [identity.user.uid],
-          autoRevealWhenAllLocked: sourceRoom.autoRevealWhenAllLocked ?? true,
+          memberUids: nextIdentity.user ? [nextIdentity.user.uid] : [],
+          auditUids: nextIdentity.user ? [nextIdentity.user.uid] : [],
+          autoRevealWhenAllLocked: Boolean(sourceRoom.autoRevealWhenAllLocked),
+          autoRevealMinPlayers: Math.max(2, sourceRoom.autoRevealMinPlayers ?? 2),
           tiers: structuredClone(sourceRoom.tiers),
           items: structuredClone(sourceRoom.items),
           phase: 'ranking',
@@ -1892,8 +2133,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             {
               id: `p-${crypto.randomBytes(6).toString('hex')}`,
               displayName: hostDisplayName,
-              uid: identity.user.uid,
-              guestId: null,
+              uid: nextIdentity.user?.uid ?? null,
+              guestId: isGuestHost ? ownerGuestId : null,
               isHost: true,
               joinedAt: now,
               lockedIn: false,
@@ -1917,14 +2158,18 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(500, 'CODE_GEN_FAILED', 'Could not create rematch room.');
       }
 
-      logEvt(req, res, identity, monetizationFlags, {
+      if (!nextIdentity.user && ownerGuestId) {
+        await store.recordGuestRoomLink(ownerGuestId, created.code);
+      }
+
+      logEvt(req, res, nextIdentity, monetizationFlags, {
         event: 'room.rematch_created',
         roomCode: created.code,
         roomTopic: created.title,
-        meta: { clonedFromCode: sourceRoom.code },
+        meta: { clonedFromCode: sourceRoom.code, guestHosted: isGuestHost },
       });
 
-      res.status(201).json({ room: serializeRoomForViewer(created, identity) });
+      res.status(201).json({ room: serializeRoomForViewer(created, nextIdentity) });
     })
   );
 
@@ -1949,7 +2194,44 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     })
   );
 
-  // ---- Dynamic SVG OpenGraph Preview Images ----
+  // ---- Dynamic PNG & SVG OpenGraph Preview Images ----
+  app.get('/api/og/default.png', (_req, res) => {
+    const png = renderOgSvgToPng(renderDefaultOgSvg(), 'og:default');
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(png);
+  });
+
+  app.get(
+    '/api/og/pack/:slug.png',
+    roomReadLimiter,
+    asyncHandler(async (req, res) => {
+      const slug = String(req.params.slug ?? '').trim().toLowerCase();
+      const pack = getStarterPack(slug);
+      const stats = pack ? await store.getPackCrowdStats(pack.id) : null;
+      const cacheKey = pack ? `og:pack:${pack.slug}:${stats?.updatedAt ?? 0}` : 'og:default';
+      const png = renderOgSvgToPng(renderPackOgSvg(slug, stats), cacheKey);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.send(png);
+    })
+  );
+
+  app.get(
+    '/api/og/room/:code.png',
+    roomReadLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      const room = /^[A-Z0-9]{4,10}$/.test(code) ? await store.getRoom(code) : null;
+      const isRevealed = room?.phase === 'revealed';
+      const cacheKey = isRevealed && room ? `og:room:${room.code}:v${room.version}` : null;
+      const png = renderOgSvgToPng(renderRoomOgSvg(room), cacheKey);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', isRevealed ? 'public, max-age=180' : 'no-store');
+      res.send(png);
+    })
+  );
+
   app.get('/api/og/default.svg', (_req, res) => {
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');

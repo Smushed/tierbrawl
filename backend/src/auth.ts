@@ -157,10 +157,152 @@ export function ensureGuestId(
   return { guestId, session: next };
 }
 
+const DISCORD_ID_RE = /^\d{1,24}$/;
+const LOCAL_UID_RE = /^local-(?:google|discord)-[a-z0-9-]{1,40}$/;
+const ALLOWED_LOCAL_PROVIDERS = new Set(['google.com', 'discord']);
+const LOCAL_DEV_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function isLoopbackRemoteAddress(addr: string | undefined): boolean {
+  if (!addr) return false;
+  const normalized = addr.trim().toLowerCase();
+  return (
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '::ffff:127.0.0.1'
+  );
+}
+
+export function signLocalDevToken(
+  user: {
+    uid: string;
+    displayName: string;
+    email: string | null;
+    providerIds: string[];
+  },
+  secret: string,
+  ttlMs = LOCAL_DEV_TOKEN_TTL_MS
+): string {
+  const payload = {
+    v: 1,
+    uid: user.uid,
+    displayName: user.displayName,
+    email: user.email,
+    providerIds: user.providerIds,
+    exp: Date.now() + ttlMs,
+  };
+  const encoded = base64UrlEncode(JSON.stringify(payload));
+  const sig = hmacSign(encoded, secret);
+  return `local.${encoded}.${sig}`;
+}
+
+export function verifyLocalDevToken(token: string, secret: string): VerifiedUser {
+  if (!token.startsWith('local.')) {
+    throw new HttpError(401, 'UNAUTHORIZED', 'Invalid local authentication token.');
+  }
+  const rest = token.slice('local.'.length);
+  const dot = rest.indexOf('.');
+  if (dot <= 0 || dot !== rest.lastIndexOf('.')) {
+    throw new HttpError(401, 'UNAUTHORIZED', 'Invalid local authentication token.');
+  }
+
+  const encoded = rest.slice(0, dot);
+  const sig = rest.slice(dot + 1);
+  if (!encoded || !sig) {
+    throw new HttpError(401, 'UNAUTHORIZED', 'Invalid local authentication token.');
+  }
+
+  const expected = hmacSign(encoded, secret);
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    throw new HttpError(401, 'UNAUTHORIZED', 'Invalid or expired local authentication token.');
+  }
+
+  try {
+    const json = JSON.parse(base64UrlDecode(encoded).toString('utf8')) as {
+      v?: unknown;
+      uid?: unknown;
+      displayName?: unknown;
+      email?: unknown;
+      providerIds?: unknown;
+      exp?: unknown;
+    };
+    if (json.v !== 1 || typeof json.exp !== 'number' || Date.now() > json.exp) {
+      throw new Error('Expired');
+    }
+    if (typeof json.uid !== 'string' || !LOCAL_UID_RE.test(json.uid)) {
+      throw new Error('Bad uid');
+    }
+    const displayName =
+      typeof json.displayName === 'string' && json.displayName.trim()
+        ? json.displayName.trim().slice(0, 32)
+        : 'Host';
+    const email =
+      typeof json.email === 'string' && json.email.includes('@')
+        ? json.email.trim().toLowerCase().slice(0, 120)
+        : null;
+    const providerIds = Array.isArray(json.providerIds)
+      ? json.providerIds.filter(
+          (p): p is string => typeof p === 'string' && ALLOWED_LOCAL_PROVIDERS.has(p)
+        )
+      : [];
+    if (providerIds.length === 0) {
+      throw new Error('Unsupported provider');
+    }
+    return { uid: json.uid, displayName, email, providerIds };
+  } catch {
+    throw new HttpError(401, 'UNAUTHORIZED', 'Invalid or expired local authentication token.');
+  }
+}
+
+export function verifyDecodedFirebaseUser(decoded: {
+  uid: string;
+  email?: unknown;
+  name?: unknown;
+  provider?: unknown;
+  discordId?: unknown;
+  firebase?: { sign_in_provider?: string };
+}): VerifiedUser {
+  const rawProvider = decoded.firebase?.sign_in_provider;
+  const isGoogle = rawProvider === 'google.com';
+  const isDiscord =
+    rawProvider === 'custom' &&
+    decoded.provider === 'discord' &&
+    typeof decoded.discordId === 'string' &&
+    DISCORD_ID_RE.test(decoded.discordId) &&
+    decoded.uid === `discord:${decoded.discordId}`;
+
+  if (!isGoogle && !isDiscord) {
+    throw new HttpError(
+      401,
+      'UNSUPPORTED_AUTH_PROVIDER',
+      'Only Google and Discord accounts are supported.'
+    );
+  }
+
+  const providerIds = isDiscord ? ['discord'] : ['google.com'];
+  const email =
+    typeof decoded.email === 'string' && decoded.email.includes('@')
+      ? decoded.email.trim().toLowerCase()
+      : null;
+  const fallbackName = email ? email.split('@')[0] ?? 'Player' : 'Player';
+  const displayName = (
+    (typeof decoded.name === 'string' && decoded.name.trim()) ||
+    fallbackName
+  ).slice(0, 32);
+
+  return {
+    uid: decoded.uid,
+    displayName,
+    email,
+    providerIds,
+  };
+}
+
 export async function verifyBearerUser(
   req: Request,
   config: AppConfig,
-  checkRevoked = false
+  options?: { checkRevoked?: boolean; localAuthSecret?: string | null }
 ): Promise<VerifiedUser | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -170,66 +312,40 @@ export async function verifyBearerUser(
   if (!token) return null;
 
   if (config.authMode === 'local') {
-    if (!token.startsWith('local.')) {
-      throw new HttpError(401, 'UNAUTHORIZED', 'Invalid local authentication token.');
+    if (config.isProd || config.storageMode !== 'memory' || !options?.localAuthSecret) {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Local authentication is disabled.');
     }
-    try {
-      const json = JSON.parse(base64UrlDecode(token.slice('local.'.length)).toString('utf8')) as {
-        uid?: unknown;
-        displayName?: unknown;
-        email?: unknown;
-        providerIds?: unknown;
-      };
-      if (typeof json.uid !== 'string' || !/^[a-zA-Z0-9._:-]{3,80}$/.test(json.uid)) {
-        throw new Error('Bad uid');
-      }
-      const displayName =
-        typeof json.displayName === 'string' && json.displayName.trim()
-          ? json.displayName.trim().slice(0, 32)
-          : 'Host';
-      const email =
-        typeof json.email === 'string' && json.email.includes('@')
-          ? json.email.trim().toLowerCase().slice(0, 120)
-          : null;
-      const providerIds = Array.isArray(json.providerIds)
-        ? json.providerIds.filter((p): p is string => typeof p === 'string').slice(0, 8)
-        : ['password'];
-      return { uid: json.uid, displayName, email, providerIds };
-    } catch {
-      throw new HttpError(401, 'UNAUTHORIZED', 'Malformed local authentication token.');
+    if (!isLoopbackRemoteAddress(req.socket?.remoteAddress)) {
+      throw new HttpError(
+        403,
+        'LOOPBACK_REQUIRED',
+        'Local authentication is restricted to loopback connections.'
+      );
     }
+    return verifyLocalDevToken(token, options.localAuthSecret);
   }
 
+  let decoded;
   try {
-    const decoded = await getAdminAuth(config.gcpProjectId).verifyIdToken(token, checkRevoked);
-    const providerId = decoded.firebase?.sign_in_provider;
-    const providerIds = providerId ? [providerId] : [];
-    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : null;
-    const fallbackName = email ? email.split('@')[0] ?? 'Player' : 'Player';
-    const displayName = (
-      (typeof decoded.name === 'string' && decoded.name.trim()) ||
-      fallbackName
-    ).slice(0, 32);
-
-    return {
-      uid: decoded.uid,
-      displayName,
-      email,
-      providerIds,
-    };
+    decoded = await getAdminAuth(config.gcpProjectId).verifyIdToken(
+      token,
+      options?.checkRevoked ?? false
+    );
   } catch {
     throw new HttpError(401, 'UNAUTHORIZED', 'Invalid or expired Firebase ID token.');
   }
+
+  return verifyDecodedFirebaseUser(decoded);
 }
 
 export async function resolveRequestIdentity(
   req: Request,
   config: AppConfig,
-  options?: { checkRevoked?: boolean }
+  options?: { checkRevoked?: boolean; localAuthSecret?: string | null }
 ): Promise<RequestIdentity> {
   const cookies = parseCookieHeader(req.headers.cookie);
   const session = verifySessionCookie(cookies[SESSION_COOKIE_NAME], config.guestCookieSecret);
-  const user = await verifyBearerUser(req, config, options?.checkRevoked ?? false);
+  const user = await verifyBearerUser(req, config, options);
   return {
     user,
     guestId: session.gid ?? null,
@@ -352,8 +468,8 @@ export async function completeDiscordOAuth(
     email?: string;
     verified?: boolean;
   };
-  if (!me.id) {
-    throw new HttpError(502, 'DISCORD_PROFILE_ERROR', 'Discord profile missing user ID.');
+  if (typeof me.id !== 'string' || !DISCORD_ID_RE.test(me.id)) {
+    throw new HttpError(502, 'DISCORD_PROFILE_ERROR', 'Discord profile missing valid user ID.');
   }
 
   const uid = `discord:${me.id}`;

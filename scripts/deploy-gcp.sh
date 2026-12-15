@@ -120,7 +120,7 @@ JSON
     --policy="$deploy_dir/ar-cleanup.json" --quiet >/dev/null 2>&1 || true
 fi
 
-# Ensure Cloud Run hostname + web.app are authorized domains for Firebase Auth
+# Ensure Cloud Run hostname + web.app are authorized domains and email/password + anonymous auth stay disabled
 run_host="${service_url#https://}"
 run_host="${run_host%%/*}"
 python3 - "$GCP_PROJECT_ID" "$run_host" "${APP_DOMAIN:-}" <<'PY'
@@ -135,9 +135,16 @@ www_domain = f'www.{app_domain}' if app_domain and not app_domain.startswith('ww
 for d in ('localhost', f'{proj}.firebaseapp.com', f'{proj}.web.app', run_host, app_domain, www_domain):
     if d:
         domains.add(d)
+patch_body = {
+    'authorizedDomains': sorted(domains),
+    'signIn': {
+        'email': {'enabled': False, 'passwordRequired': False},
+        'anonymous': {'enabled': False},
+    },
+}
 patch_req = urllib.request.Request(
-    url + '?updateMask=authorizedDomains',
-    data=json.dumps({'authorizedDomains': sorted(domains)}).encode(),
+    url + '?updateMask=authorizedDomains,signIn.email,signIn.anonymous',
+    data=json.dumps(patch_body).encode(),
     headers={'Authorization': f'Bearer {token}', 'x-goog-user-project': proj, 'Content-Type': 'application/json'},
     method='PATCH',
 )

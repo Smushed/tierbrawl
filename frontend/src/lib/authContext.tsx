@@ -1,56 +1,39 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { AppPublicConfig, PrivacyPreferences, UserProfileSummary } from '../../../shared/types';
-import { api, clearRoomEtagCache, setApiTokenGetter } from './api';
+import { api, ApiError, clearRoomEtagCache, setApiTokenGetter } from './api';
 import {
   getFirebaseAuth,
   initFirebaseClient,
-  registerEmailPassword,
-  resetEmailPassword,
-  signInEmailPassword,
   signInWithDiscordToken,
   signInWithProvider,
   signOutFirebase,
   subscribeFirebaseAuth,
 } from './firebase';
 
-const LOCAL_USER_STORAGE_KEY = 'tierbrawl_local_user_v1';
+const LOCAL_TOKEN_STORAGE_KEY = 'tierbrawl_local_token_v2';
+const LEGACY_LOCAL_USER_STORAGE_KEY = 'tierbrawl_local_user_v1';
 
-interface LocalAuthUser {
-  uid: string;
-  displayName: string;
-  email: string;
-}
-
-function encodeLocalToken(user: LocalAuthUser): string {
-  const json = JSON.stringify({
-    uid: user.uid,
-    displayName: user.displayName,
-    email: user.email,
-    providerIds: ['password'],
-  });
-  const bytes = new TextEncoder().encode(json);
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  const b64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `local.${b64}`;
-}
-
-function readStoredLocalUser(): LocalAuthUser | null {
+function readStoredLocalToken(): string | null {
   try {
-    const raw = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<LocalAuthUser>;
-    if (typeof parsed.uid === 'string' && typeof parsed.displayName === 'string') {
-      return {
-        uid: parsed.uid,
-        displayName: parsed.displayName,
-        email: typeof parsed.email === 'string' ? parsed.email : `${parsed.uid}@tierbrawl.local`,
-      };
-    }
-    return null;
+    // Clean up legacy unsigned local auth storage if present
+    localStorage.removeItem(LEGACY_LOCAL_USER_STORAGE_KEY);
+    const raw = localStorage.getItem(LOCAL_TOKEN_STORAGE_KEY);
+    return raw && raw.startsWith('local.') ? raw : null;
   } catch {
     return null;
+  }
+}
+
+function writeStoredLocalToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(LOCAL_TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(LOCAL_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / private mode failures
   }
 }
 
@@ -64,12 +47,9 @@ export interface AuthContextValue {
   authModalReason: string | null;
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
-  signInProvider: (provider: 'google') => Promise<void>;
+  signInProvider: (provider: 'google' | 'discord', localDisplayName?: string) => Promise<void>;
   startDiscordSignIn: (nextPath?: string) => void;
   completeDiscordSignIn: (customToken: string) => Promise<void>;
-  signInEmail: (email: string, password: string) => Promise<void>;
-  registerEmail: (email: string, password: string, displayName: string) => Promise<void>;
-  sendPasswordReset: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   updateDoNotSell: (doNotSell: boolean) => Promise<void>;
   deleteAccount: () => Promise<{ roomsAnonymized: number; confirmationCode: string }>;
@@ -91,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
 
   const firebaseUserRef = useRef<User | null>(null);
-  const localUserRef = useRef<LocalAuthUser | null>(null);
+  const localTokenRef = useRef<string | null>(null);
   const refreshInflightRef = useRef<Promise<void> | null>(null);
 
   const refreshMe = useCallback(async () => {
@@ -111,7 +91,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           setUser(null);
         }
-      } catch {
+      } catch (err) {
+        // If an ephemeral local dev token became stale after a server restart, discard it and reload guest state
+        if (err instanceof ApiError && err.status === 401 && localTokenRef.current) {
+          localTokenRef.current = null;
+          writeStoredLocalToken(null);
+          clearRoomEtagCache();
+          try {
+            const me = await api.getMe();
+            setPrivacy(me.privacy);
+          } catch {
+            // Ignore secondary failure
+          }
+        }
         setUser(null);
       } finally {
         refreshInflightRef.current = null;
@@ -132,6 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setConfig(cfg);
 
         if (cfg.authMode === 'firebase') {
+          writeStoredLocalToken(null);
           const fbAuth = initFirebaseClient(cfg);
           setApiTokenGetter(async () => {
             const cur = firebaseUserRef.current ?? getFirebaseAuth()?.currentUser ?? null;
@@ -150,12 +143,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             return;
           }
         } else {
-          // Local development / Playwright test mode
-          localUserRef.current = readStoredLocalUser();
-          setApiTokenGetter(async () => {
-            const u = localUserRef.current;
-            return u ? encodeLocalToken(u) : null;
-          });
+          // Local development / Playwright test mode (server-signed ephemeral tokens)
+          localTokenRef.current = readStoredLocalToken();
+          setApiTokenGetter(async () => localTokenRef.current);
         }
 
         await refreshMe();
@@ -184,39 +174,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthModalReason(null);
   }, []);
 
-  const signInLocalHelper = useCallback(
-    async (email: string, displayName?: string) => {
-      const cleanEmail = email.trim().toLowerCase() || 'host@tierbrawl.local';
-      const baseName =
-        displayName?.trim() || cleanEmail.split('@')[0]?.replace(/[^a-zA-Z0-9 _-]/g, '') || 'Host';
-      const uid = `local-${cleanEmail.replace(/[^a-z0-9]/g, '').slice(0, 24) || 'user'}`;
-      const next: LocalAuthUser = {
-        uid,
-        displayName: baseName.slice(0, 32),
-        email: cleanEmail,
-      };
-      localUserRef.current = next;
-      localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(next));
-      clearRoomEtagCache();
-      await refreshMe();
-    },
-    [refreshMe]
-  );
-
   const signInProvider = useCallback(
-    async (provider: 'google') => {
+    async (provider: 'google' | 'discord', localDisplayName?: string) => {
       if (config?.authMode === 'local') {
-        await signInLocalHelper(`${provider}.player@tierbrawl.local`, `${provider.toUpperCase()} Host`);
+        const cleanName = localDisplayName?.trim() || undefined;
+        const { token } = await api.localSignIn(provider, cleanName);
+        localTokenRef.current = token;
+        writeStoredLocalToken(token);
+        clearRoomEtagCache();
+        await refreshMe();
         closeAuthModal();
         return;
       }
+      if (provider !== 'google') {
+        throw new Error('Use Discord OAuth redirect to sign in with Discord.');
+      }
       const fbAuth = getFirebaseAuth();
       if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await signInWithProvider(fbAuth, provider);
+      await signInWithProvider(fbAuth, 'google');
       await refreshMe();
       closeAuthModal();
     },
-    [closeAuthModal, config?.authMode, refreshMe, signInLocalHelper]
+    [closeAuthModal, config?.authMode, refreshMe]
   );
 
   const startDiscordSignIn = useCallback((nextPath?: string) => {
@@ -234,54 +213,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshMe]
   );
 
-  const signInEmail = useCallback(
-    async (email: string, password: string) => {
-      if (config?.authMode === 'local') {
-        if (password.length < 6) throw new Error('Password must be at least 6 characters.');
-        await signInLocalHelper(email);
-        closeAuthModal();
-        return;
-      }
-      const fbAuth = getFirebaseAuth();
-      if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await signInEmailPassword(fbAuth, email, password);
-      await refreshMe();
-      closeAuthModal();
-    },
-    [closeAuthModal, config?.authMode, refreshMe, signInLocalHelper]
-  );
-
-  const registerEmail = useCallback(
-    async (email: string, password: string, displayName: string) => {
-      if (config?.authMode === 'local') {
-        if (password.length < 6) throw new Error('Password must be at least 6 characters.');
-        await signInLocalHelper(email, displayName);
-        closeAuthModal();
-        return;
-      }
-      const fbAuth = getFirebaseAuth();
-      if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await registerEmailPassword(fbAuth, email, password, displayName);
-      await refreshMe();
-      closeAuthModal();
-    },
-    [closeAuthModal, config?.authMode, refreshMe, signInLocalHelper]
-  );
-
-  const sendPasswordReset = useCallback(
-    async (email: string) => {
-      if (config?.authMode === 'local') return;
-      const fbAuth = getFirebaseAuth();
-      if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await resetEmailPassword(fbAuth, email);
-    },
-    [config?.authMode]
-  );
-
   const signOutUser = useCallback(async () => {
     if (config?.authMode === 'local') {
-      localUserRef.current = null;
-      localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
+      localTokenRef.current = null;
+      writeStoredLocalToken(null);
     } else {
       const fbAuth = getFirebaseAuth();
       if (fbAuth) await signOutFirebase(fbAuth);
@@ -312,8 +247,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const deleteAccount = useCallback(async () => {
     const res = await api.deleteMe();
     if (config?.authMode === 'local') {
-      localUserRef.current = null;
-      localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
+      localTokenRef.current = null;
+      writeStoredLocalToken(null);
     } else {
       const fbAuth = getFirebaseAuth();
       if (fbAuth) await signOutFirebase(fbAuth).catch(() => {});
@@ -342,9 +277,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInProvider,
         startDiscordSignIn,
         completeDiscordSignIn,
-        signInEmail,
-        registerEmail,
-        sendPasswordReset,
         signOutUser,
         updateDoNotSell,
         deleteAccount,

@@ -2,11 +2,16 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { STARTER_PACKS } from '../../../shared/packs';
 import { GROUP_SUGGESTIONS } from '../../../shared/suggestions';
-import type { CatalogSuggestion } from '../../../shared/types';
+import type { CatalogSuggestion, ImageFitMode } from '../../../shared/types';
 import { api } from '../lib/api';
 
 interface ItemAutocompleteProps {
-  onSelect: (item: { name: string; subtitle?: string; imageUrl?: string }) => void;
+  onSelect: (item: {
+    name: string;
+    subtitle?: string;
+    imageUrl?: string;
+    imageFit?: ImageFitMode;
+  }) => void;
   existingNames: ReadonlySet<string>;
   placeholder?: string;
 }
@@ -15,6 +20,8 @@ interface LocalEntry {
   name: string;
   lower: string;
   subtitle: string;
+  imageUrl?: string;
+  imageFit?: ImageFitMode;
 }
 
 const LOCAL_ENTRIES: LocalEntry[] = (() => {
@@ -28,7 +35,9 @@ const LOCAL_ENTRIES: LocalEntry[] = (() => {
       list.push({
         name: it.name,
         lower,
-        subtitle: it.subtitle ? `${p.shortTitle} • ${it.subtitle}` : p.shortTitle,
+        subtitle: it.subtitle ? `${p.shortTitle} · ${it.subtitle}` : p.shortTitle,
+        imageUrl: it.imageUrl,
+        imageFit: it.imageFit,
       });
     }
   }
@@ -43,10 +52,17 @@ const LOCAL_ENTRIES: LocalEntry[] = (() => {
   return list;
 })();
 
+const LOCAL_IMAGE_BY_LOWER = new Map<string, { imageUrl?: string; imageFit?: ImageFitMode }>(
+  LOCAL_ENTRIES.filter((e) => Boolean(e.imageUrl)).map((e) => [
+    e.lower,
+    { imageUrl: e.imageUrl, imageFit: e.imageFit },
+  ])
+);
+
 export function ItemAutocomplete({
   onSelect,
   existingNames,
-  placeholder = 'Search any movie, restaurant, athlete, snack, or type custom item…',
+  placeholder = 'Search any franchise, movie, brand, or type a custom contender…',
 }: ItemAutocompleteProps) {
   const [query, setQuery] = useState('');
   const [remote, setRemote] = useState<CatalogSuggestion[]>([]);
@@ -59,16 +75,23 @@ export function ItemAutocomplete({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const localMatches = useMemo<CatalogSuggestion[]>(() => {
+  const localMatches = useMemo<Array<CatalogSuggestion & { imageFit?: ImageFitMode }>>(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const starts: CatalogSuggestion[] = [];
-    const contains: CatalogSuggestion[] = [];
+    const starts: Array<CatalogSuggestion & { imageFit?: ImageFitMode }> = [];
+    const contains: Array<CatalogSuggestion & { imageFit?: ImageFitMode }> = [];
     for (const entry of LOCAL_ENTRIES) {
+      const item = {
+        name: entry.name,
+        subtitle: entry.subtitle,
+        imageUrl: entry.imageUrl,
+        imageFit: entry.imageFit,
+        source: 'pack' as const,
+      };
       if (entry.lower.startsWith(q)) {
-        starts.push({ name: entry.name, subtitle: entry.subtitle, source: 'pack' });
+        starts.push(item);
       } else if (entry.lower.includes(q)) {
-        contains.push({ name: entry.name, subtitle: entry.subtitle, source: 'pack' });
+        contains.push(item);
       }
       if (starts.length >= 6) break;
     }
@@ -105,15 +128,20 @@ export function ItemAutocomplete({
     };
   }, [query]);
 
-  const combined = useMemo<CatalogSuggestion[]>(() => {
+  const combined = useMemo<Array<CatalogSuggestion & { imageFit?: ImageFitMode }>>(() => {
     const seen = new Set<string>();
-    const out: CatalogSuggestion[] = [];
-    // Prefer server results when they contain thumbnails for local matches
+    const out: Array<CatalogSuggestion & { imageFit?: ImageFitMode }> = [];
+    // Prefer server results when they contain thumbnails for local matches, falling back to bundled pack art
     for (const r of remote) {
       const k = r.name.toLowerCase();
       if (seen.has(k)) continue;
       seen.add(k);
-      out.push(r);
+      const localArt = LOCAL_IMAGE_BY_LOWER.get(k);
+      out.push({
+        ...r,
+        imageUrl: r.imageUrl ?? localArt?.imageUrl,
+        imageFit: localArt?.imageFit,
+      });
     }
     for (const l of localMatches) {
       const k = l.name.toLowerCase();
@@ -148,13 +176,19 @@ export function ItemAutocomplete({
     };
   }, [open]);
 
-  const commitItem = (item: { name: string; subtitle?: string; imageUrl?: string }) => {
+  const commitItem = (item: {
+    name: string;
+    subtitle?: string;
+    imageUrl?: string;
+    imageFit?: ImageFitMode;
+  }) => {
     const clean = item.name.trim();
     if (!clean) return;
     onSelect({
       name: clean,
       subtitle: item.subtitle,
       imageUrl: item.imageUrl,
+      imageFit: item.imageFit,
     });
     setQuery('');
     setRemote([]);
@@ -259,7 +293,7 @@ export function ItemAutocomplete({
                   {item.imageUrl ? (
                     <img src={item.imageUrl} alt="" referrerPolicy="no-referrer" />
                   ) : (
-                    <span>{item.name.slice(0, 2).toUpperCase()}</span>
+                    <span>{item.name.slice(0, 1).toUpperCase()}</span>
                   )}
                 </div>
                 <div className="autocomplete-copy">

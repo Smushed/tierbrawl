@@ -4,6 +4,7 @@ import {
   ArrowRight,
   FolderKanban,
   Lock,
+  Pencil,
   Plus,
   RotateCcw,
   Shield,
@@ -92,21 +93,17 @@ export function MyBoardsPage() {
     <div className="container page-pad page-stack">
       <div className="page-head-row">
         <div>
-          <span className="eyebrow-tag">ARCHIVE &amp; HOSTED ROOMS</span>
           <h1 className="page-title">My Boards</h1>
-          <p className="page-sub">
-            Signed in as <strong>{user?.displayName}</strong>
-            {user?.email ? ` (${user.email})` : ''}.
-          </p>
+          <p className="page-sub">{user?.displayName}</p>
         </div>
         <div className="myboards-head-actions">
           <Link to="/privacy#account-deletion" className="btn btn-ghost btn-sm">
             <Shield size={14} aria-hidden="true" />
-            <span>Privacy &amp; Account</span>
+            <span>Privacy</span>
           </Link>
           <Link to="/create" className="btn btn-primary btn-sm">
             <Plus size={15} aria-hidden="true" />
-            <span>New War Room</span>
+            <span>New Room</span>
           </Link>
         </div>
       </div>
@@ -118,12 +115,11 @@ export function MyBoardsPage() {
       )}
 
       {loading ? (
-        <div className="loading-stage">Loading your saved boards…</div>
+        <div className="loading-stage">Loading boards…</div>
       ) : boards.length === 0 ? (
         <div className="panel-card empty-state-card">
           <Lock size={26} aria-hidden="true" />
-          <h2>No War Rooms Yet</h2>
-          <p>Launch a blind tier-list war room or join a friend&apos;s room link to see it saved here.</p>
+          <h2>No rooms yet</h2>
           <Link to="/create" className="btn btn-primary">
             Host Your First Room
           </Link>
@@ -133,11 +129,11 @@ export function MyBoardsPage() {
           {boards.map((board) => (
             <article key={board.code} className="board-summary-card">
               <div className="board-summary-top">
-                <span className={`pill ${board.phase === 'revealed' ? 'pill-lime' : 'pill-crimson'}`}>
+                <span className={`pill ${board.phase === 'revealed' ? 'pill-ink' : 'pill-signal'}`}>
                   {board.phase === 'revealed' ? 'REVEALED' : 'BLIND LIVE'}
                 </span>
                 <span className="mono-dim">
-                  #{board.code} • {board.isHost ? 'HOST' : 'PLAYER'}
+                  #{board.code} · {board.isHost ? 'HOST' : 'PLAYER'}
                 </span>
               </div>
               <h3>{board.title}</h3>
@@ -150,8 +146,8 @@ export function MyBoardsPage() {
                 <span>{board.isPublic ? 'Public' : 'Private'}</span>
               </div>
               <div className="board-card-actions">
-                <Link to={`/r/${board.code}`} className="btn btn-primary btn-xs">
-                  <span>Open Board</span>
+                <Link to={`/r/${board.code}`} className="btn btn-ink btn-xs">
+                  <span>Open</span>
                   <ArrowRight size={13} aria-hidden="true" />
                 </Link>
                 <button
@@ -163,6 +159,13 @@ export function MyBoardsPage() {
                   <RotateCcw size={12} aria-hidden="true" />
                   <span>Rematch</span>
                 </button>
+                <Link
+                  to={`/create?clone=${encodeURIComponent(board.code)}`}
+                  className="btn btn-ghost btn-xs"
+                >
+                  <Pencil size={12} aria-hidden="true" />
+                  <span>Edit &amp; Clone</span>
+                </Link>
                 {board.isHost && (
                   <button
                     type="button"

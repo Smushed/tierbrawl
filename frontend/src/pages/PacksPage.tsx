@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Crosshair, Lock, Search } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import { STARTER_PACKS } from '../../../shared/packs';
 import { GROUP_SUGGESTIONS, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { SuggestionCategory } from '../../../shared/types';
 import { AdSlot } from '../components/AdSlot';
+import { StarterPackCard } from '../components/StarterPackCard';
+import { getSuggestionPreviewItems } from '../lib/packHints';
 
 export function PacksPage() {
   const [category, setCategory] = useState<SuggestionCategory | 'All'>('All');
@@ -42,77 +44,53 @@ export function PacksPage() {
 
   return (
     <div className="container page-pad page-stack">
-      <div className="page-head-row">
-        <div>
-          <span className="eyebrow-tag">PACKS &amp; DEBATE DIRECTORY</span>
-          <h1 className="page-title">
-            {STARTER_PACKS.length} Starter Packs &amp; {GROUP_SUGGESTIONS.length} Group Topics
-          </h1>
-          <p className="page-sub">
-            Launch any pack as a live multiplayer blind room or test your contrarian rating solo vs.
-            the global crowd.
-          </p>
+      <div className="packs-toolbar">
+        <div className="page-head-row packs-head-compact">
+          <div>
+            <h1 className="page-title">Packs &amp; Topics</h1>
+            <p className="mono-dim packs-count-summary">
+              {packs.length} packs · {suggestions.length} topics
+            </p>
+          </div>
+          <div className="search-box-inline">
+            <Search size={15} aria-hidden="true" />
+            <label htmlFor="packs-filter-search" className="sr-only">
+              Filter packs and topics
+            </label>
+            <input
+              id="packs-filter-search"
+              type="search"
+              placeholder="Filter packs or items…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
         </div>
-        <div className="search-box-inline">
-          <Search size={15} aria-hidden="true" />
-          <label htmlFor="packs-filter-search" className="sr-only">
-            Filter packs and topics
-          </label>
-          <input
-            id="packs-filter-search"
-            type="search"
-            placeholder="Filter packs or items…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-      </div>
 
-      <div className="category-filter-row" role="tablist" aria-label="Category filter">
-        {(['All', ...SUGGESTION_CATEGORIES] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            role="tab"
-            aria-selected={category === cat}
-            className={`filter-pill ${category === cat ? 'is-active' : ''}`}
-            onClick={() => setCategory(cat)}
-          >
-            {cat}
-          </button>
-        ))}
+        <div className="category-tabs" role="tablist" aria-label="Category filter">
+          {(['All', ...SUGGESTION_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              role="tab"
+              aria-selected={category === cat}
+              className={`cat-tab ${category === cat ? 'is-active' : ''}`}
+              onClick={() => setCategory(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
 
       <section>
         <div className="section-head-row">
-          <h2 className="section-title">Curated Starter Packs ({packs.length})</h2>
+          <h2 className="section-title">Starter Packs</h2>
+          <span className="mono-dim">{packs.length} packs</span>
         </div>
         <div className="packs-grid">
           {packs.map((pack) => (
-            <article key={pack.id} className="pack-card">
-              <div className="pack-card-stripe" style={{ backgroundColor: pack.accentColor }} />
-              <div className="pack-card-body">
-                <div className="pack-card-meta">
-                  <span className="pack-cat">{pack.category}</span>
-                  <span className="mono-dim">{pack.items.length} contenders</span>
-                </div>
-                <h3>{pack.title}</h3>
-                <p>{pack.tagline}</p>
-                <div className="pack-card-actions">
-                  <Link
-                    to={`/create?pack=${encodeURIComponent(pack.id)}`}
-                    className="btn btn-primary btn-xs"
-                  >
-                    <Lock size={12} aria-hidden="true" />
-                    <span>Host Room</span>
-                  </Link>
-                  <Link to={`/solo/${pack.slug}`} className="btn btn-secondary btn-xs">
-                    <Crosshair size={12} aria-hidden="true" />
-                    <span>Solo vs. Crowd</span>
-                  </Link>
-                </div>
-              </div>
-            </article>
+            <StarterPackCard key={pack.id} pack={pack} query={query} />
           ))}
         </div>
       </section>
@@ -121,25 +99,38 @@ export function PacksPage() {
 
       <section>
         <div className="section-head-row">
-          <h2 className="section-title">Ready-to-Rank Group Chat Suggestions ({suggestions.length})</h2>
+          <h2 className="section-title">Debate Starters</h2>
+          <span className="mono-dim">{suggestions.length} topics</span>
         </div>
-        <div className="suggestions-grid">
-          {suggestions.map((sug) => (
-            <Link
-              key={sug.id}
-              to={`/create?suggestion=${encodeURIComponent(sug.id)}`}
-              className="suggestion-card"
-            >
-              <div className="suggestion-top">
-                <span className="pack-cat">{sug.category}</span>
-                <span className="mono-dim">{sug.items.length} items</span>
-              </div>
-              <h3>{sug.title}</h3>
-              <p>{sug.tagline}</p>
-              <span className="suggestion-cta">
-                Launch in Builder <ArrowRight size={13} aria-hidden="true" />
-              </span>
-            </Link>
+        <div className="ledger-grid">
+          {suggestions.map((sug, idx) => (
+            <div key={sug.id} className="ledger-row ledger-row-split">
+              <Link
+                to={`/create?suggestion=${encodeURIComponent(sug.id)}`}
+                className="ledger-row-link"
+              >
+                <span className="ledger-num">{String(idx + 1).padStart(2, '0')}</span>
+                <div className="ledger-main">
+                  <span className="ledger-title">{sug.title}</span>
+                  <span className="ledger-preview">
+                    {getSuggestionPreviewItems(sug.items, query, 4).join(' · ')}
+                  </span>
+                </div>
+                <span className="ledger-meta">
+                  <span className="ledger-cat">{sug.category} ·</span>
+                  <span className="ledger-count">{sug.items.length} items</span>
+                  {sug.timerSeconds === 90 && <span className="ledger-speed">90s</span>}
+                </span>
+                <ArrowRight size={16} className="ledger-arrow" aria-hidden="true" />
+              </Link>
+              <Link
+                to={`/solo/custom?suggestion=${encodeURIComponent(sug.id)}`}
+                className="ledger-solo-pill"
+                aria-label={`Play ${sug.title} solo`}
+              >
+                Solo
+              </Link>
+            </div>
           ))}
         </div>
       </section>

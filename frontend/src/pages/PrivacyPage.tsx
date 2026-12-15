@@ -21,8 +21,8 @@ export function PrivacyPage() {
       await updateDoNotSell(nextVal);
       setPrefNotice(
         nextVal
-          ? 'Opt-out saved. commercialSaleEligible is now FALSE for your session and account.'
-          : 'Preference updated. Standard ad-supported commercial monetization is active.'
+          ? 'Opt-out saved. Commercial data sharing and personalized advertising are now turned off for your session and account.'
+          : 'Preference updated. Standard ad-supported monetization is active.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update privacy preference.');
@@ -120,9 +120,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Account Identifiers:</strong> Firebase UID, display name, OAuth provider
-            (Google, Discord, or Email/Password), your email address, and a
-            lowercase SHA-256 hash of your email (<code>emailSha256</code>) for ad-tech and audience
-            matching.
+            (Google or Discord), your verified email address (when provided by your OAuth provider),
+            and a lowercase SHA-256 hash of your email (<code>emailSha256</code>) for ad-tech and
+            audience matching.
           </li>
           <li>
             <strong>Gameplay &amp; Activity Data:</strong> Room topics, item pools, your individual
@@ -154,8 +154,8 @@ export function PrivacyPage() {
         </ul>
         <p>
           <strong>Strict Secret Redaction:</strong> We never log or sell authentication secrets.
-          Passwords, Bearer JWTs, OAuth authorization codes, raw session cookies, and signing
-          secrets are automatically redacted from all server logs.
+          Bearer JWTs, OAuth authorization codes, raw session cookies, and signing secrets are
+          automatically redacted from all server logs.
         </p>
 
         <h2>3. Blind-Phase Ballot Confidentiality</h2>

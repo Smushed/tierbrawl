@@ -3,6 +3,7 @@ import {
   TIER_KEYS,
   type BallotPlacements,
   type ConsensusReport,
+  type ImageFitMode,
   type SoloCrowdComparison,
   type SuperlativeAward,
   type TierConfig,
@@ -11,9 +12,13 @@ import {
 } from '../../../shared/types';
 import { MAX_INLINE_IMAGE_BYTES } from '../../../shared/imageUrl';
 
+export type PosterTheme = 'dark' | 'light';
+export type PosterFormat = 'feed' | 'story';
+
 export interface PosterRowItem {
   name: string;
   imageUrl?: string;
+  imageFit?: ImageFitMode;
   scoreBadge?: string;
   highlight?: 'hot' | 'lock' | null;
 }
@@ -24,10 +29,32 @@ export interface PosterInput {
   subtitle: string;
   badgeText: string;
   codeOrSlug: string;
+  sharePath: string;
   tiers: TierConfig[];
   rows: Record<TierKey, PosterRowItem[]>;
   callouts: Array<{ tag: string; headline: string; detail: string }>;
   footerRight: string;
+  theme?: PosterTheme;
+  format?: PosterFormat;
+}
+
+const JEWEL_SWATCHES = [
+  { bg: '#261829', accent: '#E879F9' },
+  { bg: '#162336', accent: '#60A5FA' },
+  { bg: '#142923', accent: '#34D399' },
+  { bg: '#2B1B17', accent: '#FB923C' },
+  { bg: '#2B161E', accent: '#FB7185' },
+  { bg: '#18252E', accent: '#38BDF8' },
+  { bg: '#272214', accent: '#FBBF24' },
+  { bg: '#1E202E', accent: '#A78BFA' },
+];
+
+function hashJewel(name: string): { bg: string; accent: string } {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    h = (h * 31 + name.charCodeAt(i)) | 0;
+  }
+  return JEWEL_SWATCHES[Math.abs(h) % JEWEL_SWATCHES.length]!;
 }
 
 function roundRect(
@@ -47,6 +74,49 @@ function roundRect(
   ctx.closePath();
 }
 
+function drawBrandIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  radius = 6
+): void {
+  ctx.save();
+  roundRect(ctx, x, y, size, size, radius);
+  ctx.clip();
+  ctx.translate(x, y);
+  ctx.scale(size / 128, size / 128);
+
+  ctx.fillStyle = '#090B10';
+  ctx.fillRect(0, 0, 128, 128);
+
+  ctx.fillStyle = '#FF3B5C';
+  ctx.fillRect(13, 16, 28, 28);
+
+  ctx.fillStyle = '#D9FF3F';
+  ctx.fillRect(13, 50, 28, 28);
+
+  ctx.fillStyle = '#F5F7FB';
+  ctx.fillRect(13, 84, 28, 28);
+
+  const trapezoids: Array<[number, number, number, number]> = [
+    [16, 44, 115, 101],
+    [50, 78, 98, 84],
+    [84, 112, 81, 67],
+  ];
+  for (const [y0, y1, rxTop, rxBot] of trapezoids) {
+    ctx.beginPath();
+    ctx.moveTo(47, y0);
+    ctx.lineTo(rxTop, y0);
+    ctx.lineTo(rxBot, y1);
+    ctx.lineTo(47, y1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let lo = 0;
@@ -59,15 +129,47 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${text.slice(0, Math.max(1, lo))}…`;
 }
 
+function wrapLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(next).width <= maxWidth) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(cur);
+  }
+  if (lines.length === maxLines) {
+    const usedWordCount = lines.join(' ').split(/\s+/).length;
+    if (usedWordCount < words.length) {
+      lines[maxLines - 1] = fitText(ctx, `${lines[maxLines - 1]}…`, maxWidth);
+    } else {
+      lines[maxLines - 1] = fitText(ctx, lines[maxLines - 1]!, maxWidth);
+    }
+  }
+  return lines;
+}
+
 async function loadCanvasImage(url: string): Promise<HTMLImageElement | null> {
-  // For remote URLs, fetch with CORS + no-store into a Blob URL so non-CORS browser cache entries
-  // from <img> tiles never poison canvas exports
   let srcToLoad = url;
   let revokeUrl: string | null = null;
   if (!url.startsWith('data:')) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 2400);
+      const timer = window.setTimeout(() => controller.abort(), 2800);
       const res = await fetch(url, {
         mode: 'cors',
         credentials: 'omit',
@@ -89,7 +191,7 @@ async function loadCanvasImage(url: string): Promise<HTMLImageElement | null> {
     const timer = window.setTimeout(() => {
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
       resolve(null);
-    }, 2200);
+    }, 2400);
     img.onload = () => {
       window.clearTimeout(timer);
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
@@ -104,11 +206,38 @@ async function loadCanvasImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function getInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return '?';
-  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
-  return `${words[0]![0] ?? ''}${words[1]![0] ?? ''}`.toUpperCase();
+function drawFittedImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  size: number,
+  fit: ImageFitMode = 'cover'
+): void {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  if (fit === 'contain') {
+    ctx.fillStyle = '#F4F5F7';
+    ctx.fillRect(x, y, size, size);
+    const pad = Math.round(size * 0.09);
+    const box = size - pad * 2;
+    const scale = Math.min(box / iw, box / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
+    return;
+  }
+  // Portrait-aware cover crop (50% horizontal, 22% vertical bias)
+  const cropSide = Math.min(iw, ih);
+  const sx = (iw - cropSide) / 2;
+  const sy = Math.max(0, Math.min(ih - cropSide, (ih - cropSide) * 0.22));
+  ctx.drawImage(img, sx, sy, cropSide, cropSide, x, y, size, size);
+}
+
+function sortByPlacementOrder<T extends { id: string }>(items: T[], order?: string[]): T[] {
+  if (!order || order.length === 0) return items;
+  const idxMap = new Map(order.map((id, i) => [id, i]));
+  return [...items].sort((a, b) => (idxMap.get(a.id) ?? 9999) - (idxMap.get(b.id) ?? 9999));
 }
 
 export function buildRoomPosterInput(
@@ -123,6 +252,7 @@ export function buildRoomPosterInput(
   personal?: {
     displayName: string;
     placements: BallotPlacements;
+    placementOrder?: string[];
     participantId?: string | null;
   }
 ): PosterInput {
@@ -133,34 +263,43 @@ export function buildRoomPosterInput(
       rows[k] = room.consensus.tiers[k].map((entry) => ({
         name: entry.item.name,
         imageUrl: entry.item.imageUrl,
+        imageFit: entry.item.imageFit,
         scoreBadge: entry.mean !== null ? entry.mean.toFixed(1) : undefined,
         highlight:
           entry.badge === 'WARZONE' ? 'hot' : entry.badge === 'UNANIMOUS' ? 'lock' : null,
       }));
     }
 
-    const featuredAwards: SuperlativeAward[] = room.consensus.superlatives.slice(0, 4);
+    // Prioritize Wildest Hot Take first for the hero spotlight banner!
+    const sortedAwards: SuperlativeAward[] = [...room.consensus.superlatives].sort((a, b) => {
+      if (a.id === 'wildestHotTake') return -1;
+      if (b.id === 'wildestHotTake') return 1;
+      return 0;
+    });
+    const featuredAwards = sortedAwards.slice(0, 3);
     return {
       mode: 'consensus',
       title: room.title,
-      subtitle: `${room.consensus.activeBallotCount} Blind Ballots • ${room.consensus.averageAgreementPct}% Room Agreement`,
-      badgeText: 'OFFICIAL GROUP CONSENSUS',
+      subtitle: `${room.consensus.activeBallotCount} Blind Ballots · ${room.consensus.averageAgreementPct}% Room Agreement`,
+      badgeText: 'OFFICIAL CONSENSUS',
       codeOrSlug: room.code,
+      sharePath: `/r/${room.code}`,
       tiers: room.tiers,
       rows,
       callouts: featuredAwards.map((a) => ({
-        tag: `${a.title.toUpperCase()} • ${a.metricLabel}`,
+        tag: `${a.title.toUpperCase()} · ${a.metricLabel}`,
         headline: a.subjectName,
         detail: a.callout,
       })),
-      footerRight: `TIER BRAWL // ROOM ${room.code}`,
+      footerRight: `tierbrawl.com/r/${room.code}`,
     };
   }
 
   // Personal ballot ("Roast My Tiers")
   const tierLabelMap = new Map(room.tiers.map((t) => [t.key, t.label]));
   const placements = personal?.placements ?? {};
-  for (const item of room.items) {
+  const orderedItems = sortByPlacementOrder(room.items, personal?.placementOrder);
+  for (const item of orderedItems) {
     const tier = placements[item.id];
     if (!tier) continue;
     const consensusItem = room.consensus.itemsById[item.id];
@@ -174,6 +313,7 @@ export function buildRoomPosterInput(
     rows[tier].push({
       name: item.name,
       imageUrl: item.imageUrl,
+      imageFit: item.imageFit,
       scoreBadge: diffStr,
       highlight:
         consensusItem?.consensusTier &&
@@ -188,122 +328,606 @@ export function buildRoomPosterInput(
   );
 
   const callouts: PosterInput['callouts'] = [];
+  if (pStats?.wildestPick) {
+    const pLbl = tierLabelMap.get(pStats.wildestPick.playerTier) ?? pStats.wildestPick.playerTier;
+    const rLbl = tierLabelMap.get(pStats.wildestPick.roomTier) ?? pStats.wildestPick.roomTier;
+    callouts.push({
+      tag: 'WILDEST PERSONAL HOT TAKE',
+      headline: pStats.wildestPick.itemName,
+      detail: `Put in ${pLbl}-Tier while the room averaged ${rLbl}-Tier (${pStats.wildestPick.roomMean.toFixed(2)}).`,
+    });
+  }
   if (pStats) {
     callouts.push({
       tag: 'CONTRARIAN INDEX',
       headline: `${pStats.contrarianIndex}/100`,
-      detail: `Avg grade ${pStats.averageScore.toFixed(2)} • ${pStats.maeFromConsensus.toFixed(2)} tiers off room mean.`,
+      detail: `Avg grade ${pStats.averageScore.toFixed(2)} · ${pStats.maeFromConsensus.toFixed(2)} tiers off room mean.`,
     });
-    if (pStats.wildestPick) {
-      const pLbl = tierLabelMap.get(pStats.wildestPick.playerTier) ?? pStats.wildestPick.playerTier;
-      const rLbl = tierLabelMap.get(pStats.wildestPick.roomTier) ?? pStats.wildestPick.roomTier;
-      callouts.push({
-        tag: 'WILDEST PERSONAL HOT TAKE',
-        headline: pStats.wildestPick.itemName,
-        detail: `Put in ${pLbl}-Tier while the room averaged ${rLbl}-Tier (${pStats.wildestPick.roomMean.toFixed(2)}).`,
-      });
-    }
   }
 
   return {
     mode: 'personal',
     title: `${personal?.displayName || 'My'}'s Ballot — ${room.title}`,
-    subtitle: 'Roast My Tiers • Blind Locked Ballot vs. Group Consensus',
+    subtitle: 'Roast My Tiers · Blind Locked Ballot vs. Group Consensus',
     badgeText: 'ROAST MY TIERS',
     codeOrSlug: room.code,
+    sharePath: `/r/${room.code}`,
     tiers: room.tiers,
     rows,
     callouts,
-    footerRight: `TIER BRAWL // ROOM ${room.code}`,
+    footerRight: `tierbrawl.com/r/${room.code}`,
   };
 }
 
-export function buildSoloPosterInput(comparison: SoloCrowdComparison): PosterInput {
+export function buildSoloPosterInput(
+  comparison: SoloCrowdComparison,
+  placementOrder?: string[]
+): PosterInput {
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const idxMap = placementOrder ? new Map(placementOrder.map((id, i) => [id, i])) : null;
   for (const k of TIER_KEYS) {
-    rows[k] = comparison.playerTiers[k].map((d) => ({
+    const list = idxMap
+      ? [...comparison.playerTiers[k]].sort(
+          (a, b) => (idxMap.get(a.item.id) ?? 9999) - (idxMap.get(b.item.id) ?? 9999)
+        )
+      : comparison.playerTiers[k];
+    rows[k] = list.map((d) => ({
       name: d.item.name,
       imageUrl: d.item.imageUrl,
-      scoreBadge: `CRWD:${d.crowdTier}`,
+      imageFit: d.item.imageFit,
+      scoreBadge: d.crowdTier !== k ? `CRWD:${d.crowdTier}` : '✓',
       highlight: d.delta !== null && Math.abs(d.delta) >= 1.8 ? 'hot' : null,
     }));
   }
 
-  const callouts: PosterInput['callouts'] = [
-    {
-      tag: 'CROWD VERDICT',
-      headline: `${comparison.agreementLabel} (${comparison.contrarianScore}/100)`,
-      detail: `${comparison.exactTierMatchPct}% exact match vs global Tier Brawl crowd averages.`,
-    },
-  ];
+  const callouts: PosterInput['callouts'] = [];
   if (comparison.wildestTake) {
     callouts.push({
-      tag: 'BIGGEST CROWD DEFIANCE',
+      tag: 'WILDEST TAKE VS. GLOBAL CROWD',
       headline: comparison.wildestTake.itemName,
       detail: `You chose ${comparison.wildestTake.playerTier}-Tier vs Global Crowd ${comparison.wildestTake.crowdTier}-Tier (${comparison.wildestTake.crowdMean.toFixed(2)}).`,
     });
   }
+  callouts.push({
+    tag: 'CROWD VERDICT',
+    headline: `${comparison.agreementLabel} (${comparison.contrarianScore}/100)`,
+    detail: `${comparison.exactTierMatchPct}% exact match vs global Tier Brawl crowd averages.`,
+  });
 
   return {
     mode: 'solo',
     title: `${comparison.packTitle} — Solo Verdict`,
     subtitle: `${comparison.placedCount}/${comparison.totalItems} Ranked vs. Global Crowd`,
-    badgeText: 'SOLO VS. GLOBAL CROWD',
+    badgeText: 'SOLO VS. CROWD',
     codeOrSlug: comparison.packId,
+    sharePath: `/solo/${comparison.packId}`,
     tiers: DEFAULT_TIER_CONFIGS,
     rows,
     callouts,
-    footerRight: `TIER BRAWL // SOLO/${comparison.packId.toUpperCase()}`,
+    footerRight: `tierbrawl.com/solo/${comparison.packId}`,
+  };
+}
+
+export function buildCustomSoloPosterInput(board: {
+  title: string;
+  tiers: TierConfig[];
+  items: TierItem[];
+  placements: BallotPlacements;
+  placementOrder?: string[];
+}): PosterInput {
+  const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const ordered = sortByPlacementOrder(board.items, board.placementOrder);
+  for (const item of ordered) {
+    const tier = board.placements[item.id];
+    if (!tier) continue;
+    rows[tier].push({
+      name: item.name,
+      imageUrl: item.imageUrl,
+      imageFit: item.imageFit,
+    });
+  }
+  const placedCount = Object.keys(board.placements).length;
+  return {
+    mode: 'solo',
+    title: board.title || 'My Tier Brawl Board',
+    subtitle: `${placedCount} Ranked Contenders · Custom Tier List`,
+    badgeText: 'CUSTOM TIER LIST',
+    codeOrSlug: 'custom',
+    sharePath: '/create',
+    tiers: board.tiers,
+    rows,
+    callouts: [],
+    footerRight: 'tierbrawl.com/create',
+  };
+}
+
+function getPosterColors(theme: PosterTheme) {
+  if (theme === 'light') {
+    return {
+      bleed: '#F1F2EE',
+      card: '#FFFFFF',
+      cardBorder: '#D8DBD3',
+      rowBg: '#FAFAF8',
+      rowBorder: '#D8DBD3',
+      tileBg: '#FFFFFF',
+      tileBorder: '#D8DBD3',
+      title: '#1B1F27',
+      sub: '#4A5260',
+      muted: '#5D6574',
+      badgeBg: '#1B1F27',
+      badgeFg: '#FFFFFF',
+      badgeHotBg: '#C93B2B',
+      badgeHotFg: '#FFFFFF',
+      spotlightBg: '#FDECE9',
+      spotlightBorder: '#C93B2B',
+      spotlightTag: '#A92B1D',
+      calloutBg: '#F6F7F4',
+      calloutBorder: '#D8DBD3',
+      ctaInk: '#1B1F27',
+    };
+  }
+  return {
+    bleed: '#0B0D12',
+    card: '#12151E',
+    cardBorder: '#262D3D',
+    rowBg: '#141822',
+    rowBorder: '#262D3D',
+    tileBg: '#191E2B',
+    tileBorder: '#2D3548',
+    title: '#F2F4F8',
+    sub: '#B5BDCE',
+    muted: '#8B96AC',
+    badgeBg: '#D9FF3F',
+    badgeFg: '#0B0D12',
+    badgeHotBg: '#FF3B5C',
+    badgeHotFg: '#FFFFFF',
+    spotlightBg: '#2A151B',
+    spotlightBorder: '#FF3B5C',
+    spotlightTag: '#FF7B8E',
+    calloutBg: '#191E2B',
+    calloutBorder: '#2D3548',
+    ctaInk: '#D9FF3F',
+  };
+}
+
+function drawSquarePosterTile(
+  ctx: CanvasRenderingContext2D,
+  item: PosterRowItem,
+  img: HTMLImageElement | null,
+  x: number,
+  y: number,
+  size: number,
+  theme: PosterTheme
+): void {
+  const radius = 8;
+  ctx.save();
+  roundRect(ctx, x, y, size, size, radius);
+  ctx.clip();
+
+  if (img) {
+    drawFittedImage(ctx, img, x, y, size, item.imageFit ?? 'cover');
+    // Sleek bottom gradient scrim for legible caption
+    const grad = ctx.createLinearGradient(0, y + size * 0.42, 0, y + size);
+    grad.addColorStop(0, 'rgba(9, 11, 16, 0)');
+    grad.addColorStop(0.55, 'rgba(9, 11, 16, 0.62)');
+    grad.addColorStop(1, 'rgba(9, 11, 16, 0.94)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y + size * 0.42, size, size * 0.58);
+
+    ctx.fillStyle = '#F5F7FB';
+    ctx.font = `700 ${size >= 130 ? 15 : 11.5}px "DM Sans", system-ui, sans-serif`;
+    const lines = wrapLines(ctx, item.name, size - 12, 2);
+    const lineH = size >= 130 ? 18 : 13;
+    const baseY = y + size - 7 - (lines.length - 1) * lineH;
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, x + 6, baseY + idx * lineH);
+    });
+  } else {
+    // Rich dark-jewel typographic poster square (zero broken black monograms!)
+    const jewel = hashJewel(item.name);
+    ctx.fillStyle = theme === 'light' ? '#1E222D' : jewel.bg;
+    ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = jewel.accent;
+    ctx.fillRect(x, y, size, 4);
+
+    ctx.fillStyle = '#F5F7FB';
+    const fontSize =
+      size >= 130
+        ? item.name.length <= 12
+          ? 20
+          : 16
+        : item.name.length <= 10
+          ? 14.5
+          : item.name.length <= 22
+            ? 12.5
+            : 11;
+    ctx.font = `800 ${fontSize}px "DM Sans", system-ui, sans-serif`;
+    const lines = wrapLines(ctx, item.name, size - 14, 3);
+    const lineH = fontSize + 3;
+    const startY = y + size / 2 - ((lines.length - 1) * lineH) / 2 + fontSize * 0.34;
+    ctx.textAlign = 'center';
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, x + size / 2, startY + idx * lineH);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  // Corner score/status micro-pills
+  if (item.highlight === 'hot') {
+    roundRect(ctx, x + 5, y + 5, 34, 17, 4);
+    ctx.fillStyle = '#FF3B5C';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 9.5px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('WAR', x + 22, y + 17);
+    ctx.textAlign = 'left';
+  } else if (item.highlight === 'lock') {
+    roundRect(ctx, x + 5, y + 5, 18, 17, 4);
+    ctx.fillStyle = '#F5C518';
+    ctx.fill();
+    ctx.fillStyle = '#0B0D12';
+    ctx.font = '700 10px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('★', x + 14, y + 17);
+    ctx.textAlign = 'left';
+  }
+
+  if (item.scoreBadge) {
+    ctx.font = '700 10px "IBM Plex Mono", monospace';
+    const badgeW = Math.min(size - 14, ctx.measureText(item.scoreBadge).width + 10);
+    roundRect(ctx, x + size - badgeW - 5, y + 5, badgeW, 17, 4);
+    ctx.fillStyle = item.highlight === 'hot' ? 'rgba(217, 45, 66, 0.92)' : 'rgba(9, 11, 16, 0.84)';
+    ctx.fill();
+    ctx.fillStyle = '#F5F7FB';
+    ctx.textAlign = 'center';
+    ctx.fillText(item.scoreBadge, x + size - badgeW / 2 - 5, y + 17);
+    ctx.textAlign = 'left';
+  }
+
+  ctx.restore();
+
+  // Crisp outer frame
+  roundRect(ctx, x, y, size, size, radius);
+  ctx.strokeStyle =
+    item.highlight === 'hot'
+      ? '#FF3B5C'
+      : item.highlight === 'lock'
+        ? '#F5C518'
+        : theme === 'light'
+          ? 'rgba(18, 19, 22, 0.16)'
+          : 'rgba(242, 244, 248, 0.16)';
+  ctx.lineWidth = item.highlight ? 2.5 : 1.25;
+  ctx.stroke();
+}
+
+function drawLandscapeTextTile(
+  ctx: CanvasRenderingContext2D,
+  item: PosterRowItem,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  theme: PosterTheme
+): void {
+  const c = getPosterColors(theme);
+  const jewel = hashJewel(item.name);
+
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.fillStyle = c.tileBg;
+  ctx.fill();
+  ctx.strokeStyle =
+    item.highlight === 'hot'
+      ? '#FF3B5C'
+      : item.highlight === 'lock'
+        ? '#F5C518'
+        : c.tileBorder;
+  ctx.lineWidth = item.highlight ? 2 : 1.25;
+  ctx.stroke();
+
+  ctx.save();
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.clip();
+  ctx.fillStyle = item.highlight === 'hot' ? '#FF3B5C' : item.highlight === 'lock' ? '#F5C518' : jewel.accent;
+  ctx.fillRect(x, y, w, 3.5);
+  ctx.restore();
+
+  ctx.fillStyle = c.title;
+  ctx.font = '700 14px "DM Sans", system-ui, sans-serif';
+  const lines = wrapLines(ctx, item.name, w - 20, 2);
+  const baseY = lines.length === 1 ? y + 32 : y + 25;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, x + 10, baseY + idx * 17);
+  });
+
+  if (item.scoreBadge || item.highlight) {
+    const label = [
+      item.scoreBadge ?? '',
+      item.highlight === 'hot' ? 'WAR' : item.highlight === 'lock' ? 'LOCK' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    ctx.fillStyle =
+      item.highlight === 'hot' ? '#FF7B8E' : item.highlight === 'lock' ? '#F5C518' : c.muted;
+    ctx.font = '700 11px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, label, w - 20), x + 10, y + h - 10);
+  }
+}
+
+async function renderStoryPoster(
+  input: PosterInput,
+  imageMap: Map<string, HTMLImageElement>,
+  failedExternalImageCount: number
+): Promise<{ canvas: HTMLCanvasElement; blob: Blob; dataUrl: string; failedExternalImageCount: number }> {
+  const theme = input.theme ?? 'dark';
+  const c = getPosterColors(theme);
+  const width = 1080;
+  const height = 1920;
+  const padX = 64;
+  const innerW = width - padX * 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  // Obsidian Story Bleed + Card
+  ctx.fillStyle = c.bleed;
+  ctx.fillRect(0, 0, width, height);
+
+  roundRect(ctx, 28, 28, width - 56, height - 56, 20);
+  ctx.fillStyle = c.card;
+  ctx.fill();
+  ctx.strokeStyle = c.cardBorder;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Top 3-color Brand Spectrum Bar
+  ctx.save();
+  roundRect(ctx, 28, 28, width - 56, height - 56, 20);
+  ctx.clip();
+  const segW = (width - 56) / 3;
+  ctx.fillStyle = '#FF3B5C';
+  ctx.fillRect(28, 28, segW, 8);
+  ctx.fillStyle = '#F5C518';
+  ctx.fillRect(28 + segW, 28, segW, 8);
+  ctx.fillStyle = '#D9FF3F';
+  ctx.fillRect(28 + segW * 2, 28, segW + 2, 8);
+  ctx.restore();
+
+  // Header Brand + Badge
+  drawBrandIcon(ctx, padX, 74, 48, 8);
+  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  const badgeW = Math.min(380, ctx.measureText(input.badgeText).width + 38);
+  roundRect(ctx, padX + 64, 78, badgeW, 40, 8);
+  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
+  ctx.fill();
+  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
+  ctx.fillText(input.badgeText, padX + 83, 104);
+
+  // Title + Subtitle
+  ctx.fillStyle = c.title;
+  ctx.font = '800 58px "Bricolage Grotesque", system-ui, sans-serif';
+  const titleLines = wrapLines(ctx, input.title, innerW, 2);
+  let curY = 196;
+  for (const line of titleLines) {
+    ctx.fillText(line, padX, curY);
+    curY += 66;
+  }
+  ctx.fillStyle = c.sub;
+  ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(fitText(ctx, input.subtitle, innerW), padX, curY + 6);
+  curY += 56;
+
+  // S-Tier & F-Tier Highlight Showcase (plus A-Tier if F is empty)
+  const sCfg = input.tiers.find((t) => t.key === 'S') ?? DEFAULT_TIER_CONFIGS[0]!;
+  const fCfg = input.tiers.find((t) => t.key === 'F') ?? DEFAULT_TIER_CONFIGS[5]!;
+  const aCfg = input.tiers.find((t) => t.key === 'A') ?? DEFAULT_TIER_CONFIGS[1]!;
+
+  const showcaseSections: Array<{ cfg: TierConfig; items: PosterRowItem[]; heading: string }> = [
+    { cfg: sCfg, items: input.rows.S.slice(0, 5), heading: `${sCfg.label}-TIER · ${sCfg.subtitle || 'TOP PICKS'}` },
+  ];
+  if (input.rows.F.length > 0) {
+    showcaseSections.push({
+      cfg: fCfg,
+      items: input.rows.F.slice(0, 5),
+      heading: `${fCfg.label}-TIER · ${fCfg.subtitle || 'BOTTOM PICKS'}`,
+    });
+  } else {
+    showcaseSections.push({
+      cfg: aCfg,
+      items: input.rows.A.slice(0, 5),
+      heading: `${aCfg.label}-TIER · ${aCfg.subtitle || 'ELITE PICKS'}`,
+    });
+  }
+
+  for (const sec of showcaseSections) {
+    const boxH = 264;
+    roundRect(ctx, padX, curY, innerW, boxH, 14);
+    ctx.fillStyle = c.rowBg;
+    ctx.fill();
+    ctx.strokeStyle = c.rowBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Tier pill header
+    const pillColor = sec.cfg.color === '#262930' ? '#475063' : sec.cfg.color;
+    roundRect(ctx, padX + 20, curY + 20, 260, 38, 8);
+    ctx.fillStyle = pillColor;
+    ctx.fill();
+    ctx.fillStyle = sec.cfg.textColor;
+    ctx.font = '800 18px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, sec.heading, 236), padX + 34, curY + 45);
+
+    if (sec.items.length === 0) {
+      ctx.fillStyle = c.muted;
+      ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
+      ctx.fillText('No items landed here.', padX + 24, curY + 152);
+    } else {
+      const tileSize = 164;
+      const gap = 16;
+      sec.items.forEach((it, idx) => {
+        const tx = padX + 20 + idx * (tileSize + gap);
+        const ty = curY + 76;
+        const img = it.imageUrl ? (imageMap.get(it.imageUrl) ?? null) : null;
+        drawSquarePosterTile(ctx, it, img, tx, ty, tileSize, theme);
+      });
+    }
+
+    curY += boxH + 28;
+  }
+
+  // Remaining compact board mini-summary (A/B/C/D)
+  const miniTiers = input.tiers.filter((t) => input.rows[t.key].length > 0).slice(0, 6);
+  if (miniTiers.length > 0) {
+    ctx.fillStyle = c.muted;
+    ctx.font = '700 17px "IBM Plex Mono", monospace';
+    ctx.fillText('FULL BOARD SNAPSHOT', padX, curY + 18);
+    curY += 32;
+    for (const cfg of miniTiers) {
+      const rowH = 54;
+      roundRect(ctx, padX, curY, innerW, rowH, 8);
+      ctx.fillStyle = c.rowBg;
+      ctx.fill();
+      roundRect(ctx, padX, curY, 64, rowH, 8);
+      ctx.fillStyle = cfg.color === '#262930' ? '#475063' : cfg.color;
+      ctx.fill();
+      ctx.fillStyle = cfg.textColor;
+      ctx.font = '800 26px "Bricolage Grotesque", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(fitText(ctx, cfg.label, 52), padX + 32, curY + 36);
+      ctx.textAlign = 'left';
+
+      const summaryNames = input.rows[cfg.key].map((r) => r.name).join(' · ');
+      ctx.fillStyle = c.title;
+      ctx.font = '600 20px "DM Sans", system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, summaryNames, innerW - 96), padX + 82, curY + 34);
+      curY += rowH + 10;
+    }
+    curY += 16;
+  }
+
+  // Giant Spotlight Wildest Hot Take Card
+  const heroCallout = input.callouts[0];
+  if (heroCallout) {
+    const cardH = 228;
+    const cardY = Math.min(curY + 8, height - 390);
+    roundRect(ctx, padX, cardY, innerW, cardH, 16);
+    ctx.fillStyle = c.spotlightBg;
+    ctx.fill();
+    ctx.strokeStyle = c.spotlightBorder;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = c.spotlightTag;
+    ctx.font = '700 20px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, `🔥 ${heroCallout.tag}`, innerW - 56), padX + 28, cardY + 48);
+
+    ctx.fillStyle = c.title;
+    ctx.font = '800 44px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(fitText(ctx, heroCallout.headline, innerW - 56), padX + 28, cardY + 106);
+
+    ctx.fillStyle = c.sub;
+    ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
+    const dLines = wrapLines(ctx, heroCallout.detail, innerW - 56, 2);
+    dLines.forEach((l, i) => {
+      ctx.fillText(l, padX + 28, cardY + 154 + i * 32);
+    });
+  }
+
+  // Bottom Viral CTA Bar
+  const footY = height - 110;
+  ctx.fillStyle = c.muted;
+  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  ctx.fillText('ROAST THIS BOARD OR PLAY BLIND', padX, footY);
+  ctx.fillStyle = c.ctaInk;
+  ctx.font = '700 26px "IBM Plex Mono", monospace';
+  ctx.fillText(input.footerRight, padX, footY + 36);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('Failed to encode Story PNG'));
+    }, 'image/png');
+  });
+
+  return {
+    canvas,
+    blob,
+    dataUrl: canvas.toDataURL('image/png'),
+    failedExternalImageCount,
   };
 }
 
 export async function renderPosterCanvas(
   input: PosterInput
-): Promise<{ canvas: HTMLCanvasElement; blob: Blob; dataUrl: string }> {
-  // Ensure loaded webfonts (Barlow Condensed / Plus Jakarta Sans / JetBrains Mono) are ready
+): Promise<{ canvas: HTMLCanvasElement; blob: Blob; dataUrl: string; failedExternalImageCount: number }> {
   if (typeof document !== 'undefined' && 'fonts' in document) {
     await document.fonts.ready.catch(() => {});
   }
 
-  const width = 1200;
-  const padX = 48;
-  const boardWidth = width - padX * 2;
-  const labelW = 104;
-  const tilesAreaW = boardWidth - labelW - 24;
-  const tileW = 148;
-  const tileH = 74;
-  const tileGap = 10;
-  const colsPerRow = Math.max(1, Math.floor((tilesAreaW + tileGap) / (tileW + tileGap)));
+  const theme = input.theme ?? 'dark';
+  const format = input.format ?? 'feed';
 
-  // Preload thumbnails safely (tolerating CORS-blocked external images gracefully)
+  // Preload thumbnails safely (tracking CORS-blocked external URLs)
   const uniqueUrls = new Set<string>();
+  let totalPlaced = 0;
   for (const k of TIER_KEYS) {
     for (const item of input.rows[k]) {
+      totalPlaced += 1;
       if (item.imageUrl) uniqueUrls.add(item.imageUrl);
     }
   }
   const imageMap = new Map<string, HTMLImageElement>();
+  let failedExternalImageCount = 0;
   await Promise.all(
     Array.from(uniqueUrls).map(async (url) => {
       const img = await loadCanvasImage(url);
       if (img) imageMap.set(url, img);
+      else if (!url.startsWith('data:')) failedExternalImageCount += 1;
     })
   );
 
-  // Measure dynamic row heights
-  const rowHeights: Record<TierKey, number> = { S: 92, A: 92, B: 92, C: 92, D: 92, F: 92 };
+  if (format === 'story') {
+    return renderStoryPoster(input, imageMap, failedExternalImageCount);
+  }
+
+  const c = getPosterColors(theme);
+  const useVisualSquareGrid = imageMap.size > 0;
+  const width = 1200;
+  const padX = 48;
+  const boardWidth = width - padX * 2;
+  const labelW = 96;
+  const tilesAreaW = boardWidth - labelW - 24;
+
+  // 9 square visual tiles (96x96) per row OR 6 landscape text cards (156x68)
+  const tileW = useVisualSquareGrid ? 96 : 156;
+  const tileH = useVisualSquareGrid ? 96 : 68;
+  const tileGap = 10;
+  const colsPerRow = Math.max(1, Math.floor((tilesAreaW + tileGap) / (tileW + tileGap)));
+
+  // Smart empty-row compaction (50px height for empty rows keeps feed aspect crisp!)
+  const rowHeights: Record<TierKey, number> = { S: 50, A: 50, B: 50, C: 50, D: 50, F: 50 };
   let totalBoardHeight = 0;
   for (const k of TIER_KEYS) {
     const count = input.rows[k].length;
-    const lines = Math.max(1, Math.ceil(count / colsPerRow));
-    const h = Math.max(92, lines * tileH + (lines - 1) * tileGap + 20);
-    rowHeights[k] = h;
-    totalBoardHeight += h + 10;
+    if (count === 0) {
+      rowHeights[k] = 50;
+    } else {
+      const lines = Math.max(1, Math.ceil(count / colsPerRow));
+      rowHeights[k] = lines * tileH + (lines - 1) * tileGap + 20;
+    }
+    totalBoardHeight += rowHeights[k] + 8;
   }
 
   const headerHeight = 166;
-  const calloutRows = Math.ceil(input.callouts.length / 2);
-  const calloutsHeight = calloutRows > 0 ? calloutRows * 102 + 28 : 0;
+  const spotlightCallout = input.callouts[0] ?? null;
+  const secondaryCallouts = input.callouts.slice(1, 3);
+  const spotlightH = spotlightCallout ? 96 : 0;
+  const secondaryH = secondaryCallouts.length > 0 ? 94 : 0;
+  const calloutsHeight =
+    (spotlightH ? spotlightH + 14 : 0) + (secondaryH ? secondaryH + 14 : 0) + (spotlightCallout ? 10 : 0);
   const footerHeight = 64;
   const height = headerHeight + totalBoardHeight + calloutsHeight + footerHeight + 36;
 
@@ -313,49 +937,57 @@ export async function renderPosterCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // Background obsidian studio
-  ctx.fillStyle = '#090B10';
+  // Outer Bleed & Studio Card
+  ctx.fillStyle = c.bleed;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle top studio stripe
-  ctx.fillStyle = '#D9FF3F';
-  ctx.fillRect(0, 0, width, 6);
-
-  // Outer broadcast frame
-  roundRect(ctx, 20, 22, width - 40, height - 42, 14);
-  ctx.fillStyle = '#0D1119';
+  roundRect(ctx, 20, 20, width - 40, height - 40, 14);
+  ctx.fillStyle = c.card;
   ctx.fill();
-  ctx.strokeStyle = '#252E42';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = c.cardBorder;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Header Badge
-  const badgeColor = input.mode === 'consensus' ? '#D9FF3F' : '#FF3B5C';
-  const badgeFg = input.mode === 'consensus' ? '#090B10' : '#FFFFFF';
-  ctx.font = '700 16px "JetBrains Mono", monospace';
-  const badgeW = Math.min(340, ctx.measureText(input.badgeText).width + 32);
-  roundRect(ctx, padX, 46, badgeW, 32, 4);
-  ctx.fillStyle = badgeColor;
-  ctx.fill();
-  ctx.fillStyle = badgeFg;
-  ctx.fillText(input.badgeText, padX + 16, 67);
+  // Top 3-Color Tier Brawl Spectrum Rail (#FF3B5C -> #F5C518 -> #D9FF3F)
+  ctx.save();
+  roundRect(ctx, 20, 20, width - 40, height - 40, 14);
+  ctx.clip();
+  const railSeg = (width - 40) / 3;
+  ctx.fillStyle = '#FF3B5C';
+  ctx.fillRect(20, 20, railSeg, 5);
+  ctx.fillStyle = '#F5C518';
+  ctx.fillRect(20 + railSeg, 20, railSeg, 5);
+  ctx.fillStyle = '#D9FF3F';
+  ctx.fillRect(20 + railSeg * 2, 20, railSeg + 2, 5);
+  ctx.restore();
 
-  // Right watermark tag
+  // Header Brand Icon + Badge Pill
+  drawBrandIcon(ctx, padX, 46, 36, 6);
+  ctx.font = '700 14px "IBM Plex Mono", monospace';
+  const badgeW = Math.min(340, ctx.measureText(input.badgeText).width + 30);
+  roundRect(ctx, padX + 48, 48, badgeW, 32, 6);
+  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
+  ctx.fill();
+  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
+  ctx.fillText(input.badgeText, padX + 63, 69);
+
+  // Right Meta Header
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#94A3B8';
-  ctx.font = '700 16px "JetBrains Mono", monospace';
-  ctx.fillText(input.footerRight, width - padX, 68);
+  ctx.fillStyle = c.muted;
+  ctx.font = '700 14px "IBM Plex Mono", monospace';
+  const rightMeta = totalPlaced > 0 ? `#${input.codeOrSlug.toUpperCase()} · ${totalPlaced} ITEMS` : input.footerRight;
+  ctx.fillText(rightMeta, width - padX, 69);
   ctx.textAlign = 'left';
 
   // Main Title
-  ctx.fillStyle = '#F8FAFC';
-  ctx.font = '900 44px "Barlow Condensed", "Arial Narrow", sans-serif';
-  ctx.fillText(fitText(ctx, input.title.toUpperCase(), boardWidth), padX, 122);
+  ctx.fillStyle = c.title;
+  ctx.font = '800 44px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.fillText(fitText(ctx, input.title, boardWidth), padX, 126);
 
   // Subtitle
-  ctx.fillStyle = '#94A3B8';
-  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(fitText(ctx, input.subtitle, boardWidth), padX, 152);
+  ctx.fillStyle = c.sub;
+  ctx.font = '600 18px "DM Sans", system-ui, sans-serif';
+  ctx.fillText(fitText(ctx, input.subtitle, boardWidth), padX, 155);
 
   // Draw Tier Rows
   let curY = headerHeight + 10;
@@ -363,158 +995,129 @@ export async function renderPosterCanvas(
     const k = cfg.key;
     const h = rowHeights[k];
     const items = input.rows[k];
+    const isEmpty = items.length === 0;
 
     // Row container
     roundRect(ctx, padX, curY, boardWidth, h, 8);
-    ctx.fillStyle = '#111622';
+    ctx.fillStyle = c.rowBg;
     ctx.fill();
-    ctx.strokeStyle = '#242E42';
+    ctx.strokeStyle = c.rowBorder;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Tier stamp block
+    // Left Tier Stamp (lift legacy F #262930 on dark!)
+    const stampFill = theme === 'dark' && cfg.color === '#262930' ? '#475063' : cfg.color;
+    ctx.save();
+    if (isEmpty) ctx.globalAlpha = 0.5;
     roundRect(ctx, padX, curY, labelW, h, 8);
-    ctx.fillStyle = cfg.color;
+    ctx.fillStyle = stampFill;
     ctx.fill();
 
     ctx.fillStyle = cfg.textColor;
     ctx.textAlign = 'center';
-    ctx.font = '900 38px "Barlow Condensed", "Arial Narrow", sans-serif';
-    ctx.fillText(fitText(ctx, cfg.label.toUpperCase(), labelW - 14), padX + labelW / 2, curY + h / 2 + 6);
-    if (cfg.subtitle) {
-      ctx.font = '700 11px "JetBrains Mono", monospace';
-      ctx.globalAlpha = 0.85;
+    ctx.font = isEmpty
+      ? '800 24px "Bricolage Grotesque", system-ui, sans-serif'
+      : '800 36px "Bricolage Grotesque", system-ui, sans-serif';
+    ctx.fillText(fitText(ctx, cfg.label, labelW - 12), padX + labelW / 2, curY + (isEmpty ? h / 2 + 9 : h / 2 + 8));
+    if (cfg.subtitle && !isEmpty) {
+      ctx.font = '700 10px "IBM Plex Mono", monospace';
       ctx.fillText(fitText(ctx, cfg.subtitle.toUpperCase(), labelW - 12), padX + labelW / 2, curY + h / 2 + 24);
-      ctx.globalAlpha = 1;
     }
+    ctx.restore();
     ctx.textAlign = 'left';
 
-    if (items.length === 0) {
-      ctx.fillStyle = '#475569';
-      ctx.font = '600 16px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText('— Empty Tier —', padX + labelW + 20, curY + h / 2 + 6);
+    if (isEmpty) {
+      ctx.fillStyle = c.muted;
+      ctx.font = '600 15px "IBM Plex Mono", monospace';
+      ctx.fillText('—', padX + labelW + 18, curY + h / 2 + 5);
     } else {
       items.forEach((item, idx) => {
         const col = idx % colsPerRow;
         const row = Math.floor(idx / colsPerRow);
-        const tx = padX + labelW + 14 + col * (tileW + tileGap);
+        const tx = padX + labelW + 12 + col * (tileW + tileGap);
         const ty = curY + 10 + row * (tileH + tileGap);
+        const img = item.imageUrl ? (imageMap.get(item.imageUrl) ?? null) : null;
 
-        roundRect(ctx, tx, ty, tileW, tileH, 6);
-        ctx.fillStyle = '#192030';
-        ctx.fill();
-        ctx.strokeStyle =
-          item.highlight === 'hot'
-            ? '#FF3B5C'
-            : item.highlight === 'lock'
-              ? '#D9FF3F'
-              : '#2D384F';
-        ctx.lineWidth = item.highlight ? 2 : 1;
-        ctx.stroke();
-
-        // Thumbnail or monogram square on left of tile
-        const thumbSize = 46;
-        const thumbX = tx + 8;
-        const thumbY = ty + 14;
-        const loaded = item.imageUrl ? imageMap.get(item.imageUrl) : undefined;
-
-        ctx.save();
-        roundRect(ctx, thumbX, thumbY, thumbSize, thumbSize, 5);
-        ctx.clip();
-        if (loaded) {
-          const scale = Math.max(thumbSize / loaded.width, thumbSize / loaded.height);
-          const dw = loaded.width * scale;
-          const dh = loaded.height * scale;
-          ctx.drawImage(loaded, thumbX + (thumbSize - dw) / 2, thumbY + (thumbSize - dh) / 2, dw, dh);
+        if (useVisualSquareGrid) {
+          drawSquarePosterTile(ctx, item, img, tx, ty, tileW, theme);
         } else {
-          ctx.fillStyle = '#253048';
-          ctx.fillRect(thumbX, thumbY, thumbSize, thumbSize);
-          ctx.fillStyle = '#CBD5E1';
-          ctx.textAlign = 'center';
-          ctx.font = '800 17px "Barlow Condensed", sans-serif';
-          ctx.fillText(getInitials(item.name), thumbX + thumbSize / 2, thumbY + 29);
-          ctx.textAlign = 'left';
-        }
-        ctx.restore();
-
-        // Item label + optional score chip
-        const textX = thumbX + thumbSize + 8;
-        const maxTextW = tileW - (thumbSize + 22);
-        ctx.fillStyle = '#F8FAFC';
-        ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
-        const words = item.name.split(' ');
-        let line1 = '';
-        let line2 = '';
-        for (const w of words) {
-          const next = line1 ? `${line1} ${w}` : w;
-          if (ctx.measureText(next).width <= maxTextW) {
-            line1 = next;
-          } else if (!line1) {
-            line1 = fitText(ctx, w, maxTextW);
-          } else {
-            line2 = line2 ? `${line2} ${w}` : w;
-          }
-        }
-        if (line2) line2 = fitText(ctx, line2, maxTextW);
-
-        ctx.fillText(line1, textX, ty + 28);
-        if (line2) {
-          ctx.fillStyle = '#CBD5E1';
-          ctx.fillText(line2, textX, ty + 45);
-        }
-
-        if (item.scoreBadge) {
-          ctx.fillStyle = item.highlight === 'hot' ? '#FF3B5C' : '#D9FF3F';
-          ctx.font = '700 11px "JetBrains Mono", monospace';
-          ctx.fillText(item.scoreBadge, textX, ty + 64);
+          drawLandscapeTextTile(ctx, item, tx, ty, tileW, tileH, theme);
         }
       });
     }
 
-    curY += h + 10;
+    curY += h + 8;
   }
 
-  // Superlatives / Callout Strip
-  if (input.callouts.length > 0) {
-    curY += 12;
-    const cardW = (boardWidth - 16) / 2;
-    const cardH = 88;
-    input.callouts.forEach((c, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const cx = padX + col * (cardW + 16);
-      const cy = curY + row * (cardH + 14);
+  // Spotlight Callout (#1 Wildest Hot Take) + Secondary Awards
+  if (spotlightCallout) {
+    curY += 10;
+    roundRect(ctx, padX, curY, boardWidth, spotlightH, 10);
+    ctx.fillStyle = c.spotlightBg;
+    ctx.fill();
+    ctx.strokeStyle = c.spotlightBorder;
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-      roundRect(ctx, cx, cy, cardW, cardH, 8);
-      ctx.fillStyle = '#141926';
+    ctx.save();
+    roundRect(ctx, padX, curY, boardWidth, spotlightH, 10);
+    ctx.clip();
+    ctx.fillStyle = c.spotlightBorder;
+    ctx.fillRect(padX, curY, 6, spotlightH);
+    ctx.restore();
+
+    ctx.fillStyle = c.spotlightTag;
+    ctx.font = '700 13px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, `🔥 ${spotlightCallout.tag}`, boardWidth - 44), padX + 22, curY + 28);
+
+    ctx.fillStyle = c.title;
+    ctx.font = '800 24px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(fitText(ctx, spotlightCallout.headline, boardWidth - 44), padX + 22, curY + 56);
+
+    ctx.fillStyle = c.sub;
+    ctx.font = '500 15px "DM Sans", system-ui, sans-serif';
+    ctx.fillText(fitText(ctx, spotlightCallout.detail, boardWidth - 44), padX + 22, curY + 80);
+
+    curY += spotlightH + 14;
+  }
+
+  if (secondaryCallouts.length > 0) {
+    const gap = 14;
+    const cardW = (boardWidth - gap) / 2;
+    const cardH = 88;
+    secondaryCallouts.forEach((sc, idx) => {
+      const cx = padX + idx * (cardW + gap);
+      roundRect(ctx, cx, curY, cardW, cardH, 8);
+      ctx.fillStyle = c.calloutBg;
       ctx.fill();
-      ctx.strokeStyle = col === 0 && row === 0 ? '#FF3B5C' : '#2A344B';
+      ctx.strokeStyle = c.calloutBorder;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      ctx.fillStyle = '#D9FF3F';
-      ctx.font = '700 12px "JetBrains Mono", monospace';
-      ctx.fillText(fitText(ctx, c.tag, cardW - 28), cx + 16, cy + 24);
+      ctx.fillStyle = c.muted;
+      ctx.font = '700 11.5px "IBM Plex Mono", monospace';
+      ctx.fillText(fitText(ctx, sc.tag, cardW - 28), cx + 16, curY + 24);
 
-      ctx.fillStyle = '#F8FAFC';
-      ctx.font = '800 22px "Barlow Condensed", sans-serif';
-      ctx.fillText(fitText(ctx, c.headline.toUpperCase(), cardW - 28), cx + 16, cy + 50);
+      ctx.fillStyle = c.title;
+      ctx.font = '800 20px "Bricolage Grotesque", sans-serif';
+      ctx.fillText(fitText(ctx, sc.headline, cardW - 28), cx + 16, curY + 49);
 
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(fitText(ctx, c.detail, cardW - 28), cx + 16, cy + 72);
+      ctx.fillStyle = c.sub;
+      ctx.font = '500 13px "DM Sans", system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, sc.detail, cardW - 28), cx + 16, curY + 71);
     });
-    curY += calloutRows * (cardH + 14);
+    curY += cardH + 14;
   }
 
-  // Footer Bar
-  const footY = height - 42;
-  ctx.fillStyle = '#64748B';
-  ctx.font = '700 14px "JetBrains Mono", monospace';
-  ctx.fillText('LOCK YOUR TIERS IN SECRET. EXPOSE THE WORST TAKES.', padX, footY);
+  // Viral Footer CTA Bar
+  const footY = height - 40;
+  ctx.fillStyle = c.muted;
+  ctx.font = '700 13px "IBM Plex Mono", monospace';
+  ctx.fillText('ROAST THIS BOARD OR VOTE IN THE POLL', padX, footY);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#D9FF3F';
-  ctx.fillText(window.location.host || 'tierbrawl.com', width - padX, footY);
+  ctx.fillStyle = c.ctaInk;
+  ctx.font = '700 15px "IBM Plex Mono", monospace';
+  ctx.fillText(input.footerRight, width - padX, footY);
   ctx.textAlign = 'left';
 
   const blob = await new Promise<Blob>((resolve, reject) => {
@@ -528,11 +1131,12 @@ export async function renderPosterCanvas(
     canvas,
     blob,
     dataUrl: canvas.toDataURL('image/png'),
+    failedExternalImageCount,
   };
 }
 
 /**
- * Client-side 112x112 WebP (with JPEG fallback) crop/compressor strictly under 16 KB
+ * Client-side 160x160 WebP (with JPEG fallback) crop/compressor under MAX_INLINE_IMAGE_BYTES
  */
 export async function cropImageFileToWebpDataUri(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
@@ -544,35 +1148,35 @@ export async function cropImageFileToWebpDataUri(file: File): Promise<string> {
       el.src = objectUrl;
     });
 
-    const size = 112;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas unavailable');
+    const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = ((img.naturalWidth || img.width) - side) / 2;
+    const sy = ((img.naturalHeight || img.height) - side) / 2;
 
-    // Center square crop
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const sx = (img.naturalWidth - side) / 2;
-    const sy = (img.naturalHeight - side) / 2;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const sizes = [160, 128, 112, 96];
+    const qualities = [0.78, 0.65, 0.52, 0.4];
 
-    const qualities = [0.82, 0.72, 0.6, 0.48, 0.36];
-    for (const mime of ['image/webp', 'image/jpeg'] as const) {
-      for (const q of qualities) {
-        const uri = canvas.toDataURL(mime, q);
-        if (!uri.startsWith(`data:${mime};base64,`)) continue;
-        const b64 = uri.slice(uri.indexOf(',') + 1);
-        const approxBytes = Math.floor((b64.length * 3) / 4);
-        if (approxBytes <= MAX_INLINE_IMAGE_BYTES) {
-          return uri;
+    for (const targetSize of sizes) {
+      const canvas = document.createElement('canvas');
+      canvas.width = targetSize;
+      canvas.height = targetSize;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+
+      for (const mime of ['image/webp', 'image/jpeg'] as const) {
+        for (const q of qualities) {
+          const dataUrl = canvas.toDataURL(mime, q);
+          if (!dataUrl.startsWith(`data:${mime};base64,`)) continue;
+          const b64 = dataUrl.split(',')[1] ?? '';
+          const approxBytes = Math.floor((b64.length * 3) / 4);
+          if (approxBytes <= MAX_INLINE_IMAGE_BYTES) {
+            return dataUrl;
+          }
         }
       }
     }
 
-    throw new Error('Could not compress image under the 16 KB limit. Try a simpler image.');
+    throw new Error('Image could not be compressed under 16 KB. Try a simpler image.');
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

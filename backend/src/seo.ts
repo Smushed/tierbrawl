@@ -60,7 +60,7 @@ export function buildPageMeta(
         title: `Room ${code} — Tier Brawl`,
         description: 'Multiplayer blind tier-list and consensus reveal war room.',
         canonicalUrl: `${origin}/r/${code}`,
-        ogImageUrl: `${origin}/api/og/default.svg`,
+        ogImageUrl: `${origin}/api/og/default.png`,
         robots: 'noindex, nofollow',
         ogType: 'website',
         jsonLd: {
@@ -80,7 +80,7 @@ export function buildPageMeta(
     const description =
       room.phase === 'revealed'
         ? `${room.participants.length} players locked in blind on "${room.title}". View the averaged S–F consensus tier board, superlatives, and wildest hot takes.`
-        : `Join "${room.title}" on Tier Brawl (${room.items.length} items). Rank S–F in total secrecy with zero signup required.`;
+        : `Join "${room.title}" on Tier Brawl (${room.items.length} items). Rank S–F in secret — zero signup required.`;
 
     const jsonLd: Record<string, unknown> = indexable
       ? {
@@ -107,7 +107,7 @@ export function buildPageMeta(
       title,
       description,
       canonicalUrl: `${origin}/r/${room.code}`,
-      ogImageUrl: `${origin}/api/og/room/${room.code}.svg`,
+      ogImageUrl: `${origin}/api/og/room/${room.code}.png`,
       robots: indexable ? 'index, follow' : 'noindex, nofollow',
       ogType: 'article',
       jsonLd,
@@ -123,7 +123,7 @@ export function buildPageMeta(
         title: `${pack.title} — Solo vs. Global Crowd Tier List | Tier Brawl`,
         description: `Rank ${pack.items.length} ${pack.title} contenders S–F and compare your ballot against global Tier Brawl crowd averages.`,
         canonicalUrl: `${origin}/solo/${pack.slug}`,
-        ogImageUrl: `${origin}/api/og/pack/${pack.slug}.svg`,
+        ogImageUrl: `${origin}/api/og/pack/${pack.slug}.png`,
         robots: 'index, follow',
         ogType: 'article',
         jsonLd: {
@@ -143,7 +143,7 @@ export function buildPageMeta(
       description:
         'Browse 12+ starter packs and 18+ ready-to-rank multiplayer debate boards across sports, fast food, movies, video games, snacks, and group chat chaos.',
       canonicalUrl: `${origin}/packs`,
-      ogImageUrl: `${origin}/api/og/default.svg`,
+      ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
       ogType: 'website',
       jsonLd: {
@@ -161,7 +161,7 @@ export function buildPageMeta(
       description:
         'Launch a 6-character invite multiplayer tier-list war room in 30 seconds with custom tiers, countdown clocks, and blind reveal consensus math.',
       canonicalUrl: `${origin}/create`,
-      ogImageUrl: `${origin}/api/og/default.svg`,
+      ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
       ogType: 'website',
       jsonLd: {
@@ -178,7 +178,7 @@ export function buildPageMeta(
       title: 'My Boards — Tier Brawl',
       description: 'Saved and hosted multiplayer blind tier-list war rooms.',
       canonicalUrl: `${origin}/my-boards`,
-      ogImageUrl: `${origin}/api/og/default.svg`,
+      ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'noindex, nofollow',
       ogType: 'website',
       jsonLd: {
@@ -196,7 +196,7 @@ export function buildPageMeta(
       description:
         'Plain-English Tier Brawl privacy policy, commercial logging and advertising disclosure, CCPA/CPRA Do Not Sell toggle, and self-service account deletion.',
       canonicalUrl: `${origin}/privacy`,
-      ogImageUrl: `${origin}/api/og/default.svg`,
+      ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
       ogType: 'website',
       jsonLd: {
@@ -213,7 +213,7 @@ export function buildPageMeta(
       title: 'Terms of Service | Tier Brawl',
       description: 'Plain-English Tier Brawl terms of service, content guidelines, and ad-supported commercial terms.',
       canonicalUrl: `${origin}/terms`,
-      ogImageUrl: `${origin}/api/og/default.svg`,
+      ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
       ogType: 'website',
       jsonLd: {
@@ -227,11 +227,11 @@ export function buildPageMeta(
 
   // Default Home
   return {
-    title: 'Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal',
+    title: 'Tier Brawl — Lock Your Tiers in Secret. Expose the Worst Takes.',
     description:
-      'Rank anything S–F simultaneously in secret with friends, then reveal the averaged group consensus board, superlatives, and who holds the wildest hot take.',
+      'Blind multiplayer tier lists with friends. Lock in S–F picks without peeking, then reveal the group consensus and wildest hot takes.',
     canonicalUrl: `${origin}/`,
-    ogImageUrl: `${origin}/api/og/default.svg`,
+    ogImageUrl: `${origin}/api/og/default.png`,
     robots: 'index, follow',
     ogType: 'website',
     jsonLd: {
@@ -241,8 +241,9 @@ export function buildPageMeta(
       applicationCategory: 'GameApplication',
       operatingSystem: 'Any',
       url: `${origin}/`,
+      image: `${origin}/tierbrawl.png`,
       description:
-        'Multiplayer blind tier-list war room with simultaneous secret ranking, averaged consensus reveal, and broadcast superlatives.',
+        'Blind multiplayer tier lists with friends. Lock in S–F picks in secret, reveal the consensus board, and expose the worst takes.',
       offers: {
         '@type': 'Offer',
         price: '0',
@@ -283,6 +284,7 @@ export function injectSeoIntoHtml(
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.canonicalUrl)}" />`,
     `<meta property="og:image" content="${escapeHtml(meta.ogImageUrl)}" />`,
+    `<meta property="og:image:type" content="image/png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
@@ -307,30 +309,90 @@ function truncateText(text: string, maxLen: number): string {
   return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
+function renderBrandIconSvg(x: number, y: number, size: number, rx = 18): string {
+  return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 128 128" fill="none">
+    <rect width="128" height="128" rx="${rx}" fill="#090B10"/>
+    <rect x="13" y="16" width="28" height="28" fill="#FF3B5C"/>
+    <polygon points="47,16 115,16 101,44 47,44" fill="#F5F7FB"/>
+    <rect x="13" y="50" width="28" height="28" fill="#D9FF3F"/>
+    <polygon points="47,50 98,50 84,78 47,78" fill="#F5F7FB"/>
+    <rect x="13" y="84" width="28" height="28" fill="#F5F7FB"/>
+    <polygon points="47,84 81,84 67,112 47,112" fill="#F5F7FB"/>
+  </svg>`;
+}
+
+function renderObsidianFrame(): string {
+  return `
+  <rect width="1200" height="630" fill="#0B0D12"/>
+  <rect x="24" y="24" width="1152" height="582" rx="12" fill="#12151E" stroke="#262D3D" stroke-width="2"/>
+  <rect x="24" y="24" width="384" height="6" fill="#FF3B5C"/>
+  <rect x="408" y="24" width="384" height="6" fill="#F5C518"/>
+  <rect x="792" y="24" width="384" height="6" fill="#D9FF3F"/>`;
+}
+
+const OG_TIER_PALETTE: Record<TierKey, { color: string; fg: string }> = {
+  S: { color: '#D92D42', fg: '#FFFFFF' },
+  A: { color: '#F97316', fg: '#0B0D12' },
+  B: { color: '#F5C518', fg: '#0B0D12' },
+  C: { color: '#22C55E', fg: '#0B0D12' },
+  D: { color: '#2563EB', fg: '#FFFFFF' },
+  F: { color: '#475063', fg: '#F5F7FB' },
+};
+
+const FONT_DISPLAY = 'Bricolage Grotesque, DM Sans, sans-serif';
+const FONT_BODY = 'DM Sans, sans-serif';
+const FONT_MONO = 'IBM Plex Mono, monospace';
+
 export function renderDefaultOgSvg(): string {
-  const rows = [
-    { key: 'S', color: '#FF3B5C', fg: '#FFFFFF', items: ['IN-N-OUT', 'THE DARK KNIGHT', 'ELDEN RING'] },
-    { key: 'A', color: '#FF8A2B', fg: '#090B10', items: ['CHICK-FIL-A', 'INTERSTELLAR', 'HALO 3'] },
-    { key: 'B', color: '#FACC15', fg: '#090B10', items: ['TACO BELL', 'JURASSIC PARK', 'MARIO KART'] },
-    { key: 'F', color: '#64748B', fg: '#FFFFFF', items: ['HOT TAKE EXPOSED', 'ZERO PEEKING'] },
+  const rows: Array<{ key: TierKey; items: Array<{ name: string; tag?: 'UNANIMOUS' | 'WAR' }> }> = [
+    {
+      key: 'S',
+      items: [
+        { name: 'CHICK-FIL-A', tag: 'UNANIMOUS' },
+        { name: 'IN-N-OUT' },
+        { name: 'ELDEN RING' },
+      ],
+    },
+    {
+      key: 'A',
+      items: [{ name: "CULVER'S" }, { name: 'POPEYES' }, { name: 'THE DARK KNIGHT' }],
+    },
+    {
+      key: 'B',
+      items: [{ name: 'TACO BELL', tag: 'WAR' }, { name: "WENDY'S" }, { name: 'MARIO KART' }],
+    },
+    {
+      key: 'F',
+      items: [{ name: 'SUBWAY', tag: 'UNANIMOUS' }, { name: 'CANDY CORN' }],
+    },
   ];
 
   const rowsMarkup = rows
     .map((row, idx) => {
       const y = 266 + idx * 78;
+      const style = OG_TIER_PALETTE[row.key];
       const pills = row.items
-        .map((label, pIdx) => {
+        .map((it, pIdx) => {
           const x = 158 + pIdx * 314;
+          const border =
+            it.tag === 'WAR' ? '#FF3B5C' : it.tag === 'UNANIMOUS' ? '#F5C518' : '#2C3448';
+          const badge =
+            it.tag === 'WAR'
+              ? `<rect x="${x + 206}" y="${y + 19}" width="78" height="24" rx="4" fill="#2A151B" stroke="#FF3B5C" stroke-width="1"/><text x="${x + 245}" y="${y + 35}" text-anchor="middle" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="11" font-weight="700">WAR ZONE</text>`
+              : it.tag === 'UNANIMOUS'
+                ? `<rect x="${x + 200}" y="${y + 19}" width="84" height="24" rx="4" fill="#282211" stroke="#F5C518" stroke-width="1"/><text x="${x + 242}" y="${y + 35}" text-anchor="middle" fill="#FBD051" font-family="${FONT_MONO}" font-size="11" font-weight="700">UNANIMOUS</text>`
+                : '';
           return `
-            <rect x="${x}" y="${y + 10}" width="298" height="46" rx="6" fill="#171C28" stroke="#2B364C" stroke-width="1.5"/>
-            <text x="${x + 18}" y="${y + 40}" fill="#F4F7FB" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">${escapeXml(label)}</text>
+            <rect x="${x}" y="${y + 10}" width="298" height="46" rx="6" fill="#191E2B" stroke="${border}" stroke-width="1.5"/>
+            <text x="${x + 16}" y="${y + 40}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="19" font-weight="700">${escapeXml(it.name)}</text>
+            ${badge}
           `;
         })
         .join('');
       return `
-        <rect x="64" y="${y}" width="1072" height="66" rx="8" fill="#10141D" stroke="#242E42" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="66" rx="8" fill="${row.color}"/>
-        <text x="103" y="${y + 44}" text-anchor="middle" fill="${row.fg}" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900">${row.key}</text>
+        <rect x="64" y="${y}" width="1072" height="66" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="66" rx="8" fill="${style.color}"/>
+        <text x="103" y="${y + 45}" text-anchor="middle" fill="${style.fg}" font-family="${FONT_DISPLAY}" font-size="34" font-weight="800">${row.key}</text>
         ${pills}
       `;
     })
@@ -338,12 +400,13 @@ export function renderDefaultOgSvg(): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#090B10"/>
-  <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="64" width="248" height="36" rx="4" fill="#D9FF3F"/>
-  <text x="80" y="89" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="2">TIER BRAWL WAR ROOM</text>
-  <text x="64" y="168" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="58" font-weight="900" letter-spacing="-1">MULTIPLAYER BLIND TIER-LISTS</text>
-  <text x="64" y="216" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="26" font-weight="500">Rank S–F in total secret with friends. Reveal group consensus &amp; wildest hot takes.</text>
+  ${renderObsidianFrame()}
+  ${renderBrandIconSvg(64, 58, 38)}
+  <rect x="112" y="58" width="174" height="38" rx="6" fill="#D9FF3F"/>
+  <text x="199" y="83" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.5">TIER BRAWL</text>
+  <text x="1136" y="83" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">ZERO SIGNUP · BLIND REVEAL</text>
+  <text x="64" y="164" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="52" font-weight="800">Lock your tiers in secret.</text>
+  <text x="64" y="218" fill="#FF7B8E" font-family="${FONT_DISPLAY}" font-size="38" font-weight="800">Expose the worst takes.</text>
   ${rowsMarkup}
 </svg>`;
 }
@@ -369,26 +432,29 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
     grouped[k].sort((a, b) => b.mean - a.mean);
   }
 
-  const displayTiers: TierKey[] = ['S', 'A', 'B', 'C'];
+  const displayTiers: TierKey[] = ['S', 'A', 'B', 'F'];
   const rowsMarkup = displayTiers
     .map((key, idx) => {
-      const cfg = DEFAULT_TIER_CONFIGS.find((t) => t.key === key)!;
+      const style = OG_TIER_PALETTE[key];
       const y = 250 + idx * 82;
       const top = grouped[key].slice(0, 3);
-      const pills = top
-        .map((it, pIdx) => {
-          const x = 158 + pIdx * 320;
-          return `
-            <rect x="${x}" y="${y + 11}" width="304" height="48" rx="6" fill="#171C28" stroke="#2B364C" stroke-width="1.5"/>
-            <text x="${x + 16}" y="${y + 42}" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="700">${escapeXml(truncateText(it.name, 20))}</text>
-            <text x="${x + 288}" y="${y + 41}" text-anchor="end" fill="#D9FF3F" font-family="monospace" font-size="16" font-weight="700">${it.mean.toFixed(1)}</text>
-          `;
-        })
-        .join('');
+      const pills =
+        top.length > 0
+          ? top
+              .map((it, pIdx) => {
+                const x = 158 + pIdx * 320;
+                return `
+                  <rect x="${x}" y="${y + 11}" width="304" height="48" rx="6" fill="#191E2B" stroke="#2C3448" stroke-width="1.5"/>
+                  <text x="${x + 16}" y="${y + 42}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(it.name, 19))}</text>
+                  <text x="${x + 288}" y="${y + 41}" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="15" font-weight="700">${it.mean.toFixed(1)}/5</text>
+                `;
+              })
+              .join('')
+          : `<text x="166" y="${y + 42}" fill="#8B96AC" font-family="${FONT_BODY}" font-size="18" font-weight="500">No items ranked in ${key}-Tier yet</text>`;
       return `
-        <rect x="64" y="${y}" width="1072" height="70" rx="8" fill="#10141D" stroke="#242E42" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="70" rx="8" fill="${cfg.color}"/>
-        <text x="103" y="${y + 47}" text-anchor="middle" fill="${cfg.textColor}" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="900">${cfg.label}</text>
+        <rect x="64" y="${y}" width="1072" height="70" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="70" rx="8" fill="${style.color}"/>
+        <text x="103" y="${y + 47}" text-anchor="middle" fill="${style.fg}" font-family="${FONT_DISPLAY}" font-size="36" font-weight="800">${key}</text>
         ${pills}
       `;
     })
@@ -396,13 +462,13 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#090B10"/>
-  <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="58" width="320" height="36" rx="4" fill="#D9FF3F"/>
-  <text x="80" y="83" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="17" font-weight="900" letter-spacing="1.5">TIER BRAWL • GLOBAL CROWD</text>
-  <text x="1136" y="84" text-anchor="end" fill="#94A3B8" font-family="monospace" font-size="18" font-weight="700">${pack.items.length} CONTENDERS • ${escapeXml(pack.category.toUpperCase())}</text>
-  <text x="64" y="162" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="56" font-weight="900">${escapeXml(truncateText(pack.title, 34))}</text>
-  <text x="64" y="210" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="24">${escapeXml(truncateText(pack.tagline, 78))}</text>
+  ${renderObsidianFrame()}
+  ${renderBrandIconSvg(64, 56, 36)}
+  <rect x="110" y="56" width="328" height="36" rx="6" fill="#D9FF3F"/>
+  <text x="274" y="80" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">TIER BRAWL · GLOBAL CROWD</text>
+  <text x="1136" y="81" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">${pack.items.length} ITEMS · ${escapeXml(pack.category.toUpperCase())}</text>
+  <text x="64" y="160" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="54" font-weight="800">${escapeXml(truncateText(pack.title, 34))}</text>
+  <text x="64" y="208" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="24" font-weight="500">${escapeXml(truncateText(pack.tagline, 78))}</text>
   ${rowsMarkup}
 </svg>`;
 }
@@ -415,21 +481,21 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
     const lockedCount = room.participants.filter((p) => p.lockedIn).length;
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#090B10"/>
-  <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="64" width="265" height="38" rx="4" fill="#FF3B5C"/>
-  <text x="82" y="90" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" letter-spacing="1.8">BLIND RANKING LIVE</text>
-  <text x="1136" y="90" text-anchor="end" fill="#D9FF3F" font-family="monospace" font-size="22" font-weight="800">CODE: ${escapeXml(room.code)}</text>
-  <text x="64" y="206" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="58" font-weight="900">${escapeXml(truncateText(room.title, 34))}</text>
-  <text x="64" y="264" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="28">Hosted by ${escapeXml(truncateText(room.hostDisplayName, 24))} • ${room.items.length} items • Zero signup to join</text>
-  <rect x="64" y="328" width="1072" height="122" rx="10" fill="#10141D" stroke="#2B364C" stroke-width="2"/>
-  <text x="104" y="382" fill="#D9FF3F" font-family="monospace" font-size="30" font-weight="800">${lockedCount}/${room.participants.length} RANKED &amp; LOCKED IN</text>
-  <text x="104" y="424" fill="#CBD5E1" font-family="system-ui, -apple-system, sans-serif" font-size="23">All ballots are sealed on the server until Consensus Reveal. Click to lock your tiers.</text>
-  <text x="64" y="554" fill="#64748B" font-family="monospace" font-size="20" font-weight="700">TIER BRAWL // MULTIPLAYER BLIND TIER-LIST WAR ROOM</text>
+  ${renderObsidianFrame()}
+  ${renderBrandIconSvg(64, 60, 40)}
+  <rect x="116" y="60" width="276" height="40" rx="6" fill="#D9FF3F"/>
+  <text x="254" y="86" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.6">BLIND RANKING LIVE</text>
+  <text x="1136" y="87" text-anchor="end" fill="#F2F4F8" font-family="${FONT_MONO}" font-size="22" font-weight="700">#${escapeXml(room.code)}</text>
+  <text x="64" y="204" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="56" font-weight="800">${escapeXml(truncateText(room.title, 34))}</text>
+  <text x="64" y="260" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="27" font-weight="500">Host: ${escapeXml(truncateText(room.hostDisplayName, 24))} · ${room.items.length} items · Zero signup</text>
+  <rect x="64" y="322" width="1072" height="130" rx="10" fill="#191E2B" stroke="#333D54" stroke-width="1.5"/>
+  <text x="102" y="378" fill="#D9FF3F" font-family="${FONT_MONO}" font-size="30" font-weight="700">${lockedCount}/${room.participants.length} PLAYERS LOCKED IN</text>
+  <text x="102" y="422" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="23" font-weight="500">Ballots stay sealed until Consensus Reveal. Click to drop your picks.</text>
+  <text x="64" y="556" fill="#8B96AC" font-family="${FONT_MONO}" font-size="18" font-weight="700">TIERBRAWL.COM/R/${escapeXml(room.code)}</text>
 </svg>`;
   }
 
-  // Revealed consensus board OG preview
+  // Revealed consensus board OG preview — Show S, A, and F for maximum debate contrast!
   const report = computeConsensusReport(
     room.items,
     room.participants.map((p) => ({
@@ -440,30 +506,39 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
     room.tiers
   );
 
-  const displayKeys: TierKey[] = ['S', 'A', 'B'];
+  const displayKeys: TierKey[] = ['S', 'A', 'F'];
   const rowsMarkup = displayKeys
     .map((key, idx) => {
       const cfg = room.tiers.find((t) => t.key === key) ?? DEFAULT_TIER_CONFIGS[idx]!;
-      const y = 216 + idx * 82;
+      const fallbackPalette = OG_TIER_PALETTE[key];
+      const stampColor = cfg.color === '#262930' ? fallbackPalette.color : cfg.color;
+      const stampInk = cfg.color === '#262930' ? fallbackPalette.fg : cfg.textColor;
+      const y = 212 + idx * 80;
       const top = report.tiers[key].slice(0, 3);
       const pills =
         top.length > 0
           ? top
               .map((entry, pIdx) => {
                 const x = 158 + pIdx * 320;
+                const border =
+                  entry.badge === 'WARZONE'
+                    ? '#FF3B5C'
+                    : entry.badge === 'UNANIMOUS'
+                      ? '#F5C518'
+                      : '#2C3448';
                 return `
-                  <rect x="${x}" y="${y + 11}" width="304" height="48" rx="6" fill="#171C28" stroke="#2B364C" stroke-width="1.5"/>
-                  <text x="${x + 16}" y="${y + 42}" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="19" font-weight="700">${escapeXml(truncateText(entry.item.name, 20))}</text>
-                  <text x="${x + 288}" y="${y + 41}" text-anchor="end" fill="#D9FF3F" font-family="monospace" font-size="16" font-weight="700">${(entry.mean ?? 0).toFixed(2)}</text>
+                  <rect x="${x}" y="${y + 10}" width="304" height="48" rx="6" fill="#191E2B" stroke="${border}" stroke-width="1.5"/>
+                  <text x="${x + 16}" y="${y + 41}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(entry.item.name, 18))}</text>
+                  <text x="${x + 288}" y="${y + 40}" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="15" font-weight="700">${(entry.mean ?? 0).toFixed(1)}/5</text>
                 `;
               })
               .join('')
-          : `<text x="164" y="${y + 43}" fill="#64748B" font-family="system-ui, -apple-system, sans-serif" font-size="19">No consensus items in ${escapeXml(cfg.label)}-Tier</text>`;
+          : `<text x="166" y="${y + 42}" fill="#8B96AC" font-family="${FONT_BODY}" font-size="18" font-weight="500">No consensus items in ${escapeXml(cfg.label)}-Tier</text>`;
 
       return `
-        <rect x="64" y="${y}" width="1072" height="70" rx="8" fill="#10141D" stroke="#242E42" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="70" rx="8" fill="${escapeXml(cfg.color)}"/>
-        <text x="103" y="${y + 47}" text-anchor="middle" fill="${escapeXml(cfg.textColor)}" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900">${escapeXml(truncateText(cfg.label, 4))}</text>
+        <rect x="64" y="${y}" width="1072" height="68" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="68" rx="8" fill="${escapeXml(stampColor)}"/>
+        <text x="103" y="${y + 46}" text-anchor="middle" fill="${escapeXml(stampInk)}" font-family="${FONT_DISPLAY}" font-size="34" font-weight="800">${escapeXml(truncateText(cfg.label, 4))}</text>
         ${pills}
       `;
     })
@@ -476,16 +551,17 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#090B10"/>
-  <rect x="28" y="28" width="1144" height="574" rx="14" fill="#0D1119" stroke="#242E42" stroke-width="2"/>
-  <rect x="64" y="54" width="260" height="34" rx="4" fill="#D9FF3F"/>
-  <text x="80" y="77" fill="#090B10" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="900" letter-spacing="1.6">CONSENSUS REVEALED</text>
-  <text x="1136" y="78" text-anchor="end" fill="#94A3B8" font-family="monospace" font-size="18" font-weight="700">${report.activeBallotCount} BALLOTS • ${report.averageAgreementPct}% AGREEMENT • #${escapeXml(room.code)}</text>
-  <text x="64" y="154" fill="#F8FAFC" font-family="system-ui, -apple-system, sans-serif" font-size="52" font-weight="900">${escapeXml(truncateText(room.title, 36))}</text>
+  ${renderObsidianFrame()}
+  ${renderBrandIconSvg(64, 52, 36)}
+  <rect x="110" y="52" width="260" height="36" rx="6" fill="#D9FF3F"/>
+  <text x="240" y="76" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.4">CONSENSUS REVEALED</text>
+  <text x="1136" y="77" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">${report.activeBallotCount} BALLOTS · ${report.averageAgreementPct}% AGREEMENT · #${escapeXml(room.code)}</text>
+  <text x="64" y="152" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="50" font-weight="800">${escapeXml(truncateText(room.title, 36))}</text>
   ${rowsMarkup}
-  <rect x="64" y="480" width="1072" height="86" rx="8" fill="#171C28" stroke="#FF3B5C" stroke-width="1.5"/>
-  <text x="86" y="512" fill="#FF3B5C" font-family="monospace" font-size="16" font-weight="800">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()} — ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
-  <text x="86" y="546" fill="#E2E8F0" font-family="system-ui, -apple-system, sans-serif" font-size="21" font-weight="600">${escapeXml(truncateText(hotTake?.callout ?? 'Open the full board to compare every player ballot and vote in the fan poll.', 88))}</text>
+  <rect x="64" y="472" width="1072" height="96" rx="8" fill="#2A151B" stroke="#FF3B5C" stroke-width="2"/>
+  <rect x="64" y="472" width="8" height="96" rx="2" fill="#FF3B5C"/>
+  <text x="92" y="508" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()} — ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
+  <text x="92" y="544" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="22" font-weight="700">${escapeXml(truncateText(hotTake?.callout ?? 'Open the board to compare ballots and vote in the fan poll.', 82))}</text>
 </svg>`;
 }
 

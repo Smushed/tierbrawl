@@ -367,6 +367,12 @@ export const GROUP_SUGGESTIONS: GroupSuggestion[] = [
       'F-Zero',
       'EarthBound / Mother',
     ],
+    wikiTitles: {
+      'Super Smash Bros.': 'Super Smash Bros. Ultimate',
+      Kirby: 'Kirby (series)',
+      'Xenoblade Chronicles': 'Xenoblade Chronicles (video game)',
+      'EarthBound / Mother': 'Mother (video game series)',
+    },
   },
   {
     id: 'starter-pokemon',
