@@ -1,4 +1,4 @@
-# Tier Brawl — GCP & Firebase Production Deployment Guide
+# Tier Brawl: GCP & Firebase Production Deployment Guide
 
 ## $0.00/Month Idle Cost Architecture
 - **Cloud Run (`us-central1`, Node 24)**: `min-instances: 0`, `max-instances: 3`, `concurrency: 80`, `--cpu-throttling`, `--cpu-boost`. Zero VPC connector, zero Cloud NAT, zero static IPv4.

@@ -191,7 +191,7 @@ function DroppableTierRow({
           {rowItems.length === 0 ? (
             <span className="tier-empty-hint">
               {locked ? (
-                '—'
+                '-'
               ) : (
                 <>
                   <span className="hint-pointer-fine">Drop tiles here or press {tier.key}</span>

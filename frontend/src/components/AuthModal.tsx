@@ -148,7 +148,7 @@ export function AuthModal() {
         )}
 
         <p className="auth-guest-note">
-          Just joining a friend&apos;s room? No sign-in needed — close this dialog and enter a
+          Just joining a friend&apos;s room? No sign-in needed. Close this dialog and enter a
           nickname directly in the room.
         </p>
       </div>

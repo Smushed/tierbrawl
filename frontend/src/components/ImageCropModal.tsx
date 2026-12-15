@@ -300,7 +300,7 @@ export function ImageCropModal({
               </div>
             ) : hasSearched ? (
               <p className="field-hint photo-search-status">
-                No matches found — try a shorter keyword, upload from disk, or paste an image URL.
+                No matches found. Try a shorter keyword, upload from disk, or paste an image URL.
               </p>
             ) : null}
           </div>

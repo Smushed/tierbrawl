@@ -49,7 +49,7 @@
   --rule-on-ink: rgba(242, 244, 248, 0.14);
   --rule-on-ink-strong: rgba(242, 244, 248, 0.28);
 
-  /* 5. Surgical Semantic Pigments (Dark-Tuned Luminance — All >= 6.9:1 on tint) */
+  /* 5. Surgical Semantic Pigments (Dark-Tuned Luminance: All >= 6.9:1 on tint) */
   --signal: #e63950;
   --signal-hover: #ff4d67;
   --signal-ink: #ff7b8e;
@@ -96,7 +96,7 @@
   --target-size: 36px;
 }
 
-/* Optional Light Theme ("Editorial Paper" — preserved craft + WCAG-verified focus ring) */
+/* Optional Light Theme ("Editorial Paper": preserved craft + WCAG-verified focus ring) */
 [data-theme='light'] {
   color-scheme: light;
 

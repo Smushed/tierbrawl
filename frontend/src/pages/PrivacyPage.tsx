@@ -215,7 +215,7 @@ export function PrivacyPage() {
               autoFocus
               onClick={() => setConfirmDelete(false)}
             >
-              Cancel — Keep Account
+              Cancel (Keep Account)
             </button>
             <button
               type="button"

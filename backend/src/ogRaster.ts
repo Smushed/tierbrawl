@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Bounded LRU cache for public/revealed OG PNG buffers (80 entries * ~45 KB ~= 3.6 MB max)
-// CRITICAL: Never cache blind-phase rooms — pass cacheKey=null for blind rooms!
+// CRITICAL: Never cache blind-phase rooms: pass cacheKey=null for blind rooms!
 const ogPngCache = new LruCache<string, Buffer>(80, 10 * 60 * 1000);
 
 let cachedFontFiles: string[] | null = null;

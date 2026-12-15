@@ -347,7 +347,7 @@ export function buildRoomPosterInput(
 
   return {
     mode: 'personal',
-    title: `${personal?.displayName || 'My'}'s Ballot — ${room.title}`,
+    title: `${personal?.displayName || 'My'}'s Ballot: ${room.title}`,
     subtitle: 'Roast My Tiers · Blind Locked Ballot vs. Group Consensus',
     badgeText: 'ROAST MY TIERS',
     codeOrSlug: room.code,
@@ -396,7 +396,7 @@ export function buildSoloPosterInput(
 
   return {
     mode: 'solo',
-    title: `${comparison.packTitle} — Solo Verdict`,
+    title: `${comparison.packTitle}: Solo Verdict`,
     subtitle: `${comparison.placedCount}/${comparison.totalItems} Ranked vs. Global Crowd`,
     badgeText: 'SOLO VS. CROWD',
     codeOrSlug: comparison.packId,
@@ -1029,7 +1029,7 @@ export async function renderPosterCanvas(
     if (isEmpty) {
       ctx.fillStyle = c.muted;
       ctx.font = '600 15px "IBM Plex Mono", monospace';
-      ctx.fillText('—', padX + labelW + 18, curY + h / 2 + 5);
+      ctx.fillText('-', padX + labelW + 18, curY + h / 2 + 5);
     } else {
       items.forEach((item, idx) => {
         const col = idx % colsPerRow;

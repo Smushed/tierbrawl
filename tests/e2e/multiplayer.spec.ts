@@ -83,7 +83,7 @@ test('Full Multiplayer Blind Ranking (Dark-First Desktop Host + 390px Mobile Gue
     await hostPage.locator('.tier-inline-popover').getByRole('button', { name: 'Done' }).click();
     await expect(hostPage.locator('.tier-inline-popover')).toHaveCount(0);
 
-    // Keep Fast Food starter pack with bundled first-party WebP images — trim down to 6 items for fast E2E
+    // Keep Fast Food starter pack with bundled first-party WebP images, trimmed down to 6 items for fast E2E
     await expect(hostPage.locator('.studio-item-card')).toHaveCount(28);
     await hostPage.getByRole('button', { name: 'Clear', exact: true }).click();
     await hostPage.getByRole('button', { name: 'Paste List' }).click();
@@ -117,7 +117,7 @@ test('Full Multiplayer Blind Ranking (Dark-First Desktop Host + 390px Mobile Gue
     await hostPage.locator('[data-tier-row="S"] .tier-dropzone').click();
     await expect(hostPage.locator('[data-tier-row="S"] .item-tile')).toHaveCount(0);
 
-    // Desktop ranks via rapid keyboard hotkeys (S, S, A, B, C, F) — bottom dock stays hidden on desktop!
+    // Desktop ranks via rapid keyboard hotkeys (S, S, A, B, C, F); bottom dock stays hidden on desktop!
     await expect(hostPage.locator('.quick-tier-dock')).toBeHidden();
     const hostOrder = ['s', 's', 'a', 'b', 'c', 'f'];
     for (const key of hostOrder) {
@@ -128,7 +128,7 @@ test('Full Multiplayer Blind Ranking (Dark-First Desktop Host + 390px Mobile Gue
     await hostPage.locator('[data-lock-btn]').click();
     await expect(hostPage.locator('.locked-waiting-banner')).toBeVisible();
 
-    // 4. Mobile Guest opens /r/:code — intercept network JSON to verify BLIND REDACTION!
+    // 4. Mobile Guest opens /r/:code and intercepts network JSON to verify BLIND REDACTION!
     let blindPayloadInspected = false;
     guestPage.on('response', async (res) => {
       if (

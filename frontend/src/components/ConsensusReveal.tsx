@@ -169,7 +169,7 @@ export function ConsensusReveal({
 
   return (
     <div className="reveal-container">
-      {/* Verdict Banner — Mobile-safe DOM order: Badges -> Title -> Actions */}
+      {/* Verdict Banner (Mobile-safe DOM order: Badges -> Title -> Actions) */}
       <section className="reveal-hero">
         <div className="reveal-hero-grid">
           <div className="reveal-hero-main">
@@ -229,7 +229,7 @@ export function ConsensusReveal({
               <Sparkles size={15} aria-hidden="true" />
               {showtimeStep < SHOWTIME_ORDER.length
                 ? `SHOWTIME REVEAL · NEXT UP: ${SHOWTIME_ORDER[showtimeStep]}-TIER`
-                : 'ALL TIERS UNVEILED — CLICK ANY SEALED VERDICT CARD BELOW'}
+                : 'ALL TIERS UNVEILED · CLICK ANY SEALED VERDICT CARD BELOW'}
             </span>
             <div className="showtime-btns">
               {showtimeStep < SHOWTIME_ORDER.length && (
@@ -259,7 +259,7 @@ export function ConsensusReveal({
             <span className="headline-drama-lead">
               <Flame size={16} aria-hidden="true" />
               <span>
-                <strong>{wildestAward.title}:</strong> {wildestAward.subjectName} —{' '}
+                <strong>{wildestAward.title}:</strong> {wildestAward.subjectName} ·{' '}
                 {wildestAward.callout}
               </span>
             </span>
@@ -359,7 +359,7 @@ export function ConsensusReveal({
                         {rowEntries.length === 1 ? 'contender' : 'contenders'})
                       </span>
                     ) : isEmpty ? (
-                      <span className="tier-empty-hint">—</span>
+                      <span className="tier-empty-hint">-</span>
                     ) : (
                       rowEntries.map((entry) => (
                         <ItemTile
@@ -405,7 +405,7 @@ export function ConsensusReveal({
                 </div>
                 <div className="tier-dropzone">
                   {isEmpty ? (
-                    <span className="tier-empty-hint">—</span>
+                    <span className="tier-empty-hint">-</span>
                   ) : (
                     rowItems.map((item) => {
                       const itemCons = consensus.itemsById[item.id];
@@ -687,7 +687,7 @@ export function ConsensusReveal({
                             </span>
                           )}
                         </td>
-                        <td className="mono-cell">{entry.mean?.toFixed(2) ?? '—'}</td>
+                        <td className="mono-cell">{entry.mean?.toFixed(2) ?? '-'}</td>
                         <td className="mono-cell">{entry.stdDev.toFixed(2)}</td>
                         {activeParticipants.map((p) => {
                           const votedTier = p.placements?.[entry.item.id];
@@ -706,7 +706,7 @@ export function ConsensusReveal({
                                   {cfg.label}
                                 </span>
                               ) : (
-                                <span className="mono-dim">—</span>
+                                <span className="mono-dim">-</span>
                               )}
                             </td>
                           );
@@ -761,10 +761,10 @@ export function ConsensusReveal({
                 <div>
                   <span className="mono-dim">CONSENSUS</span>
                   <strong>
-                    {(inspectedItem.consensusTier
-                      ? tierByKey.get(inspectedItem.consensusTier)?.label ?? inspectedItem.consensusTier
-                      : '—')}
-                    -Tier ({inspectedItem.mean !== null ? `${inspectedItem.mean.toFixed(2)}/5` : '—'})
+                    {inspectedItem.consensusTier
+                      ? `${tierByKey.get(inspectedItem.consensusTier)?.label ?? inspectedItem.consensusTier}-Tier`
+                      : 'Unranked'}{' '}
+                    ({inspectedItem.mean !== null ? `${inspectedItem.mean.toFixed(2)}/5` : '-'})
                   </strong>
                 </div>
                 <div>

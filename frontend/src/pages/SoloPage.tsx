@@ -387,7 +387,7 @@ export function SoloPage() {
                   </div>
                   <div className="tier-dropzone">
                     {isEmpty ? (
-                      <span className="tier-empty-hint">—</span>
+                      <span className="tier-empty-hint">-</span>
                     ) : (
                       entries.map((entry) => {
                         const isHot = entry.delta !== null && Math.abs(entry.delta) >= 1.8;
