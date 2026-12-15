@@ -45,7 +45,7 @@ test('Full Multiplayer Blind Ranking (Dark-First Desktop Host + 390px Mobile Gue
     // 1. Home page dark-first default, Unanimous/War Zone hero badges, theme toggle & overflow checks
     await hostPage.goto(`${baseURL}/`);
     await expect(hostPage.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(hostPage.getByRole('heading', { level: 1 })).toContainText(/LOCK YOUR TIERS/i);
+    await expect(hostPage.getByRole('heading', { level: 1 })).toContainText(/LOCK YOUR PICKS/i);
     await expect(hostPage.locator('.hero-verdict')).toContainText('UNANIMOUS');
     await expect(hostPage.locator('.hero-verdict')).toContainText('WAR ZONE');
     await assertNoHorizontalOverflow(hostPage, 'home-desktop');
@@ -60,7 +60,7 @@ test('Full Multiplayer Blind Ranking (Dark-First Desktop Host + 390px Mobile Gue
     await expect(hostPage.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await guestPage.goto(`${baseURL}/`);
-    await expect(guestPage.getByRole('heading', { level: 1 })).toContainText(/LOCK YOUR TIERS/i);
+    await expect(guestPage.getByRole('heading', { level: 1 })).toContainText(/LOCK YOUR PICKS/i);
     await assertNoHorizontalOverflow(guestPage, 'home-mobile');
     await maybeShot(guestPage, '02-home-mobile');
 

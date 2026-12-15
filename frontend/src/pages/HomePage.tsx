@@ -78,7 +78,7 @@ export function HomePage() {
         <div className="container hero-grid">
           <div className="hero-copy">
             <h1 className="hero-title">
-              Lock your tiers in secret.
+              Lock your picks in secret.
               <br />
               Expose the worst takes.
             </h1>
