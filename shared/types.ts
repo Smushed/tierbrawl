@@ -19,27 +19,27 @@ export interface TierConfig {
 }
 
 export const DEFAULT_TIER_CONFIGS: TierConfig[] = [
-  { key: 'S', label: 'S', subtitle: 'APEX', color: '#FF3B5C', textColor: '#FFFFFF' },
-  { key: 'A', label: 'A', subtitle: 'ELITE', color: '#FF8A2B', textColor: '#090B10' },
-  { key: 'B', label: 'B', subtitle: 'SOLID', color: '#FACC15', textColor: '#090B10' },
-  { key: 'C', label: 'C', subtitle: 'MID', color: '#22C55E', textColor: '#090B10' },
-  { key: 'D', label: 'D', subtitle: 'ROUGH', color: '#38BDF8', textColor: '#090B10' },
-  { key: 'F', label: 'F', subtitle: 'TRASH', color: '#64748B', textColor: '#FFFFFF' },
+  { key: 'S', label: 'S', subtitle: 'APEX', color: '#D92D42', textColor: '#FFFFFF' },
+  { key: 'A', label: 'A', subtitle: 'ELITE', color: '#F97316', textColor: '#0B0D12' },
+  { key: 'B', label: 'B', subtitle: 'SOLID', color: '#F5C518', textColor: '#0B0D12' },
+  { key: 'C', label: 'C', subtitle: 'MID', color: '#22C55E', textColor: '#0B0D12' },
+  { key: 'D', label: 'D', subtitle: 'ROUGH', color: '#2563EB', textColor: '#FFFFFF' },
+  { key: 'F', label: 'F', subtitle: 'TRASH', color: '#475063', textColor: '#F5F7FB' },
 ];
 
 export const TIER_COLOR_SWATCHES = [
-  '#FF3B5C',
-  '#FF8A2B',
-  '#FACC15',
+  '#D92D42',
+  '#F97316',
+  '#F5C518',
   '#22C55E',
-  '#38BDF8',
-  '#64748B',
-  '#F43F5E',
-  '#FB923C',
-  '#D9FF3F',
-  '#10B981',
+  '#2563EB',
+  '#475063',
+  '#EC4899',
   '#06B6D4',
-  '#94A3B8',
+  '#8B5CF6',
+  '#84CC16',
+  '#EF4444',
+  '#64748B',
 ] as const;
 
 export const TIMER_PRESETS = [0, 90, 180, 300] as const;
@@ -53,11 +53,14 @@ export type FanPollCategory = (typeof FAN_POLL_CATEGORIES)[number];
 
 export type RoomPhase = 'ranking' | 'revealed';
 
+export type ImageFitMode = 'cover' | 'contain';
+
 export interface TierItem {
   id: string;
   name: string;
   subtitle?: string;
   imageUrl?: string;
+  imageFit?: ImageFitMode;
 }
 
 export type BallotPlacements = Record<string, TierKey>;
@@ -72,6 +75,8 @@ export interface ParticipantRecord {
   lockedIn: boolean;
   lockedAt: number | null;
   placements: BallotPlacements;
+  /** Optional left-to-right item ordering within tiers */
+  placementOrder?: string[];
   updatedAt: number;
 }
 
@@ -86,6 +91,8 @@ export interface PublicParticipant {
   placedCount: number;
   /** ONLY populated when room.phase === 'revealed' */
   placements?: BallotPlacements;
+  /** ONLY populated when room.phase === 'revealed' */
+  placementOrder?: string[];
 }
 
 export interface ReactionChirp {
@@ -123,12 +130,15 @@ export interface RoomDocument {
   category: string;
   packId: string | null;
   isPublic: boolean;
-  ownerUid: string;
+  ownerUid: string | null;
+  ownerGuestId?: string | null;
+  expiresAt?: number | null;
   hostDisplayName: string;
   memberUids: string[];
   /** Includes hosts, participants, and signed-in spectators who reacted or voted (used strictly for complete DELETE /api/me anonymization). */
   auditUids: string[];
   autoRevealWhenAllLocked?: boolean;
+  autoRevealMinPlayers?: number;
   tiers: TierConfig[];
   items: TierItem[];
   phase: RoomPhase;
@@ -223,6 +233,8 @@ export interface RoomPublicResponse {
   packId: string | null;
   isPublic: boolean;
   hostDisplayName: string;
+  autoRevealWhenAllLocked: boolean;
+  autoRevealMinPlayers: number;
   tiers: TierConfig[];
   items: TierItem[];
   phase: RoomPhase;
@@ -242,6 +254,7 @@ export interface RoomPublicResponse {
     displayName: string | null;
     lockedIn: boolean;
     placements: BallotPlacements;
+    placementOrder?: string[];
   };
   progress: {
     joinedCount: number;
@@ -286,6 +299,8 @@ export interface PackItemSeed {
   name: string;
   subtitle?: string;
   wikiTitle?: string;
+  imageUrl?: string;
+  imageFit?: ImageFitMode;
   seedMean: number;
   seedVotes: number;
 }
@@ -308,6 +323,7 @@ export interface GroupSuggestion {
   tagline: string;
   timerSeconds: TimerPreset;
   items: string[];
+  wikiTitles?: Record<string, string>;
 }
 
 export interface PackItemCrowdAggregate {
@@ -382,7 +398,6 @@ export interface AppPublicConfig {
   providers: {
     google: boolean;
     discord: boolean;
-    emailPassword: boolean;
   };
   adsense: {
     enabled: boolean;

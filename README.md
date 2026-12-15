@@ -1,6 +1,6 @@
-# Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal
+# Tier Brawl: Multiplayer Blind Tier-List & Consensus Reveal
 
-**Lock your tiers in secret. Expose the worst takes.** — Live at **https://tierbrawl.com**
+**Multiplayer Tier Lists**: Rank privately with friends, then reveal the group average and compare picks. Live at **https://tierbrawl.com**
 
 Tier Brawl is a fast, competitive multiplayer tier-list war room where a group ranks 15–30 items simultaneously in complete secrecy and reveals their mathematically averaged consensus board, broadcast superlatives, ballot comparison matrix, and shareable 1200px PNG posters.
 

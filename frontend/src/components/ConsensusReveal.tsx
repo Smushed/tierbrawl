@@ -1,12 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BarChart3,
   Check,
   Copy,
   Flame,
+  Lock,
   MessageSquare,
+  Pencil,
+  Play,
   RotateCcw,
   Share2,
+  SkipForward,
+  Sparkles,
   Trophy,
   Users,
   X,
@@ -23,6 +29,7 @@ import {
 } from '../../../shared/types';
 import { copyTextToClipboard } from '../lib/share';
 import { useNativeDialog } from '../lib/useNativeDialog';
+import { useTileLabelMode } from '../lib/useTileLabelMode';
 import { ItemTile } from './ItemTile';
 
 interface ConsensusRevealProps {
@@ -60,8 +67,43 @@ export function ConsensusReveal({
   const [busyReaction, setBusyReaction] = useState<ReactionKind | null>(null);
   const [busyVote, setBusyVote] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
+  const { labelMode, setLabelMode } = useTileLabelMode();
+
+  // Optional skippable Showtime Reveal drama mode (F -> S tier countdown + sealed verdict envelopes)
+  const SHOWTIME_ORDER: TierKey[] = ['F', 'D', 'C', 'B', 'A', 'S'];
+  const [showtimeStep, setShowtimeStep] = useState<number | null>(null); // 0..6 when active, null when off
+  const [unveiledAwards, setUnveiledAwards] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (showtimeStep === null || showtimeStep >= SHOWTIME_ORDER.length) return;
+    const timer = window.setTimeout(() => {
+      setShowtimeStep((prev) => (prev === null ? null : Math.min(SHOWTIME_ORDER.length, prev + 1)));
+    }, 1250);
+    return () => window.clearTimeout(timer);
+  }, [showtimeStep]);
+
+  const startShowtime = () => {
+    setViewMode('consensus');
+    setUnveiledAwards(new Set());
+    setShowtimeStep(0);
+  };
+
+  const skipShowtime = () => {
+    setShowtimeStep(null);
+    setUnveiledAwards(new Set());
+  };
+
+  const isTierRevealedInShowtime = (key: TierKey): boolean => {
+    if (showtimeStep === null) return true;
+    const orderIdx = SHOWTIME_ORDER.indexOf(key);
+    return orderIdx < showtimeStep;
+  };
 
   const inspectDialogRef = useNativeDialog(Boolean(inspectItemId), () => setInspectItemId(null));
+
+  const hasAnyImages = useMemo(() => room.items.some((it) => Boolean(it.imageUrl)), [room.items]);
+  const boardMode = hasAnyImages ? 'visual' : 'text';
+  const isDenseBoard = room.items.length >= 28;
 
   const tierByKey = useMemo(
     () => new Map(room.tiers.map((t) => [t.key, t])),
@@ -120,87 +162,121 @@ export function ConsensusReveal({
   const activeParticipants = room.participants.filter(
     (p) => p.placements && Object.keys(p.placements).length > 0
   );
+  const wildestAward =
+    consensus.superlatives.find((a) => a.id === 'wildestHotTake') ??
+    consensus.superlatives[0] ??
+    null;
 
   return (
     <div className="reveal-container">
-      {/* Broadcast Reveal Scoreboard Banner */}
+      {/* Verdict Banner (Mobile-safe DOM order: Badges -> Title -> Actions) */}
       <section className="reveal-hero">
-        <div className="reveal-hero-top">
-          <div className="reveal-badges">
-            <span className="pill pill-lime">CONSENSUS REVEALED</span>
-            <span className="pill pill-mono">CODE #{room.code}</span>
-            <span className="pill pill-dark">
-              <Users size={13} aria-hidden="true" /> {consensus.activeBallotCount} BALLOTS
-            </span>
-            <span className="pill pill-dark">
-              {consensus.averageAgreementPct}% ROOM AGREEMENT
-            </span>
+        <div className="reveal-hero-grid">
+          <div className="reveal-hero-main">
+            <div className="reveal-badges">
+              <span className="pill pill-ink">CONSENSUS REVEALED</span>
+              <span className="pill pill-surface">#{room.code}</span>
+              <span className="pill pill-surface">
+                <Users size={13} aria-hidden="true" /> {consensus.activeBallotCount} BALLOTS
+              </span>
+              <span className="pill pill-surface">
+                {consensus.averageAgreementPct}% AGREEMENT
+              </span>
+            </div>
+            <h1 className="reveal-title">{room.title}</h1>
           </div>
 
           <div className="reveal-hero-actions">
-            <button type="button" className="btn btn-primary" onClick={onOpenShare}>
-              <Share2 size={16} aria-hidden="true" />
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenShare}>
+              <Share2 size={15} aria-hidden="true" />
               <span>Share PNG Poster</span>
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => void handleCopyLink()}>
-              {copiedLink ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-              <span>{copiedLink ? 'Link Copied' : 'Copy Link'}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleCopyLink()}>
+              {copiedLink ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+              <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
             </button>
             <button
               type="button"
-              className="btn btn-accent"
+              className="btn btn-ghost btn-sm"
               disabled={rematchBusy}
               onClick={onRematch}
             >
-              <RotateCcw size={15} aria-hidden="true" />
+              <RotateCcw size={14} aria-hidden="true" />
               <span>{rematchBusy ? 'Cloning…' : 'Rematch'}</span>
+            </button>
+            <Link
+              to={`/create?clone=${encodeURIComponent(room.code)}`}
+              className="btn btn-ghost btn-sm"
+            >
+              <Pencil size={13} aria-hidden="true" />
+              <span>Edit &amp; Clone</span>
+            </Link>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={showtimeStep === null ? startShowtime : skipShowtime}
+              data-showtime-btn
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{showtimeStep === null ? 'Showtime' : 'Exit Showtime'}</span>
             </button>
           </div>
         </div>
 
-        <h1 className="reveal-title">{room.title}</h1>
-        {room.description && <p className="reveal-desc">{room.description}</p>}
+        {showtimeStep !== null && (
+          <div className="showtime-control-bar" role="status">
+            <span className="showtime-status">
+              <Sparkles size={15} aria-hidden="true" />
+              {showtimeStep < SHOWTIME_ORDER.length
+                ? `SHOWTIME REVEAL · NEXT UP: ${SHOWTIME_ORDER[showtimeStep]}-TIER`
+                : 'ALL TIERS UNVEILED · CLICK ANY SEALED VERDICT CARD BELOW'}
+            </span>
+            <div className="showtime-btns">
+              {showtimeStep < SHOWTIME_ORDER.length && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs"
+                  onClick={() =>
+                    setShowtimeStep((prev) =>
+                      prev === null ? null : Math.min(SHOWTIME_ORDER.length, prev + 1)
+                    )
+                  }
+                >
+                  <Play size={12} aria-hidden="true" />
+                  <span>Reveal {SHOWTIME_ORDER[showtimeStep]}-Tier</span>
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary btn-xs" onClick={skipShowtime}>
+                <SkipForward size={12} aria-hidden="true" />
+                <span>Reveal All</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {wildestAward && (
+          <div className="headline-drama-strip">
+            <span className="headline-drama-lead">
+              <Flame size={16} aria-hidden="true" />
+              <span>
+                <strong>{wildestAward.title}:</strong> {wildestAward.subjectName} ·{' '}
+                {wildestAward.callout}
+              </span>
+            </span>
+            {wildestAward.subjectItemId && (
+              <button
+                type="button"
+                className="drama-inspect-link"
+                onClick={() => setInspectItemId(wildestAward.subjectItemId!)}
+              >
+                Inspect →
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* Broadcast Superlative Callout Awards */}
-      {consensus.superlatives.length > 0 && (
-        <section className="superlatives-section" aria-label="Room superlative awards">
-          <div className="section-head-row">
-            <h2 className="section-kicker">
-              <Trophy size={16} aria-hidden="true" /> WAR ROOM SUPERLATIVES
-            </h2>
-            <span className="section-hint">Auto-computed from sealed ballots</span>
-          </div>
-          <div className="superlatives-grid">
-            {consensus.superlatives.map((award) => (
-              <article
-                key={award.id}
-                className={`superlative-card superlative-${award.id}`}
-                data-superlative={award.id}
-              >
-                <div className="superlative-top">
-                  <span className="superlative-tag">{award.tag}</span>
-                  <span className="superlative-metric">{award.metricLabel}</span>
-                </div>
-                <h3 className="superlative-title">{award.title}</h3>
-                <div className="superlative-subject">{award.subjectName}</div>
-                <p className="superlative-callout">{award.callout}</p>
-                {award.subjectItemId && (
-                  <button
-                    type="button"
-                    className="superlative-inspect-btn"
-                    onClick={() => setInspectItemId(award.subjectItemId!)}
-                  >
-                    Inspect Vote Breakdown →
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Board View Switcher: Consensus vs Individual Ballots */}
+      {/* Board View Switcher + Consensus Tier Board FIRST (immediate reveal climax on mobile & desktop!) */}
       <section className="reveal-board-section" aria-label="Tier board viewer">
         <div className="ballot-switcher-bar">
           <div className="ballot-switcher-pills" role="tablist" aria-label="Switch board view">
@@ -229,21 +305,46 @@ export function ConsensusReveal({
                     {p.displayName}
                     {p.isYou ? ' (You)' : ''}
                   </span>
-                  {stats && <span className="switcher-mini">{stats.averageScore.toFixed(1)}</span>}
+                  {stats && <span className="switcher-mini">avg {stats.averageScore.toFixed(1)}/5</span>}
                 </button>
               );
             })}
           </div>
-          <span className="section-hint">Click any item to compare every player&apos;s vote</span>
+          <div className="board-viewer-controls">
+            {hasAnyImages && (
+              <div className="label-mode-toggle" role="group" aria-label="Tile label visibility">
+                <span className="label-mode-kicker">Labels</span>
+                {(['scrim', 'hover', 'off'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`label-mode-btn ${labelMode === m ? 'is-active' : ''}`}
+                    onClick={() => setLabelMode(m)}
+                  >
+                    {m === 'scrim' ? 'Scrim' : m === 'hover' ? 'Hover' : 'Off'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <span className="section-hint">Tap any tile for vote breakdown</span>
+          </div>
         </div>
 
         {/* Tier Board */}
-        <div className="tier-board is-revealed">
+        <div className={`tier-board is-revealed ${boardMode === 'text' ? 'is-text-board' : 'is-visual-board'}`}>
           {room.tiers.map((tier) => {
             if (viewMode === 'consensus') {
               const rowEntries = consensus.tiers[tier.key];
+              const isEmpty = rowEntries.length === 0;
+              const isMaskedByShowtime = !isTierRevealedInShowtime(tier.key);
               return (
-                <div key={tier.key} className="tier-row" data-consensus-tier={tier.key}>
+                <div
+                  key={tier.key}
+                  className={`tier-row ${isEmpty && !isMaskedByShowtime ? 'is-empty-row' : ''} ${
+                    isMaskedByShowtime ? 'is-showtime-sealed' : ''
+                  }`}
+                  data-consensus-tier={tier.key}
+                >
                   <div
                     className="tier-stamp"
                     style={{ backgroundColor: tier.color, color: tier.textColor }}
@@ -252,14 +353,22 @@ export function ConsensusReveal({
                     {tier.subtitle && <span className="tier-sub">{tier.subtitle}</span>}
                   </div>
                   <div className="tier-dropzone">
-                    {rowEntries.length === 0 ? (
-                      <span className="tier-empty-hint">No consensus items</span>
+                    {isMaskedByShowtime ? (
+                      <span className="showtime-sealed-hint">
+                        <Lock size={13} aria-hidden="true" /> Sealed ({rowEntries.length}{' '}
+                        {rowEntries.length === 1 ? 'contender' : 'contenders'})
+                      </span>
+                    ) : isEmpty ? (
+                      <span className="tier-empty-hint">-</span>
                     ) : (
                       rowEntries.map((entry) => (
                         <ItemTile
                           key={entry.item.id}
                           item={entry.item}
-                          scoreLabel={entry.mean !== null ? `${entry.mean.toFixed(2)}` : null}
+                          compact={isDenseBoard}
+                          boardMode={boardMode}
+                          labelMode={labelMode}
+                          scoreLabel={entry.mean !== null ? `${entry.mean.toFixed(2)}/5` : null}
                           badge={entry.badge}
                           onClick={() => setInspectItemId(entry.item.id)}
                           ariaLabel={`Inspect votes for ${entry.item.name}, consensus ${tier.label}-Tier (${entry.mean?.toFixed(2)})`}
@@ -271,11 +380,22 @@ export function ConsensusReveal({
               );
             }
 
-            // Individual player ballot view
+            // Individual player ballot view (honors placementOrder if present!)
             const playerPlacements = selectedParticipant?.placements ?? {};
-            const rowItems = room.items.filter((it) => playerPlacements[it.id] === tier.key);
+            const orderList = (selectedParticipant as { placementOrder?: string[] } | null)?.placementOrder;
+            const orderMap = orderList ? new Map(orderList.map((id, i) => [id, i])) : null;
+            const rowItems = room.items
+              .filter((it) => playerPlacements[it.id] === tier.key)
+              .sort((a, b) =>
+                orderMap ? (orderMap.get(a.id) ?? 9999) - (orderMap.get(b.id) ?? 9999) : 0
+              );
+            const isEmpty = rowItems.length === 0;
             return (
-              <div key={tier.key} className="tier-row" data-player-tier={tier.key}>
+              <div
+                key={tier.key}
+                className={`tier-row ${isEmpty ? 'is-empty-row' : ''}`}
+                data-player-tier={tier.key}
+              >
                 <div
                   className="tier-stamp"
                   style={{ backgroundColor: tier.color, color: tier.textColor }}
@@ -284,8 +404,8 @@ export function ConsensusReveal({
                   {tier.subtitle && <span className="tier-sub">{tier.subtitle}</span>}
                 </div>
                 <div className="tier-dropzone">
-                  {rowItems.length === 0 ? (
-                    <span className="tier-empty-hint">None placed in {tier.label}</span>
+                  {isEmpty ? (
+                    <span className="tier-empty-hint">-</span>
                   ) : (
                     rowItems.map((item) => {
                       const itemCons = consensus.itemsById[item.id];
@@ -299,12 +419,17 @@ export function ConsensusReveal({
                           : 0;
                       const diffLabel =
                         roomTier && roomTier !== tier.key && roomTierLabel
-                          ? `AVG: ${roomTierLabel}`
-                          : 'MATCH';
+                          ? tierDiff >= 2
+                            ? `${tier.label}→${roomTierLabel}`
+                            : `AVG ${roomTierLabel}`
+                          : '✓';
                       return (
                         <ItemTile
                           key={item.id}
                           item={item}
+                          compact={isDenseBoard}
+                          boardMode={boardMode}
+                          labelMode={labelMode}
                           diffLabel={diffLabel}
                           diffKind={tierDiff >= 2 ? 'hot' : tierDiff === 0 ? 'match' : 'neutral'}
                           onClick={() => setInspectItemId(item.id)}
@@ -319,6 +444,71 @@ export function ConsensusReveal({
         </div>
       </section>
 
+      {/* Color-Blocked Superlative Verdicts (Horizontal Snap Carousel on Mobile!) */}
+      {consensus.superlatives.length > 0 && (
+        <section className="superlatives-section" aria-label="Room superlative awards">
+          <div className="section-head-row">
+            <h2 className="section-kicker">
+              <Trophy size={16} aria-hidden="true" /> The Verdict
+            </h2>
+            <span className="section-hint mobile-only-hint">Swipe →</span>
+          </div>
+          <div className="superlatives-grid">
+            {consensus.superlatives.map((award) => {
+              const isSealedEnvelope =
+                showtimeStep !== null && !unveiledAwards.has(award.id);
+              if (isSealedEnvelope) {
+                return (
+                  <button
+                    key={award.id}
+                    type="button"
+                    className={`superlative-card superlative-${award.id} is-envelope-sealed`}
+                    data-superlative={award.id}
+                    onClick={() =>
+                      setUnveiledAwards((prev) => new Set([...prev, award.id]))
+                    }
+                  >
+                    <div className="superlative-top">
+                      <span className="superlative-tag">{award.tag}</span>
+                      <span className="superlative-metric">SEALED</span>
+                    </div>
+                    <h3 className="superlative-title">{award.title}</h3>
+                    <div className="envelope-unveil-cta">
+                      <Lock size={15} aria-hidden="true" />
+                      <span>Click to unveil winner</span>
+                    </div>
+                  </button>
+                );
+              }
+              return (
+                <article
+                  key={award.id}
+                  className={`superlative-card superlative-${award.id}`}
+                  data-superlative={award.id}
+                >
+                  <div className="superlative-top">
+                    <span className="superlative-tag">{award.tag}</span>
+                    <span className="superlative-metric">{award.metricLabel}</span>
+                  </div>
+                  <h3 className="superlative-title">{award.title}</h3>
+                  <div className="superlative-subject">{award.subjectName}</div>
+                  <p className="superlative-callout">{award.callout}</p>
+                  {award.subjectItemId && (
+                    <button
+                      type="button"
+                      className="superlative-inspect-btn"
+                      onClick={() => setInspectItemId(award.subjectItemId!)}
+                    >
+                      Vote Breakdown →
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Live Reaction Chirps & Public Fan Poll Grid */}
       {socialError && (
         <p className="form-error" role="alert">
@@ -330,7 +520,7 @@ export function ConsensusReveal({
         <section className="panel-card reactions-panel" aria-label="Live reaction chirps">
           <div className="panel-head">
             <h2>
-              <MessageSquare size={16} aria-hidden="true" /> LIVE CHIRPS
+              <MessageSquare size={16} aria-hidden="true" /> Live Chirps
             </h2>
             <span className="mono-dim">{room.reactions.length} chirps</span>
           </div>
@@ -379,7 +569,7 @@ export function ConsensusReveal({
           <section className="panel-card fanpoll-panel" aria-label="Public fan poll">
             <div className="panel-head">
               <h2>
-                <Flame size={16} aria-hidden="true" /> FAN POLL
+                <Flame size={16} aria-hidden="true" /> Fan Poll
               </h2>
               <span className="mono-dim">1 vote per category</span>
             </div>
@@ -445,8 +635,10 @@ export function ConsensusReveal({
       {activeParticipants.length > 0 && (
         <section className="panel-card matrix-panel" aria-label="Ballot comparison matrix">
           <div className="panel-head">
-            <h2>BALLOT COMPARISON MATRIX</h2>
-            <span className="mono-dim">Sorted by highest disagreement first</span>
+            <h2>Ballot Matrix</h2>
+            <span className="mono-dim">
+              Most contested first <span className="mobile-only-inline">· Swipe →</span>
+            </span>
           </div>
           <div
             className="matrix-scroll"
@@ -457,10 +649,10 @@ export function ConsensusReveal({
             <table className="matrix-table">
               <thead>
                 <tr>
-                  <th scope="col">Item</th>
+                  <th scope="col" className="matrix-sticky-col">Item</th>
                   <th scope="col">Consensus</th>
-                  <th scope="col">Avg</th>
-                  <th scope="col">Std Dev</th>
+                  <th scope="col">Avg (/5)</th>
+                  <th scope="col">Split</th>
                   {activeParticipants.map((p) => (
                     <th key={p.id} scope="col">
                       {p.displayName}
@@ -476,7 +668,7 @@ export function ConsensusReveal({
                     const consCfg = entry.consensusTier ? tierByKey.get(entry.consensusTier) : null;
                     return (
                       <tr key={entry.item.id}>
-                        <td>
+                        <th scope="row" className="matrix-sticky-col">
                           <button
                             type="button"
                             className="matrix-item-btn"
@@ -484,7 +676,7 @@ export function ConsensusReveal({
                           >
                             {entry.item.name}
                           </button>
-                        </td>
+                        </th>
                         <td>
                           {consCfg && (
                             <span
@@ -495,7 +687,7 @@ export function ConsensusReveal({
                             </span>
                           )}
                         </td>
-                        <td className="mono-cell">{entry.mean?.toFixed(2) ?? '—'}</td>
+                        <td className="mono-cell">{entry.mean?.toFixed(2) ?? '-'}</td>
                         <td className="mono-cell">{entry.stdDev.toFixed(2)}</td>
                         {activeParticipants.map((p) => {
                           const votedTier = p.placements?.[entry.item.id];
@@ -514,7 +706,7 @@ export function ConsensusReveal({
                                   {cfg.label}
                                 </span>
                               ) : (
-                                <span className="mono-dim">—</span>
+                                <span className="mono-dim">-</span>
                               )}
                             </td>
                           );
@@ -538,11 +730,21 @@ export function ConsensusReveal({
         {inspectedItem && (
           <>
             <div className="dialog-header">
-              <div className="dialog-title-wrap">
-                <span className="dialog-eyebrow">
-                  ITEM VOTE BREAKDOWN • {inspectedItem.voteCount} VOTES
-                </span>
-                <h1 id="inspect-dialog-title">{inspectedItem.item.name}</h1>
+              <div className="inspect-header-lead">
+                {inspectedItem.item.imageUrl && (
+                  <img
+                    src={inspectedItem.item.imageUrl}
+                    alt=""
+                    className={`inspect-thumb ${inspectedItem.item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <div className="dialog-title-wrap">
+                  <span className="dialog-eyebrow">
+                    ITEM VOTE BREAKDOWN • {inspectedItem.voteCount} VOTES
+                  </span>
+                  <h1 id="inspect-dialog-title">{inspectedItem.item.name}</h1>
+                </div>
               </div>
               <button
                 type="button"
@@ -559,15 +761,23 @@ export function ConsensusReveal({
                 <div>
                   <span className="mono-dim">CONSENSUS</span>
                   <strong>
-                    {(inspectedItem.consensusTier
-                      ? tierByKey.get(inspectedItem.consensusTier)?.label ?? inspectedItem.consensusTier
-                      : '—')}
-                    -Tier ({inspectedItem.mean?.toFixed(2) ?? '—'})
+                    {inspectedItem.consensusTier
+                      ? `${tierByKey.get(inspectedItem.consensusTier)?.label ?? inspectedItem.consensusTier}-Tier`
+                      : 'Unranked'}{' '}
+                    ({inspectedItem.mean !== null ? `${inspectedItem.mean.toFixed(2)}/5` : '-'})
                   </strong>
                 </div>
                 <div>
-                  <span className="mono-dim">STD DEV</span>
-                  <strong>σ {inspectedItem.stdDev.toFixed(2)}</strong>
+                  <span className="mono-dim">CONTROVERSY</span>
+                  <strong>
+                    {inspectedItem.badge === 'WARZONE'
+                      ? `War Zone (${inspectedItem.stdDev.toFixed(2)})`
+                      : inspectedItem.badge === 'UNANIMOUS'
+                        ? 'Unanimous'
+                        : inspectedItem.badge === 'SPLIT'
+                          ? `Split (${inspectedItem.stdDev.toFixed(2)})`
+                          : `Steady (${inspectedItem.stdDev.toFixed(2)})`}
+                  </strong>
                 </div>
                 <div>
                   <span className="mono-dim">SPREAD</span>
@@ -610,8 +820,8 @@ export function ConsensusReveal({
                       <div className="inspect-vote-right">
                         <span className="mono-dim">
                           {v.deltaFromMean > 0
-                            ? `+${v.deltaFromMean.toFixed(2)}`
-                            : v.deltaFromMean.toFixed(2)}
+                            ? `+${v.deltaFromMean.toFixed(2)} tiers`
+                            : `${v.deltaFromMean.toFixed(2)} tiers`}
                         </span>
                         <span
                           className="mini-tier-pill"

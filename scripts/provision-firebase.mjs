@@ -108,7 +108,7 @@ async function main() {
     throw new Error(`getConfig failed (${cfgRes.status}): ${JSON.stringify(cfgRes.json)}`);
   }
 
-  // 4. Initialize Identity Platform / Firebase Auth (disable Anonymous Auth, enable Email/Password)
+  // 4. Initialize Identity Platform / Firebase Auth (disable Anonymous & Email/Password; keep OAuth only)
   await apiRequest(
     `https://identitytoolkit.googleapis.com/v2/projects/${projectId}/identityPlatform:initializeAuth`,
     { method: 'POST', body: JSON.stringify({}) }
@@ -138,7 +138,7 @@ async function main() {
       method: 'PATCH',
       body: JSON.stringify({
         signIn: {
-          email: { enabled: true, passwordRequired: true },
+          email: { enabled: false, passwordRequired: false },
           anonymous: { enabled: false },
         },
         authorizedDomains: domains,

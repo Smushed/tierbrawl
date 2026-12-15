@@ -1,3 +1,4 @@
+import { PACK_ART_MANIFEST } from './packArtManifest.js';
 import type { StarterPack } from './types.js';
 
 function slugifyId(text: string): string {
@@ -27,14 +28,19 @@ function makePack(
     category,
     tagline,
     accentColor,
-    items: seeds.map(([name, subtitle, seedMean, wikiTitle], idx) => ({
-      id: `${id}-${slugifyId(name)}-${idx + 1}`,
-      name,
-      subtitle,
-      wikiTitle: wikiTitle ?? name,
-      seedMean,
-      seedVotes: 42 + ((idx * 17) % 39),
-    })),
+    items: seeds.map(([name, subtitle, seedMean, wikiTitle], idx) => {
+      const itemId = `${id}-${slugifyId(name)}-${idx + 1}`;
+      const art = PACK_ART_MANIFEST[itemId];
+      return {
+        id: itemId,
+        name,
+        subtitle,
+        wikiTitle: wikiTitle ?? name,
+        ...(art ? { imageUrl: art.url, imageFit: art.fit } : {}),
+        seedMean,
+        seedVotes: 42 + ((idx * 17) % 39),
+      };
+    }),
   };
 }
 
@@ -45,7 +51,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Fast Food',
     'Food & Drink',
     'Drive-thru royalty vs. 2 AM regret. Settle the regional burger and chicken wars.',
-    '#FF8A2B',
+    '#FF8A3D',
     [
       ['In-N-Out Burger', 'Burgers', 4.62, 'In-N-Out Burger'],
       ['Chick-fil-A', 'Chicken', 4.58, 'Chick-fil-A'],
@@ -82,8 +88,8 @@ export const STARTER_PACKS: StarterPack[] = [
     'All-Time Movies',
     'All-Time Movies',
     'Movies & TV',
-    'From Nolan epics to Spielberg classics — expose who has never seen The Godfather.',
-    '#FF3B5C',
+    'From Nolan epics to Spielberg classics. Expose who has never seen The Godfather.',
+    '#FF6B6B',
     [
       ['The Dark Knight', '2008 • Action', 4.78, 'The Dark Knight'],
       ['The Godfather', '1972 • Crime', 4.72, 'The Godfather'],
@@ -121,7 +127,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Video Games',
     'Gaming & Music',
     'Console legends, PC titans, and couch co-op icons. Prepare for nostalgia bias.',
-    '#38BDF8',
+    '#6B9BFF',
     [
       ['Elden Ring', '2022 • Action RPG', 4.72, 'Elden Ring'],
       ['Zelda: Breath of the Wild', '2017 • Adventure', 4.68, 'The Legend of Zelda: Breath of the Wild'],
@@ -159,7 +165,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'NBA Legends',
     'Sports',
     'Rings, peak dominance, and eras collide. Watch the Jordan vs. LeBron civil war.',
-    '#FACC15',
+    '#F5C518',
     [
       ['Michael Jordan', 'SG • 6× Champ', 4.92, 'Michael Jordan'],
       ['LeBron James', 'SF • 4× Champ', 4.78, 'LeBron James'],
@@ -194,8 +200,8 @@ export const STARTER_PACKS: StarterPack[] = [
     'NFL All-Time Icons',
     'NFL Icons',
     'Sports',
-    'Gridiron immortals across every era — from Brady and Rice to Mahomes and LT.',
-    '#22C55E',
+    'Gridiron immortals across every era, from Brady and Rice to Mahomes and LT.',
+    '#34D399',
     [
       ['Tom Brady', 'QB • 7× Super Bowl', 4.94, 'Tom Brady'],
       ['Jerry Rice', 'WR • 3× Super Bowl', 4.86, 'Jerry Rice'],
@@ -231,7 +237,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Elite Snacks',
     'Food & Drink',
     'Road-trip fuel and pantry legends. Rank the snacks before someone puts Oreos in D-Tier.',
-    '#D9FF3F',
+    '#F472B6',
     [
       ['Doritos Nacho Cheese', 'Tortilla Chips', 4.56, 'Doritos'],
       ["Reese's Peanut Butter Cups", 'Chocolate', 4.64, "Reese's Peanut Butter Cups"],
@@ -269,7 +275,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'TV Series',
     'Movies & TV',
     'Prestige dramas, comfort sitcoms, and anime masterpieces fighting for the S-Tier crown.',
-    '#FF3B5C',
+    '#A78BFA',
     [
       ['Breaking Bad', 'AMC • Drama', 4.86, 'Breaking Bad'],
       ['The Sopranos', 'HBO • Crime', 4.74, 'The Sopranos'],
@@ -340,7 +346,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Music Icons',
     'Gaming & Music',
     'Album catalogs, cultural dominance, and replay value from 2000 to today.',
-    '#FACC15',
+    '#FB923C',
     [
       ['Kendrick Lamar', 'Hip-Hop', 4.74, 'Kendrick Lamar'],
       ['Daft Punk', 'Electronic', 4.62, 'Daft Punk'],
@@ -375,8 +381,8 @@ export const STARTER_PACKS: StarterPack[] = [
     'Pizza Toppings Showdown',
     'Pizza Toppings',
     'Food & Drink',
-    'The ultimate group-order minefield. Pineapple defenders vs. purists — lock in.',
-    '#FF8A2B',
+    'The ultimate group-order minefield. Pineapple defenders vs. purists: lock in.',
+    '#F87171',
     [
       ['Pepperoni', 'Classic Meat', 4.78, 'Pepperoni'],
       ['Cup-and-Char Pepperoni', 'Crispy Edge', 4.68, 'Pepperoni'],
@@ -410,8 +416,8 @@ export const STARTER_PACKS: StarterPack[] = [
     'Programming Languages & Stack',
     'Dev Stack',
     'Group Chat Chaos',
-    'Engineering war room edition — settle Rust evangelists vs. TypeScript shippers.',
-    '#22C55E',
+    'Engineering war room edition. Settle Rust evangelists vs. TypeScript shippers.',
+    '#818CF8',
     [
       ['TypeScript', 'Typed Web & Full-Stack', 4.58, 'TypeScript'],
       ['Python', 'AI & Scripting', 4.52, 'Python (programming language)'],
@@ -445,8 +451,8 @@ export const STARTER_PACKS: StarterPack[] = [
     'Everyday Life Upgrades',
     'Life Upgrades',
     'Group Chat Chaos',
-    'Heated seats, bidets, air fryers, and Costco memberships — which upgrades actually change your life?',
-    '#D9FF3F',
+    'Heated seats, bidets, air fryers, and Costco memberships. Which upgrades actually change your life?',
+    '#A3E635',
     [
       ['Noise-Canceling Headphones', 'Audio', 4.72, 'Noise-cancelling headphones'],
       ['Heated Car Seats', 'Commute', 4.64, 'Car seat'],

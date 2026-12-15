@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { FieldValue, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
   TIER_WEIGHTS,
   type PackCrowdStatsDoc,
@@ -66,11 +66,27 @@ export class FirestoreStore implements DataStore {
     this.roomCache.set(code, { doc: structuredClone(doc) }, ttlMs);
   }
 
+  private toFirestoreRoomPayload(room: RoomDocument): Record<string, unknown> {
+    const payload: Record<string, unknown> = { ...room };
+    if (typeof room.expiresAt === 'number' && room.expiresAt > 0) {
+      payload.ttlAt = Timestamp.fromMillis(room.expiresAt);
+    } else {
+      delete payload.ttlAt;
+    }
+    return payload;
+  }
+
+  private stripFirestoreMeta(raw: Record<string, unknown>): RoomDocument {
+    const copy = { ...raw };
+    delete copy.ttlAt;
+    return copy as unknown as RoomDocument;
+  }
+
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
     const docData: RoomDocument = { ...room, code };
     const ref = this.db.collection(ROOMS_COL).doc(code);
-    await ref.create(docData);
+    await ref.create(this.toFirestoreRoomPayload(docData));
     this.setRoomCacheMonotonic(code, docData);
     return structuredClone(docData);
   }
@@ -86,7 +102,7 @@ export class FirestoreStore implements DataStore {
       this.setRoomCacheMonotonic(upper, null);
       return null;
     }
-    const data = snap.data() as RoomDocument;
+    const data = this.stripFirestoreMeta(snap.data() as Record<string, unknown>);
     this.setRoomCacheMonotonic(upper, data);
     return structuredClone(data);
   }
@@ -103,7 +119,9 @@ export class FirestoreStore implements DataStore {
     const txOutcome = await this.db.runTransaction(async (tx) => {
       const snap = await tx.get(roomRef);
       if (!snap.exists) return null;
-      const current = structuredClone(snap.data() as RoomDocument);
+      const current = structuredClone(
+        this.stripFirestoreMeta(snap.data() as Record<string, unknown>)
+      );
 
       // Only read pack_stats inside transaction on paths that may actually transition ranking -> revealed
       const packRef =
@@ -115,7 +133,7 @@ export class FirestoreStore implements DataStore {
       const outcome = updater(current);
       if (!outcome) return null;
 
-      tx.set(roomRef, outcome.room);
+      tx.set(roomRef, this.toFirestoreRoomPayload(outcome.room));
 
       let updatedPackStats: PackCrowdStatsDoc | null = null;
       if (outcome.crowdDelta && outcome.crowdDelta.itemScores.length > 0 && packRef) {
@@ -287,6 +305,17 @@ export class FirestoreStore implements DataStore {
         let migrated = 0;
         let dropped = 0;
         if (!Array.isArray(room.auditUids)) room.auditUids = [...room.memberUids];
+
+        // Promote guest-hosted room ownership to permanent account ownership
+        if (room.ownerGuestId === guestId && !room.ownerUid) {
+          room.ownerUid = uid;
+          room.ownerGuestId = null;
+          room.expiresAt = null;
+          if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+          if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+          claimed = true;
+          changed = true;
+        }
 
         const existingUidSeat = room.participants.find((p) => p.uid === uid);
         const guestSeatIdx = room.participants.findIndex((p) => p.guestId === guestId);
@@ -488,6 +517,11 @@ export class FirestoreStore implements DataStore {
         let touched = false;
         if (room.ownerUid === uid) {
           room.ownerUid = 'deleted';
+          room.hostDisplayName = 'Deleted User';
+          touched = true;
+        }
+        if (guestId && room.ownerGuestId === guestId) {
+          room.ownerGuestId = null;
           room.hostDisplayName = 'Deleted User';
           touched = true;
         }

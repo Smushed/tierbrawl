@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Crosshair, Flame } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 
 interface AdSlotProps {
@@ -37,7 +37,11 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
       !privacy.doNotSell &&
       !browserGpc
   );
-  const showHostPromo = variant === 'rectangle' || placement.startsWith('solo');
+  const showCustomBuilder =
+    variant === 'rectangle' ||
+    placement.startsWith('home') ||
+    placement.startsWith('packs') ||
+    placement.startsWith('solo');
 
   useEffect(() => {
     if (!isLiveAd || pushedRef.current) return;
@@ -67,34 +71,20 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
       ) : (
         <div className="house-sponsor">
           <div className="house-sponsor-copy">
-            <span className="house-badge">TIER BRAWL STUDIO</span>
-            {!showHostPromo ? (
-              <p>
-                <strong>Test your takes solo right now.</strong> Rank 25+ curated contenders and see
-                your Contrarian Index vs. the global crowd.
-              </p>
-            ) : (
-              <p>
-                <strong>Run a live war room for your group chat.</strong> Zero signup for invited
-                friends — 100% blind until reveal.
-              </p>
-            )}
+            <span className="house-sponsor-kicker">
+              {showCustomBuilder ? 'CUSTOM BOARD' : 'SOLO BENCHMARK'}
+            </span>
+            <strong className="house-sponsor-headline">
+              {showCustomBuilder
+                ? 'Paste any list to rank inside jokes, coworkers, or group-chat chaos.'
+                : 'See how far your taste drifts from the global crowd.'}
+            </strong>
           </div>
           <Link
-            to={!showHostPromo ? '/solo/fast-food-chains' : '/create'}
-            className="btn btn-secondary btn-sm house-sponsor-cta"
+            to={showCustomBuilder ? '/create?custom=1' : '/solo/fast-food-chains'}
+            className="btn btn-primary btn-sm house-sponsor-cta"
           >
-            {!showHostPromo ? (
-              <>
-                <Crosshair size={14} aria-hidden="true" />
-                <span>Play Solo vs Crowd</span>
-              </>
-            ) : (
-              <>
-                <Flame size={14} aria-hidden="true" />
-                <span>Launch War Room</span>
-              </>
-            )}
+            <span>{showCustomBuilder ? 'Build Custom Board' : 'Play Solo'}</span>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>

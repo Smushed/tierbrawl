@@ -34,6 +34,8 @@ async function main() {
     assert.equal(json.appName, 'Tier Brawl');
     assert.equal(json.authMode, 'firebase');
     assert.ok(json.firebase?.apiKey);
+    assert.equal(json.providers?.google, true);
+    assert.equal('emailPassword' in (json.providers ?? {}), false);
   });
 
   await check('GET / (SSR SEO meta + JSON-LD)', async () => {
@@ -53,7 +55,19 @@ async function main() {
     assert.ok(json.suggestions.length >= 16);
   });
 
-  await check('GET /api/og/default.svg & /api/og/pack/fast-food-chains.svg', async () => {
+  await check('GET /api/og/default.png, /api/og/pack/fast-food-chains.png & .svg', async () => {
+    const p1 = await fetch(`${baseUrl}/api/og/default.png`);
+    assert.equal(p1.status, 200);
+    assert.equal(p1.headers.get('content-type'), 'image/png');
+    const b1 = Buffer.from(await p1.arrayBuffer());
+    assert.equal(b1.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+
+    const p2 = await fetch(`${baseUrl}/api/og/pack/fast-food-chains.png`);
+    assert.equal(p2.status, 200);
+    assert.equal(p2.headers.get('content-type'), 'image/png');
+    const b2 = Buffer.from(await p2.arrayBuffer());
+    assert.equal(b2.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+
     const r1 = await fetch(`${baseUrl}/api/og/default.svg`);
     assert.equal(r1.status, 200);
     assert.match(r1.headers.get('content-type') || '', /image\/svg\+xml/);
@@ -85,7 +99,9 @@ async function main() {
     assert.equal(json.commercialSaleEligible, false);
   });
 
-  await check('POST /api/rooms rejects unauthenticated caller (401)', async () => {
+  await check('POST /api/rooms enforces guest bulk-photo 401 gate without polluting Firestore', async () => {
+    const tinyPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
     const res = await fetch(`${baseUrl}/api/rooms`, {
       method: 'POST',
       headers: {
@@ -94,10 +110,32 @@ async function main() {
       },
       body: JSON.stringify({
         title: 'Smoke Guard',
-        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+        items: Array.from({ length: 11 }, (_, i) => ({
+          name: `Photo ${i + 1}`,
+          imageUrl: tinyPng,
+        })),
       }),
     });
     assert.equal(res.status, 401);
+  });
+
+  await check('Local dev auth endpoint & local.* bearer tokens are blocked in production', async () => {
+    const localSigninRes = await fetch(`${baseUrl}/api/auth/local-signin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+      },
+      body: JSON.stringify({ provider: 'google' }),
+    });
+    assert.equal(localSigninRes.status, 404);
+
+    const forgedRes = await fetch(`${baseUrl}/api/me`, {
+      headers: {
+        Authorization: 'Bearer local.eyJ1aWQiOiJsb2NhbC1nb29nbGUtYXR0YWNrZXIifQ.ZmFrZQ',
+      },
+    });
+    assert.equal(forgedRes.status, 401);
   });
 
   console.log('All deployment smoke checks PASSED!');

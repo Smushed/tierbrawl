@@ -14,6 +14,9 @@ import {
   buildRoomPosterInput,
   buildSoloPosterInput,
   renderPosterCanvas,
+  type PosterFormat,
+  type PosterInput,
+  type PosterTheme,
 } from '../lib/posterCanvas';
 import {
   buildRoomDiscordSummary,
@@ -32,6 +35,8 @@ interface ShareModalProps {
   onClose: () => void;
   room?: RoomPublicResponse | null;
   soloComparison?: SoloCrowdComparison | null;
+  customPosterInput?: PosterInput | null;
+  personalPlacementOrder?: string[];
   onRematch?: () => void;
   rematchBusy?: boolean;
 }
@@ -41,6 +46,8 @@ export function ShareModal({
   onClose,
   room,
   soloComparison,
+  customPosterInput,
+  personalPlacementOrder,
   onRematch,
   rematchBusy = false,
 }: ShareModalProps) {
@@ -50,9 +57,12 @@ export function ShareModal({
     room?.viewer.participantId && Object.keys(room.viewer.placements).length > 0
   );
   const [posterMode, setPosterMode] = useState<'consensus' | 'personal'>('consensus');
+  const [posterTheme, setPosterTheme] = useState<PosterTheme>('dark');
+  const [posterFormat, setPosterFormat] = useState<PosterFormat>('feed');
   const [rendering, setRendering] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
+  const [failedExternalCount, setFailedExternalCount] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string>('');
 
   const roomCode = room?.code ?? null;
@@ -67,7 +77,7 @@ export function ShareModal({
 
     async function build() {
       try {
-        let input;
+        let input: PosterInput;
         if (room && room.consensus) {
           input = buildRoomPosterInput(
             posterMode === 'personal' && hasPersonalBallot ? 'personal' : 'consensus',
@@ -81,18 +91,27 @@ export function ShareModal({
             {
               displayName: room.viewer.displayName ?? 'My Ballot',
               placements: room.viewer.placements,
+              placementOrder: personalPlacementOrder,
               participantId: room.viewer.participantId,
             }
           );
         } else if (soloComparison) {
-          input = buildSoloPosterInput(soloComparison);
+          input = buildSoloPosterInput(soloComparison, personalPlacementOrder);
+        } else if (customPosterInput) {
+          input = customPosterInput;
         } else {
           return;
         }
-        const rendered = await renderPosterCanvas(input);
+
+        const rendered = await renderPosterCanvas({
+          ...input,
+          theme: posterTheme,
+          format: posterFormat,
+        });
         if (!cancelled) {
           setPreviewUrl(rendered.dataUrl);
           setPosterBlob(rendered.blob);
+          setFailedExternalCount(rendered.failedExternalImageCount);
         }
       } catch {
         if (!cancelled) setStatusMsg('Could not render PNG preview.');
@@ -105,9 +124,20 @@ export function ShareModal({
     return () => {
       cancelled = true;
     };
-    // Depend only on stable reveal/vote fields so 10s reaction polls do NOT flicker the canvas preview
+    // Depend on stable fields so live reaction polls do not flicker canvas preview
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasPersonalBallot, open, posterMode, roomCode, roomRevealedAt, roomVotesCast, soloComparison]);
+  }, [
+    customPosterInput,
+    hasPersonalBallot,
+    open,
+    posterFormat,
+    posterMode,
+    posterTheme,
+    roomCode,
+    roomRevealedAt,
+    roomVotesCast,
+    soloComparison,
+  ]);
 
   const shareUrl = room
     ? `${window.location.origin}/r/${room.code}`
@@ -128,18 +158,19 @@ export function ShareModal({
         )
       : soloComparison
         ? buildSoloDiscordSummary(soloComparison, shareUrl)
-        : shareUrl;
+        : `${customPosterInput?.title ?? 'Tier Brawl'}: ${shareUrl}`;
 
   const headline = room
-    ? `Tier Brawl Consensus: ${room.title} — see who dropped the wildest hot take`
+    ? `Tier Brawl Consensus: ${room.title}. See who dropped the wildest hot take`
     : soloComparison
       ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (Tier Brawl)`
-      : 'Tier Brawl Tier List';
+      : `${customPosterInput?.title ?? 'My Tier List'} (Tier Brawl)`;
 
   const socialUrls = buildSocialShareUrls(headline, shareUrl);
+  const formatSuffix = posterFormat === 'story' ? '-story' : '';
   const filename = room
-    ? `tierbrawl-${room.code.toLowerCase()}-${posterMode}.png`
-    : `tierbrawl-solo-${soloComparison?.packId ?? 'board'}.png`;
+    ? `tierbrawl-${room.code.toLowerCase()}-${posterMode}${formatSuffix}.png`
+    : `tierbrawl-solo-${soloComparison?.packId ?? 'custom'}${formatSuffix}.png`;
 
   const flashStatus = (msg: string) => {
     setStatusMsg('');
@@ -152,12 +183,12 @@ export function ShareModal({
     sendTelemetry('share.copy_png', {
       roomCode: room?.code,
       packId: soloComparison?.packId,
-      meta: { mode: posterMode, ok },
+      meta: { mode: posterMode, theme: posterTheme, format: posterFormat, ok },
     });
     flashStatus(
       ok
-        ? 'PNG poster copied to clipboard — paste straight into Discord or iMessage.'
-        : 'Clipboard image copy unavailable in this browser — use Download PNG below.'
+        ? 'PNG poster copied. Paste straight into Discord, X, or iMessage.'
+        : 'Clipboard image copy unavailable in this browser. Use Download PNG below.'
     );
   };
 
@@ -167,7 +198,7 @@ export function ShareModal({
     sendTelemetry('share.download_png', {
       roomCode: room?.code,
       packId: soloComparison?.packId,
-      meta: { mode: posterMode },
+      meta: { mode: posterMode, theme: posterTheme, format: posterFormat },
     });
     flashStatus(`Downloaded ${filename}`);
   };
@@ -203,9 +234,9 @@ export function ShareModal({
       <div className="dialog-header">
         <div className="dialog-title-wrap">
           <span className="dialog-eyebrow">
-            <Share2 size={13} aria-hidden="true" /> BROADCAST GRAPHIC EXPORT
+            <Share2 size={13} aria-hidden="true" /> POSTER EXPORT
           </span>
-          <h1 id="share-dialog-title">Share Tier-List Poster</h1>
+          <h1 id="share-dialog-title">Share Poster</h1>
         </div>
         <button
           type="button"
@@ -241,15 +272,60 @@ export function ShareModal({
           </div>
         )}
 
+        <div className="share-options-row">
+          <div className="mini-seg" role="group" aria-label="Poster format">
+            <button
+              type="button"
+              className={`mini-seg-btn ${posterFormat === 'feed' ? 'is-active' : ''}`}
+              onClick={() => setPosterFormat('feed')}
+            >
+              Full Board (Feed)
+            </button>
+            <button
+              type="button"
+              className={`mini-seg-btn ${posterFormat === 'story' ? 'is-active' : ''}`}
+              onClick={() => setPosterFormat('story')}
+            >
+              Story Card (9:16)
+            </button>
+          </div>
+
+          <div className="mini-seg" role="group" aria-label="Poster theme">
+            <button
+              type="button"
+              className={`mini-seg-btn ${posterTheme === 'dark' ? 'is-active' : ''}`}
+              onClick={() => setPosterTheme('dark')}
+            >
+              Dark Studio
+            </button>
+            <button
+              type="button"
+              className={`mini-seg-btn ${posterTheme === 'light' ? 'is-active' : ''}`}
+              onClick={() => setPosterTheme('light')}
+            >
+              Light Print
+            </button>
+          </div>
+        </div>
+
         <div className="poster-preview-box">
           {rendering ? (
-            <div className="poster-loading">Rendering 1200px PNG Poster…</div>
+            <div className="poster-loading">
+              Rendering {posterFormat === 'story' ? '1080×1920 Story' : '1200px PNG'} Poster…
+            </div>
           ) : previewUrl ? (
             <img src={previewUrl} alt="Generated Tier Brawl tier-list poster" />
           ) : (
             <div className="poster-loading">Preview unavailable</div>
           )}
         </div>
+
+        {failedExternalCount > 0 && (
+          <p className="field-hint" role="note">
+            {failedExternalCount} external image URL{failedExternalCount === 1 ? '' : 's'} blocked
+            browser PNG export. Upload or paste images directly to include them.
+          </p>
+        )}
 
         <div className="share-primary-actions">
           <button
@@ -259,7 +335,7 @@ export function ShareModal({
             onClick={() => void handleCopyPng()}
           >
             <Copy size={16} aria-hidden="true" />
-            <span>COPY PNG IMAGE</span>
+            <span>Copy PNG Poster</span>
           </button>
 
           <button
@@ -269,7 +345,7 @@ export function ShareModal({
             onClick={handleDownloadPng}
           >
             <Download size={16} aria-hidden="true" />
-            <span>DOWNLOAD PNG</span>
+            <span>Download PNG</span>
           </button>
 
           {canNativeShareFiles() && (
@@ -302,7 +378,7 @@ export function ShareModal({
           {onRematch && (
             <button
               type="button"
-              className="btn btn-accent btn-sm"
+              className="btn btn-secondary btn-sm"
               disabled={rematchBusy}
               onClick={onRematch}
             >
@@ -352,6 +428,10 @@ export function ShareModal({
             <ExternalLink size={12} aria-hidden="true" />
           </a>
         </div>
+        <p className="share-paste-tip">
+          Tip: Click <strong>Copy PNG Poster</strong> first, then press <strong>Ctrl+V</strong> /{' '}
+          <strong>Cmd+V</strong> directly into Discord, X, or iMessage.
+        </p>
       </div>
     </dialog>
   );

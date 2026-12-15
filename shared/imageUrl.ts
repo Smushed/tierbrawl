@@ -1,10 +1,14 @@
 export const MAX_IMAGE_URL_LENGTH = 2048;
 export const MAX_INLINE_IMAGE_BYTES = 16 * 1024; // 16 KB decoded
-export const MAX_ROOM_INLINE_IMAGES = 20;
-export const MAX_ROOM_INLINE_TOTAL_BYTES = 300 * 1024; // 300 KB total decoded inline payload
-export const MAX_ROOM_INLINE_ENCODED_CHARS = 240_000; // <= 240 KB encoded string budget to keep Firestore doc far under 1 MiB
+export const MAX_ROOM_INLINE_IMAGES = 40;
+export const MAX_GUEST_ROOM_INLINE_IMAGES = 10;
+export const MAX_ROOM_INLINE_TOTAL_BYTES = 360 * 1024; // 360 KB total decoded inline payload
+export const MAX_ROOM_INLINE_ENCODED_CHARS = 485_000; // <= 485 KB encoded string budget (well under 1 MiB Firestore doc cap)
+export const MAX_GUEST_ROOM_INLINE_ENCODED_CHARS = 135_000;
 
 const ALLOWED_DATA_URI_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+const ALLOWED_FIRST_PARTY_ART_RE =
+  /^\/art\/packs\/[a-z0-9-]{1,64}\/[a-z0-9-]{1,80}\.(?:webp|png|jpg|jpeg)$/;
 
 export interface ImageValidationResult {
   ok: boolean;
@@ -162,6 +166,17 @@ export function validateItemImageUrl(rawUrl: string | undefined | null): ImageVa
     return { ok: false, reason: `Image URL exceeds ${MAX_IMAGE_URL_LENGTH} characters.` };
   }
 
+  // Traversal-safe first-party bundled pack artwork (/art/packs/<pack-slug>/<item-slug>.webp)
+  if (trimmed.startsWith('/')) {
+    if (ALLOWED_FIRST_PARTY_ART_RE.test(trimmed)) {
+      return { ok: true, isInline: false, decodedBytes: 0, encodedChars: 0 };
+    }
+    return {
+      ok: false,
+      reason: 'Relative image paths are restricted to verified first-party pack art.',
+    };
+  }
+
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -193,8 +208,15 @@ export function validateItemImageUrl(rawUrl: string | undefined | null): ImageVa
   return { ok: true, isInline: false, decodedBytes: 0, encodedChars: 0 };
 }
 
+export interface RoomImageBudgetLimits {
+  maxInlineImages?: number;
+  maxInlineTotalBytes?: number;
+  maxInlineEncodedChars?: number;
+}
+
 export function validateRoomImageBudget(
-  items: ReadonlyArray<{ name?: string; imageUrl?: string | null }>
+  items: ReadonlyArray<{ name?: string; imageUrl?: string | null }>,
+  limits?: RoomImageBudgetLimits
 ): {
   ok: boolean;
   reason?: string;
@@ -202,6 +224,10 @@ export function validateRoomImageBudget(
   inlineTotalBytes: number;
   inlineEncodedChars: number;
 } {
+  const maxImages = limits?.maxInlineImages ?? MAX_ROOM_INLINE_IMAGES;
+  const maxTotalBytes = limits?.maxInlineTotalBytes ?? MAX_ROOM_INLINE_TOTAL_BYTES;
+  const maxEncodedChars = limits?.maxInlineEncodedChars ?? MAX_ROOM_INLINE_ENCODED_CHARS;
+
   let inlineCount = 0;
   let inlineTotalBytes = 0;
   let inlineEncodedChars = 0;
@@ -222,19 +248,16 @@ export function validateRoomImageBudget(
       inlineCount += 1;
       inlineTotalBytes += res.decodedBytes ?? 0;
       inlineEncodedChars += res.encodedChars ?? 0;
-      if (inlineCount > MAX_ROOM_INLINE_IMAGES) {
+      if (inlineCount > maxImages) {
         return {
           ok: false,
-          reason: `Maximum of ${MAX_ROOM_INLINE_IMAGES} uploaded inline images per room exceeded.`,
+          reason: `Maximum of ${maxImages} uploaded inline images per room exceeded.`,
           inlineCount,
           inlineTotalBytes,
           inlineEncodedChars,
         };
       }
-      if (
-        inlineTotalBytes > MAX_ROOM_INLINE_TOTAL_BYTES ||
-        inlineEncodedChars > MAX_ROOM_INLINE_ENCODED_CHARS
-      ) {
+      if (inlineTotalBytes > maxTotalBytes || inlineEncodedChars > maxEncodedChars) {
         return {
           ok: false,
           reason: 'Total uploaded image budget per room exceeded.',

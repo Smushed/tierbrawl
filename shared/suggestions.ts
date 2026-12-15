@@ -345,7 +345,7 @@ export const GROUP_SUGGESTIONS: GroupSuggestion[] = [
     id: 'nintendo-franchises',
     title: 'Nintendo Franchises',
     category: 'Gaming & Music',
-    tagline: 'Mario, Zelda, Pokémon, Smash — only 2 or 3 belong in S-Tier.',
+    tagline: 'Mario, Zelda, Pokémon, Smash. Only 2 or 3 belong in S-Tier.',
     timerSeconds: 180,
     items: [
       'Super Mario',
@@ -367,6 +367,12 @@ export const GROUP_SUGGESTIONS: GroupSuggestion[] = [
       'F-Zero',
       'EarthBound / Mother',
     ],
+    wikiTitles: {
+      'Super Smash Bros.': 'Super Smash Bros. Ultimate',
+      Kirby: 'Kirby (series)',
+      'Xenoblade Chronicles': 'Xenoblade Chronicles (video game)',
+      'EarthBound / Mother': 'Mother (video game series)',
+    },
   },
   {
     id: 'starter-pokemon',
@@ -508,7 +514,7 @@ export interface DailySpotlight {
 }
 
 const DAILY_HOOKS = [
-  'Drop this link in the group chat — someone is about to commit a federal offense in F-Tier.',
+  'Drop this link in the group chat. Someone is about to commit a federal offense in F-Tier.',
   'Today\'s heated debate. Lock your picks blind before anyone steals your S-Tier.',
   '25+ contenders. Zero peeking. See who holds the most unhinged take in the squad.',
   'Play Solo vs. the Global Crowd right now, or launch a live multiplayer war room.',

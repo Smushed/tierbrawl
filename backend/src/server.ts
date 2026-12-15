@@ -11,13 +11,16 @@ const store =
 
 const app = createApp({ config, store });
 
-const server = app.listen(config.port, '0.0.0.0', () => {
+// In local dev auth mode, bind strictly to loopback so LAN peers cannot reach local auth endpoints
+const listenHost = config.authMode === 'local' ? '127.0.0.1' : '0.0.0.0';
+const server = app.listen(config.port, listenHost, () => {
   if (process.env.NODE_ENV !== 'test') {
     process.stdout.write(
       `${JSON.stringify({
         severity: 'INFO',
         event: 'server.started',
         service: 'tierbrawl',
+        host: listenHost,
         port: config.port,
         storageMode: config.storageMode,
         authMode: config.authMode,

@@ -248,11 +248,11 @@ export function computeConsensusReport(
       tag: 'HARSHEST CRITIC',
       subjectName: hater.displayName,
       subjectParticipantId: hater.participantId,
-      metricLabel: `${hater.averageScore.toFixed(2)} AVG`,
+      metricLabel: `${hater.averageScore.toFixed(2)}/5 AVG`,
       callout:
         hater.tierCounts.F > 0
           ? `Averaged ${hater.averageScore.toFixed(2)} across ${hater.placedCount} items and handed out ${hater.tierCounts.F} ${fLabel} verdict${hater.tierCounts.F === 1 ? '' : 's'}.`
-          : `Lowest room grade at ${hater.averageScore.toFixed(2)} — tough crowd to please.`,
+          : `Lowest room grade at ${hater.averageScore.toFixed(2)}. Tough crowd to please.`,
     });
 
     // 2. Biggest Glazer / Optimist (highest average score; prefer distinct player when >=2 ballots)
@@ -274,7 +274,7 @@ export function computeConsensusReport(
       tag: 'CHIEF OPTIMIST',
       subjectName: glazer.displayName,
       subjectParticipantId: glazer.participantId,
-      metricLabel: `${glazer.averageScore.toFixed(2)} AVG`,
+      metricLabel: `${glazer.averageScore.toFixed(2)}/5 AVG`,
       callout:
         glazer.tierCounts.S > 0
           ? `Averaged ${glazer.averageScore.toFixed(2)} and handed out ${glazer.tierCounts.S} ${sLabel} crown${glazer.tierCounts.S === 1 ? '' : 's'}.`
@@ -343,7 +343,7 @@ export function computeConsensusReport(
         subjectName: bestHotTake.displayName,
         subjectParticipantId: bestHotTake.participantId,
         subjectItemId: bestHotTake.itemId,
-        metricLabel: `Δ ${round2(bestHotTake.delta).toFixed(2)} TIERS`,
+        metricLabel: `${round2(bestHotTake.delta).toFixed(2)} TIERS OFF`,
         callout: `Put "${bestHotTake.itemName}" in ${pTierLabel} while the room averaged ${rTierLabel} (${bestHotTake.roomMean.toFixed(2)}).`,
       });
     } else if (participantStats.length === 1) {
@@ -384,10 +384,10 @@ export function computeConsensusReport(
       tag: 'CONSENSUS ANCHOR',
       subjectName: hive.displayName,
       subjectParticipantId: hive.participantId,
-      metricLabel: `${hive.maeFromConsensus.toFixed(2)} MAE`,
+      metricLabel: `${hive.maeFromConsensus.toFixed(2)} TIER DRIFT`,
       callout:
         hive.maeFromConsensus <= 0.35
-          ? `Only ${hive.maeFromConsensus.toFixed(2)} tiers off group consensus — practically IS the consensus.`
+          ? `Only ${hive.maeFromConsensus.toFixed(2)} tiers off group consensus, practically IS the consensus.`
           : `Closest ballot to the final board at ${hive.maeFromConsensus.toFixed(2)} average tier drift.`,
     });
   }
@@ -411,11 +411,11 @@ export function computeConsensusReport(
       tag: 'WAR ZONE ITEM',
       subjectName: polarizing.item.name,
       subjectItemId: polarizing.item.id,
-      metricLabel: `σ ${polarizing.stdDev.toFixed(2)}`,
+      metricLabel: `${polarizing.stdDev.toFixed(2)} SPLIT`,
       callout:
         polarizing.spread > 0 && maxVote && minVote
           ? `Split the room from ${getTierLabel(tierConfigs, maxVote.tier)} down to ${getTierLabel(tierConfigs, minVote.tier)} (avg ${polarizing.mean?.toFixed(2)}).`
-          : `Zero disagreement yet — everyone placed "${polarizing.item.name}" in the same tier.`,
+          : `Zero disagreement yet. Everyone placed "${polarizing.item.name}" in the same tier.`,
     });
 
     const lockPool =
@@ -438,7 +438,8 @@ export function computeConsensusReport(
       tag: locked.stdDev === 0 && locked.voteCount >= 2 ? '100% AGREEMENT' : 'TIGHTEST CONSENSUS',
       subjectName: locked.item.name,
       subjectItemId: locked.item.id,
-      metricLabel: locked.stdDev === 0 ? `${locked.mean?.toFixed(2)} LOCK` : `σ ${locked.stdDev.toFixed(2)}`,
+      metricLabel:
+        locked.stdDev === 0 ? `${locked.mean?.toFixed(2)}/5 LOCK` : `${locked.stdDev.toFixed(2)} SPLIT`,
       callout:
         locked.stdDev === 0 && locked.voteCount >= 2
           ? `All ${locked.voteCount} ballots locked "${locked.item.name}" into ${lockedTierLabel}.`
@@ -564,7 +565,7 @@ export function computeSoloVsCrowd(
     agreementSummary = 'You woke up and chose maximum group-chat violence against the crowd.';
   } else if (contrarianScore >= 52) {
     agreementLabel = 'CERTIFIED MENACE';
-    agreementSummary = 'Multiple nuclear hot takes — expect immediate Discord outrage.';
+    agreementSummary = 'Multiple nuclear hot takes. Expect immediate Discord outrage.';
   } else if (contrarianScore >= 32) {
     agreementLabel = 'SPICY ANALYST';
     agreementSummary = 'Mostly sound fundamentals with a few bold hills you are ready to die on.';

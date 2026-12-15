@@ -147,6 +147,18 @@ export class MemoryStore implements DataStore {
       const room = this.rooms.get(code);
       if (!room) continue;
       let changed = false;
+      let roomClaimedHere = false;
+
+      // Promote guest-hosted room ownership to permanent account ownership
+      if (room.ownerGuestId === guestId && !room.ownerUid) {
+        room.ownerUid = uid;
+        room.ownerGuestId = null;
+        room.expiresAt = null;
+        if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+        if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
+        roomClaimedHere = true;
+        changed = true;
+      }
 
       const existingUidSeat = room.participants.find((p) => p.uid === uid);
       const guestSeatIdx = room.participants.findIndex((p) => p.guestId === guestId);
@@ -161,7 +173,7 @@ export class MemoryStore implements DataStore {
           }
           if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
           if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
-          roomsClaimed += 1;
+          roomClaimedHere = true;
           changed = true;
         } else {
           // Account already has a seat; drop redundant empty guest seat or unlink without duplicate vote
@@ -172,6 +184,10 @@ export class MemoryStore implements DataStore {
           }
           changed = true;
         }
+      }
+
+      if (roomClaimedHere) {
+        roomsClaimed += 1;
       }
 
       // Migrate reactions authored by guest so DELETE /api/me finds & scrubs them
@@ -324,6 +340,11 @@ export class MemoryStore implements DataStore {
       let touched = false;
       if (room.ownerUid === uid) {
         room.ownerUid = 'deleted';
+        room.hostDisplayName = 'Deleted User';
+        touched = true;
+      }
+      if (guestId && room.ownerGuestId === guestId) {
+        room.ownerGuestId = null;
         room.hostDisplayName = 'Deleted User';
         touched = true;
       }
