@@ -48,8 +48,8 @@ export class FirestoreStore implements DataStore {
   private readonly guestLinkSeen = new LruCache<string, true>(500, 30 * 60_000);
   private readonly publicRoomsCache = new LruCache<string, RoomListItem[]>(4, 60_000);
 
-  constructor(projectId: string) {
-    this.db = getAdminFirestore(projectId);
+  constructor(projectId: string, db?: Firestore) {
+    this.db = db ?? getAdminFirestore(projectId);
   }
 
   private setRoomCacheMonotonic(code: string, doc: RoomDocument | null): void {

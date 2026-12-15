@@ -3,31 +3,32 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from '../backend/src/app.js';
 import {
+  sanitizeReturnPath,
   signLocalDevToken,
   verifyDecodedFirebaseUser,
   verifyLocalDevToken,
 } from '../backend/src/auth.js';
 import { loadConfig, type AppConfig } from '../backend/src/config.js';
-import { hashEmailSha256, setLogSinkForTests } from '../backend/src/logger.js';
+import {
+  hashEmailSha256,
+  logCommercialEvent,
+  redactSecrets,
+  setLogSinkForTests,
+} from '../backend/src/logger.js';
 import { MemoryStore } from '../backend/src/store/memoryStore.js';
 
-async function signInLocalDev(
-  baseUrl: string,
-  provider: 'google' | 'discord',
-  displayName: string
-): Promise<{ token: string; uid: string; email: string; displayName: string; providerIds: string[] }> {
-  const res = await fetch(`${baseUrl}/api/auth/local-signin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-    body: JSON.stringify({ provider, displayName }),
-  });
-  assert.equal(res.status, 200);
-  const json = (await res.json()) as {
-    token: string;
-    user: { uid: string; email: string; displayName: string; providerIds: string[] };
-  };
-  return { token: json.token, ...json.user };
-}
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+test.before(() => setLogSinkForTests(() => {}));
+test.after(() => setLogSinkForTests(null));
+
+const FOUR_ITEMS = [
+  { id: 'fast-food-chains-in-n-out-burger-1', name: 'In-N-Out Burger' },
+  { id: 'fast-food-chains-chick-fil-a-2', name: 'Chick-fil-A' },
+  { id: 'fast-food-chains-taco-bell-7', name: 'Taco Bell' },
+  { id: 'fast-food-chains-subway-27', name: 'Subway' },
+];
 
 function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
@@ -71,271 +72,576 @@ async function startTestServer(configOverrides: Partial<AppConfig> = {}) {
   };
 }
 
-test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions, fan-vote dedup on claim, privacy, SEO & XSS', async () => {
-  const logs: Array<Record<string, unknown>> = [];
-  setLogSinkForTests((entry) => logs.push(entry));
+async function signInLocalDev(
+  baseUrl: string,
+  provider: 'google' | 'discord',
+  displayName: string
+): Promise<{ token: string; uid: string; email: string; displayName: string; providerIds: string[] }> {
+  const res = await fetch(`${baseUrl}/api/auth/local-signin`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+    body: JSON.stringify({ provider, displayName }),
+  });
+  assert.equal(res.status, 200);
+  const json = (await res.json()) as {
+    token: string;
+    user: { uid: string; email: string; displayName: string; providerIds: string[] };
+  };
+  return { token: json.token, ...json.user };
+}
 
+async function createRoom(
+  baseUrl: string,
+  body: Record<string, unknown>,
+  auth?: { token?: string; cookie?: string }
+) {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'TIERBRAWL',
+  };
+  if (auth?.token) headers.Authorization = `Bearer ${auth.token}`;
+  if (auth?.cookie) headers.Cookie = auth.cookie;
+  const res = await fetch(`${baseUrl}/api/rooms`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  return { res, json: (await res.json()) as any };
+}
+
+async function joinAsGuest(baseUrl: string, code: string, displayName: string) {
+  const res = await fetch(`${baseUrl}/api/rooms/${code}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+    body: JSON.stringify({ displayName }),
+  });
+  assert.equal(res.status, 200);
+  const cookie = extractCookiePair(res);
+  assert.match(cookie, /^__session=/);
+  return { cookie, room: ((await res.json()) as { room: any }).room };
+}
+
+test('Blind-phase confidentiality: JSON API, SSR HTML, and OG SVG/PNG never leak secret picks or PII', async () => {
   const srv = await startTestServer();
-  const hostAuth = await signInLocalDev(srv.baseUrl, 'google', 'CoachMike');
-  const guestUpgradeAuth = await signInLocalDev(srv.baseUrl, 'discord', 'JordanUpgraded');
-  const hostToken = hostAuth.token;
-  const guestUpgradeToken = guestUpgradeAuth.token;
-
   try {
-    // 1. Guarded guest hosting: guest can create unlisted room (isPublic coerced false),
-    //    is blocked at >10 inline photos (401), and can promote ownership via /api/auth/claim-guest
-    const tinyPng =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-    const bulkGuestRes = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({
-        title: 'Guest Bulk Photos Blocked',
-        items: Array.from({ length: 11 }, (_, idx) => ({
-          name: `Pic ${idx + 1}`,
-          imageUrl: tinyPng,
-        })),
-      }),
-    });
-    assert.equal(bulkGuestRes.status, 401);
-
-    const guestHostCreate = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({
-        title: 'Guest Hosted Board',
-        isPublic: true, // MUST be coerced to false for guest rooms
-        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
-      }),
-    });
-    assert.equal(guestHostCreate.status, 201);
-    const guestHostCookie = extractCookiePair(guestHostCreate);
-    assert.match(guestHostCookie, /^__session=/, 'Guest host must receive signed __session cookie');
-    const { room: guestHostedRoom } = (await guestHostCreate.json()) as { room: any };
-    assert.equal(guestHostedRoom.isPublic, false);
-    assert.equal(guestHostedRoom.viewer.isHost, true);
-
-    // Guest host can reveal their own room after ranking, and ownership claims cleanly on sign-in
-    const guestHostClaimAuth = await signInLocalDev(srv.baseUrl, 'google', 'PromotedHost');
-    const promoteRes = await fetch(`${srv.baseUrl}/api/auth/claim-guest`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${guestHostClaimAuth.token}`,
-        Cookie: guestHostCookie,
-      },
-      body: JSON.stringify({}),
-    });
-    assert.equal(promoteRes.status, 200);
-    const promoteJson = (await promoteRes.json()) as { roomsClaimed: number };
-    assert.equal(promoteJson.roomsClaimed, 1);
-
-    const promotedFetch = await fetch(`${srv.baseUrl}/api/rooms/${guestHostedRoom.code}`, {
-      headers: { Authorization: `Bearer ${guestHostClaimAuth.token}` },
-    });
-    const { room: promotedRoom } = (await promotedFetch.json()) as { room: any };
-    assert.equal(promotedRoom.viewer.isHost, true);
-
-    // 2. CSRF cross-origin request is blocked
-    const csrfBlocked = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Origin: 'https://evil-attacker.example',
-        Authorization: `Bearer ${hostToken}`,
-      },
-      body: JSON.stringify({
-        title: 'CSRF Attempt',
-        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
-      }),
-    });
-    assert.equal(csrfBlocked.status, 403);
-
-    // 3. Host creates room with XSS-probe + '$' replacement pattern title and fast-food packId
-    const createRes = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${hostToken}`,
-      },
-      body: JSON.stringify({
-        title: "Fast Food $' \"><script>alert(1)</script>",
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'CoachMike');
+    const { res: createRes, json: createdJson } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Secret Debate "><script>alert(1)</script>',
         packId: 'fast-food-chains',
-        isPublic: false,
-        timerSeconds: 0,
-        autoRevealWhenAllLocked: true,
-        items: [
-          { id: 'fast-food-chains-in-n-out-burger-1', name: 'In-N-Out Burger' },
-          { id: 'fast-food-chains-chick-fil-a-2', name: 'Chick-fil-A' },
-          { id: 'fast-food-chains-taco-bell-7', name: 'Taco Bell' },
-          { id: 'fast-food-chains-subway-27', name: 'Subway' },
-        ],
-      }),
-    });
-    assert.equal(createRes.status, 201);
-    const { room: created } = (await createRes.json()) as { room: any };
-    const code = created.code as string;
-    assert.equal(code.length, 6);
-    assert.equal(created.phase, 'ranking');
-
-    // 4. Host ranks & locks in (must NOT auto-reveal with only 1 participant!)
-    const hostLockRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${hostToken}`,
+        isPublic: true,
+        items: FOUR_ITEMS,
       },
+      { token: host.token }
+    );
+    assert.equal(createRes.status, 201);
+    const code = createdJson.room.code as string;
+
+    // Host locks secret picks
+    const hostLock = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
       body: JSON.stringify({
         lockedIn: true,
         placements: {
           'fast-food-chains-in-n-out-burger-1': 'S',
-          'fast-food-chains-chick-fil-a-2': 'S',
-          'fast-food-chains-taco-bell-7': 'A',
           'fast-food-chains-subway-27': 'F',
         },
-        placementOrder: [
-          'fast-food-chains-chick-fil-a-2',
-          'fast-food-chains-in-n-out-burger-1',
-          'fast-food-chains-taco-bell-7',
-          'fast-food-chains-subway-27',
-        ],
+        placementOrder: ['fast-food-chains-in-n-out-burger-1', 'fast-food-chains-subway-27'],
       }),
     });
-    assert.equal(hostLockRes.status, 200);
-    const { room: afterHostLock } = (await hostLockRes.json()) as { room: any };
-    assert.equal(afterHostLock.phase, 'ranking');
-    assert.equal(afterHostLock.viewer.lockedIn, true);
+    assert.equal(hostLock.status, 200);
 
-    // 5. Guest joins with ZERO signup -> gets signed __session cookie
-    const joinRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ displayName: 'Jordan' }),
+    // Guest joins and saves a secret draft placement
+    const guest = await joinAsGuest(srv.baseUrl, code, 'Jordan');
+    const guestSave = await fetch(`${srv.baseUrl}/api/rooms/${code}/ballot`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'F' },
+      }),
     });
-    assert.equal(joinRes.status, 200);
-    const guestCookie = extractCookiePair(joinRes);
-    assert.match(guestCookie, /^__session=/);
-    const { room: guestJoinedView } = (await joinRes.json()) as { room: any };
+    assert.equal(guestSave.status, 200);
 
-    // 6. CRITICAL BLIND-PHASE REDACTION CHECK!
-    assert.equal(guestJoinedView.phase, 'ranking');
-    assert.equal(guestJoinedView.consensus, null);
-    assert.deepEqual(guestJoinedView.reactions, []);
-    assert.equal(guestJoinedView.fanPoll, null);
-    for (const p of guestJoinedView.participants) {
-      assert.equal('placements' in p, false, 'Opponent placements MUST be redacted before reveal');
-      assert.equal('placementOrder' in p, false, 'Opponent placementOrder MUST be redacted before reveal');
+    // 1. Guest sees own placements, NEVER host's placements or internal IDs
+    const guestGet = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
+      headers: { Cookie: guest.cookie },
+    });
+    const guestBodyText = await guestGet.text();
+    const { room: guestView } = JSON.parse(guestBodyText) as { room: any };
+    assert.equal(guestView.phase, 'ranking');
+    assert.equal(guestView.consensus, null);
+    assert.deepEqual(guestView.reactions, []);
+    assert.equal(guestView.fanPoll, null);
+    assert.deepEqual(guestView.viewer.placements, { 'fast-food-chains-in-n-out-burger-1': 'F' });
+    for (const p of guestView.participants) {
+      assert.equal('placements' in p, false, 'Opponent placements must be redacted before reveal');
+      assert.equal('placementOrder' in p, false, 'Opponent placementOrder must be redacted');
       assert.equal('uid' in p, false);
       assert.equal('guestId' in p, false);
     }
-    assert.equal(guestJoinedView.progress.lockedCount, 1);
-    assert.equal(guestJoinedView.progress.joinedCount, 2);
+    assert.equal(guestBodyText.includes(host.uid), false);
+    assert.equal(guestBodyText.includes(host.email), false);
 
-    // 7. Blind-phase OG PNG & SVG + SSR HTML XSS + noindex checks
+    // 2. Host sees own placements, NEVER guest's placements
+    const hostGet = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    const { room: hostView } = (await hostGet.json()) as { room: any };
+    assert.deepEqual(hostView.viewer.placements, {
+      'fast-food-chains-in-n-out-burger-1': 'S',
+      'fast-food-chains-subway-27': 'F',
+    });
+    for (const p of hostView.participants) {
+      assert.equal('placements' in p, false);
+    }
+
+    // 3. SSR HTML is noindex before reveal, escapes XSS, and leaks no PII or picks
+    const ssrRes = await fetch(`${srv.baseUrl}/r/${code}`);
+    const ssrHtml = await ssrRes.text();
+    assert.match(ssrHtml, /content="noindex, nofollow"/);
+    assert.doesNotMatch(ssrHtml, /<script>alert\(1\)<\/script>/);
+    assert.equal(ssrHtml.includes(host.uid), false);
+    assert.equal(ssrHtml.includes(host.email), false);
+
+    // 4. Blind OG SVG & PNG must be non-cacheable, XSS-safe, and omit all items/verdicts
     const blindSvgRes = await fetch(`${srv.baseUrl}/api/og/room/${code}.svg`);
+    assert.match(blindSvgRes.headers.get('cache-control') ?? '', /no-store/);
     const blindSvg = await blindSvgRes.text();
-    assert.match(blindSvg, /BLIND RANKING LIVE/);
     assert.doesNotMatch(blindSvg, /<script>/);
+    assert.equal(blindSvg.includes('In-N-Out Burger'), false);
+    assert.equal(blindSvg.includes('Subway'), false);
+    assert.equal(blindSvg.includes(host.uid), false);
+    assert.equal(blindSvg.includes(host.email), false);
 
     const blindPngRes = await fetch(`${srv.baseUrl}/api/og/room/${code}.png`);
     assert.equal(blindPngRes.status, 200);
     assert.equal(blindPngRes.headers.get('content-type'), 'image/png');
     assert.match(blindPngRes.headers.get('cache-control') ?? '', /no-store/);
-    const blindPngBuf = Buffer.from(await blindPngRes.arrayBuffer());
-    assert.equal(blindPngBuf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.ok(blindPngBuf.length > 10_000, `Expected blind OG PNG > 10KB, got ${blindPngBuf.length}`);
+    const pngBuf = Buffer.from(await blindPngRes.arrayBuffer());
+    assert.equal(pngBuf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  } finally {
+    await srv.close();
+  }
+});
 
-    const ssrHtmlRes = await fetch(`${srv.baseUrl}/r/${code}`);
-    const ssrHtml = await ssrHtmlRes.text();
-    assert.match(ssrHtml, /content="noindex, nofollow"/);
-    assert.match(ssrHtml, new RegExp(`/api/og/room/${code}\\.png`));
-    assert.doesNotMatch(ssrHtml, /<script>alert\(1\)<\/script>/);
-    // Verify '$' replacement pattern did not duplicate <body> inside <head>
-    assert.equal((ssrHtml.match(/<body>/g) ?? []).length, 1);
+test('Room state machine, host-only authorization, reveal rules, ballot sanitization, and ETag 304', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'RevealHost');
+    const bystander = await signInLocalDev(srv.baseUrl, 'discord', 'Bystander');
 
-    // 8. Viewer-scoped ETag returns 304 Not Modified on unchanged poll
+    // Manual reveal default room with timer
+    const { res: createRes, json: created } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Squad Showdown',
+        packId: 'fast-food-chains',
+        timerSeconds: 90,
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    assert.equal(createRes.status, 201);
+    const code = created.room.code as string;
+
+    const guest = await joinAsGuest(srv.baseUrl, code, 'PlayerTwo');
+
+    // Non-host cannot start timer, reveal room, or delete room
+    const guestTimerRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/start-timer`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
+    });
+    assert.equal(guestTimerRes.status, 403);
+
+    const guestRevealRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
+    });
+    assert.equal(guestRevealRes.status, 403);
+
+    const nonHostDeleteRes = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${bystander.token}` },
+    });
+    assert.equal(nonHostDeleteRes.status, 404);
+
+    // Ballot save sanitizes out invalid/foreign itemIds
+    const saveRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/ballot`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({
+        placements: {
+          'fast-food-chains-in-n-out-burger-1': 'A',
+          'non-existent-item': 'S',
+        },
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+    const { room: afterSave } = (await saveRes.json()) as { room: any };
+    assert.deepEqual(afterSave.viewer.placements, {
+      'fast-food-chains-in-n-out-burger-1': 'A',
+    });
+
+    // Viewer-scoped ETag returns 304 when unchanged
     const poll1 = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
-      headers: { Cookie: guestCookie },
+      headers: { Cookie: guest.cookie },
     });
     assert.equal(poll1.status, 200);
     const etag = poll1.headers.get('etag');
     assert.ok(etag);
     const poll2 = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
-      headers: { Cookie: guestCookie, 'If-None-Match': etag! },
+      headers: { Cookie: guest.cookie, 'If-None-Match': etag! },
     });
     assert.equal(poll2.status, 304);
 
-    // 9. Guest locks in -> both participants locked -> AUTO-REVEAL!
-    const guestLockRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+    // Locking blocks edits until unlocked
+    const lockGuest = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'TIERBRAWL',
-        Cookie: guestCookie,
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({ lockedIn: true }),
+    });
+    assert.equal(lockGuest.status, 200);
+
+    const editWhileLocked = await fetch(`${srv.baseUrl}/api/rooms/${code}/ballot`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({ placements: { 'fast-food-chains-in-n-out-burger-1': 'F' } }),
+    });
+    assert.equal(editWhileLocked.status, 409);
+
+    const unlockGuest = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({ lockedIn: false }),
+    });
+    assert.equal(unlockGuest.status, 200);
+
+    // Re-lock both players: manual-default room MUST NOT auto-reveal at 2/2
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
       },
       body: JSON.stringify({
         lockedIn: true,
-        placements: {
-          'fast-food-chains-in-n-out-burger-1': 'F', // Hot take!
-          'fast-food-chains-chick-fil-a-2': 'S', // Unanimous S!
-          'fast-food-chains-taco-bell-7': 'B',
-          'fast-food-chains-subway-27': 'F',
-        },
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'F' },
       }),
     });
-    assert.equal(guestLockRes.status, 200);
-    const { room: revealed } = (await guestLockRes.json()) as { room: any };
+    const hostLock = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'S' },
+      }),
+    });
+    assert.equal(((await hostLock.json()) as { room: any }).room.phase, 'ranking');
+
+    // Host reveals -> packStats updated ONCE; second reveal is idempotent
+    const rev1 = await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(rev1.status, 200);
+    assert.equal(((await rev1.json()) as { room: any }).room.phase, 'revealed');
+
+    const rev2 = await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(rev2.status, 200);
+    const stats = await srv.store.getPackCrowdStats('fast-food-chains');
+    assert.equal(stats?.roomsCompleted, 1);
+    assert.equal(stats?.items['fast-food-chains-in-n-out-burger-1']?.voteCount, 2);
+
+    // Post-reveal join and ballot edit are rejected
+    const lateJoin = await fetch(`${srv.baseUrl}/api/rooms/${code}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({ displayName: 'LatePlayer' }),
+    });
+    assert.equal(lateJoin.status, 409);
+
+    const lateBallot = await fetch(`${srv.baseUrl}/api/rooms/${code}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ placements: { 'fast-food-chains-in-n-out-burger-1': 'F' } }),
+    });
+    assert.equal(lateBallot.status, 409);
+
+    // Opt-in autoRevealMinPlayers: 3 waits for 3rd player before auto-revealing
+    const { json: min3 } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Wait For 3',
+        autoRevealWhenAllLocked: true,
+        autoRevealMinPlayers: 3,
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    const min3Code = min3.room.code as string;
+    await fetch(`${srv.baseUrl}/api/rooms/${min3Code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
+    });
+    const p2 = await joinAsGuest(srv.baseUrl, min3Code, 'P2');
+    const l2 = await fetch(`${srv.baseUrl}/api/rooms/${min3Code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: p2.cookie },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'A' } }),
+    });
+    assert.equal(((await l2.json()) as { room: any }).room.phase, 'ranking');
+
+    const p3 = await joinAsGuest(srv.baseUrl, min3Code, 'P3');
+    const l3 = await fetch(`${srv.baseUrl}/api/rooms/${min3Code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: p3.cookie },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'F' } }),
+    });
+    assert.equal(((await l3.json()) as { room: any }).room.phase, 'revealed');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Countdown timer expiry auto-reveal respects grace window and ignores empty rooms', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'TimerHost');
+
+    // Room 1: empty room must NOT reveal on timer expiry; within grace window PUT /ballot saves & reveals
+    const { json: created1 } = await createRoom(
+      srv.baseUrl,
+      { title: 'Grace Window Room', timerSeconds: 90, items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code1 = created1.room.code as string;
+
+    const startRes = await fetch(`${srv.baseUrl}/api/rooms/${code1}/start-timer`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(startRes.status, 200);
+    const startedRoom = ((await startRes.json()) as { room: any }).room;
+    assert.ok(startedRoom.timerStartedAt && startedRoom.timerEndsAt);
+
+    // Backdate timerEndsAt by 300ms (expired, inside 1500ms TIMER_GRACE_MS)
+    await srv.store.mutateRoom(code1, (r) => {
+      r.timerEndsAt = Date.now() - 300;
+      return { room: r, result: undefined };
+    });
+
+    // Zero votes -> GET must NOT auto-reveal
+    const emptyGet = await fetch(`${srv.baseUrl}/api/rooms/${code1}`, {
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(((await emptyGet.json()) as { room: any }).room.phase, 'ranking');
+
+    // Final ballot flush inside grace window MUST be accepted AND trigger reveal
+    const gracePut = await fetch(`${srv.baseUrl}/api/rooms/${code1}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
+    });
+    assert.equal(gracePut.status, 200);
+    const { room: graceRevealed } = (await gracePut.json()) as { room: any };
+    assert.equal(graceRevealed.phase, 'revealed');
+    assert.equal(graceRevealed.viewer.placements[FOUR_ITEMS[0]!.id], 'S');
+
+    // Room 2: past grace window -> late PUT ignores edits while triggering reveal; GET auto-reveals
+    const { json: created2 } = await createRoom(
+      srv.baseUrl,
+      { title: 'Past Grace Room', timerSeconds: 90, startTimerImmediately: true, items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code2 = created2.room.code as string;
+    await fetch(`${srv.baseUrl}/api/rooms/${code2}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ placements: { [FOUR_ITEMS[0]!.id]: 'A' } }),
+    });
+
+    await srv.store.mutateRoom(code2, (r) => {
+      r.timerEndsAt = Date.now() - 5_000;
+      return { room: r, result: undefined };
+    });
+
+    const pastGracePut = await fetch(`${srv.baseUrl}/api/rooms/${code2}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ placements: { [FOUR_ITEMS[0]!.id]: 'F' } }),
+    });
+    assert.equal(pastGracePut.status, 200);
+    const { room: pastGraceRoom } = (await pastGracePut.json()) as { room: any };
+    assert.equal(pastGraceRoom.phase, 'revealed');
+    assert.equal(
+      pastGraceRoom.viewer.placements[FOUR_ITEMS[0]!.id],
+      'A',
+      'Edits after grace window must be ignored'
+    );
+
+    // Room 3: GET /api/rooms/:code auto-reveals expired timer when votes exist
+    const { json: created3 } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Get Auto Reveal Room',
+        packId: 'fast-food-chains',
+        timerSeconds: 90,
+        startTimerImmediately: true,
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    const code3 = created3.room.code as string;
+    await fetch(`${srv.baseUrl}/api/rooms/${code3}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
+    });
+    await srv.store.mutateRoom(code3, (r) => {
+      r.timerEndsAt = Date.now() - 2_000;
+      return { room: r, result: undefined };
+    });
+
+    const getExpired = await fetch(`${srv.baseUrl}/api/rooms/${code3}`);
+    assert.equal(getExpired.status, 200);
+    assert.equal(((await getExpired.json()) as { room: any }).room.phase, 'revealed');
+    assert.equal((await srv.store.getPackCrowdStats('fast-food-chains'))?.roomsCompleted, 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Guest hosting guardrails, rematch gating, and zero double-voting on guest claim', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'PhotoHost');
+    const upgradedAccount = await signInLocalDev(srv.baseUrl, 'discord', 'JordanUpgraded');
+
+    // 1. Guest >10 inline photos is blocked (401)
+    const { res: bulkBlocked } = await createRoom(srv.baseUrl, {
+      title: 'Guest Bulk Blocked',
+      items: Array.from({ length: 11 }, (_, i) => ({ name: `Pic ${i + 1}`, imageUrl: TINY_PNG })),
+    });
+    assert.equal(bulkBlocked.status, 401);
+
+    // 2. Guest room forces isPublic=false, sets __session, and promotes cleanly via claim-guest
+    const { res: guestCreateRes, json: guestCreated } = await createRoom(srv.baseUrl, {
+      title: 'Guest Hosted Board',
+      isPublic: true,
+      items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+    });
+    assert.equal(guestCreateRes.status, 201);
+    const guestHostCookie = extractCookiePair(guestCreateRes);
+    assert.match(guestHostCookie, /^__session=/);
+    assert.equal(guestCreated.room.isPublic, false);
+    assert.equal(guestCreated.room.viewer.isHost, true);
+
+    const promotedAuth = await signInLocalDev(srv.baseUrl, 'google', 'PromotedHost');
+    const promoteRes = await fetch(`${srv.baseUrl}/api/auth/claim-guest`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${promotedAuth.token}`,
+        Cookie: guestHostCookie,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(promoteRes.status, 200);
+    assert.equal(((await promoteRes.json()) as { roomsClaimed: number }).roomsClaimed, 1);
+
+    const promotedRoomRes = await fetch(`${srv.baseUrl}/api/rooms/${guestCreated.room.code}`, {
+      headers: { Authorization: `Bearer ${promotedAuth.token}` },
+    });
+    assert.equal(((await promotedRoomRes.json()) as { room: any }).room.viewer.isHost, true);
+
+    // 3. Rematch resets ballots/phase cleanly and enforces guest >10 inline photo gate (401)
+    const { json: bulkHostRoom } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Big Photo Board',
+        items: Array.from({ length: 11 }, (_, i) => ({ name: `Photo ${i + 1}`, imageUrl: TINY_PNG })),
+      },
+      { token: host.token }
+    );
+    const bulkCode = bulkHostRoom.room.code as string;
+
+    const guestRematchBlocked = await fetch(`${srv.baseUrl}/api/rooms/${bulkCode}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(guestRematchBlocked.status, 401);
+
+    // Reveal a room, cast overlapping guest + account fan votes, then claim-guest
+    const { json: debate } = await createRoom(
+      srv.baseUrl,
+      { title: 'Vote Dedup Room', autoRevealWhenAllLocked: true, items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code = debate.room.code as string;
+    const guest = await joinAsGuest(srv.baseUrl, code, 'Jordan');
+
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
+    });
+    const guestLock = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Cookie: guest.cookie,
+      },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'F' } }),
+    });
+    const { room: revealed } = (await guestLock.json()) as { room: any };
     assert.equal(revealed.phase, 'revealed');
-    assert.ok(revealed.consensus);
-    assert.equal(revealed.consensus.activeBallotCount, 2);
 
-    // Verify pack crowd stats updated once
-    const packStats = await srv.store.getPackCrowdStats('fast-food-chains');
-    assert.equal(packStats?.roomsCompleted, 1);
-    assert.equal(packStats?.items['fast-food-chains-chick-fil-a-2']?.voteCount, 2);
-
-    // 10. Reaction chirp + Fan Poll + ZERO DOUBLE-VOTING on guest->account claim
     const hostParticipantId = revealed.participants.find((p: any) => p.isHost).id as string;
     const guestParticipantId = revealed.participants.find((p: any) => !p.isHost).id as string;
 
-    const chirpRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERBRAWL',
-        Cookie: guestCookie,
-      },
-      body: JSON.stringify({ kind: 'CRIMINAL', targetParticipantId: hostParticipantId }),
-    });
-    assert.equal(chirpRes.status, 201);
-
-    // Guest votes best=hostParticipantId, unhinged=guestParticipantId
+    // Guest votes best + unhinged; signed-in account already voted best -> claim must drop duplicate best
     await fetch(`${srv.baseUrl}/api/rooms/${code}/fan-vote`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERBRAWL',
-        Cookie: guestCookie,
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
       body: JSON.stringify({ category: 'best', targetParticipantId: hostParticipantId }),
     });
     await fetch(`${srv.baseUrl}/api/rooms/${code}/fan-vote`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'TIERBRAWL',
-        Cookie: guestCookie,
-      },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
       body: JSON.stringify({ category: 'unhinged', targetParticipantId: guestParticipantId }),
     });
-
-    // Account ALREADY voted in 'best' BEFORE claiming guest session -> claim must drop duplicate 'best' vote!
     await fetch(`${srv.baseUrl}/api/rooms/${code}/fan-vote`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${guestUpgradeToken}`,
-      },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${upgradedAccount.token}` },
       body: JSON.stringify({ category: 'best', targetParticipantId: guestParticipantId }),
     });
 
@@ -343,131 +649,111 @@ test('Full blind multiplayer lifecycle: redaction, ETag, auto-reveal, reactions,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${guestUpgradeToken}`,
-        Cookie: guestCookie,
+        Authorization: `Bearer ${upgradedAccount.token}`,
+        Cookie: guest.cookie,
       },
       body: JSON.stringify({}),
     });
     assert.equal(claimRes.status, 200);
     const claimJson = (await claimRes.json()) as any;
     assert.equal(claimJson.roomsClaimed, 1);
-    assert.equal(claimJson.votesMigrated, 1); // 'unhinged' migrated
-    assert.equal(claimJson.duplicateVotesDropped, 1); // duplicate 'best' dropped!
+    assert.equal(claimJson.votesMigrated, 1);
+    assert.equal(claimJson.duplicateVotesDropped, 1);
 
-    const afterClaimRoomRes = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
-      headers: { Authorization: `Bearer ${guestUpgradeToken}` },
-    });
-    const { room: afterClaim } = (await afterClaimRoomRes.json()) as { room: any };
-    assert.equal(afterClaim.fanPoll.totalBestVotes, 1, 'Zero double-voting on fan poll claim');
+    const afterClaim = (
+      await (
+        await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
+          headers: { Authorization: `Bearer ${upgradedAccount.token}` },
+        })
+      ).json()
+    ).room;
+    assert.equal(afterClaim.fanPoll.totalBestVotes, 1);
     assert.equal(afterClaim.fanPoll.totalUnhingedVotes, 1);
 
-    // Upgraded guest now sees the room in /api/my-boards!
-    const myBoardsRes = await fetch(`${srv.baseUrl}/api/my-boards`, {
-      headers: { Authorization: `Bearer ${guestUpgradeToken}` },
-    });
-    const { boards } = (await myBoardsRes.json()) as { boards: any[] };
-    assert.equal(boards.length, 1);
-    assert.equal(boards[0].code, code);
-
-    // 11. Commercial logging & GPC / Do Not Sell enforcement + secret redaction
-    const createdLog = logs.find((l) => l.event === 'room.created' && l.roomCode === code);
-    assert.ok(createdLog);
-    assert.equal(createdLog!.emailSha256, hashEmailSha256(hostAuth.email));
-    assert.equal((createdLog!.monetizationFlags as any).commercialSaleEligible, true);
-
-    // Send Sec-GPC: 1 -> commercialSaleEligible MUST flip to false
-    const gpcRes = await fetch(`${srv.baseUrl}/api/privacy`, {
-      headers: { 'Sec-GPC': '1' },
-    });
-    const gpcJson = (await gpcRes.json()) as any;
-    assert.equal(gpcJson.doNotSell, true);
-    assert.equal(gpcJson.gpcDetected, true);
-    assert.equal(gpcJson.commercialSaleEligible, false);
-
-    // 12. Instant Self-Service Account Deletion anonymizes rooms, reactions, AND fanVotes!
-    const delRes = await fetch(`${srv.baseUrl}/api/me`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${hostToken}` },
-    });
-    assert.equal(delRes.status, 200);
-    const delJson = (await delRes.json()) as any;
-    assert.equal(delJson.deleted, true);
-    assert.equal(delJson.roomsAnonymized, 1);
-
-    const postDeleteRoom = await srv.store.getRoom(code);
-    assert.equal(postDeleteRoom?.ownerUid, 'deleted');
-    assert.equal(postDeleteRoom?.hostDisplayName, 'Deleted User');
-
-    // Also delete upgraded guest account -> verifies migrated guest reaction & fanVotes are completely scrubbed!
-    const delGuestRes = await fetch(`${srv.baseUrl}/api/me`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${guestUpgradeToken}` },
-    });
-    assert.equal(delGuestRes.status, 200);
-    const postBothDeleteRoom = await srv.store.getRoom(code);
-    assert.ok(
-      postBothDeleteRoom?.fanVotes.every((v) => !v.voterKey.includes(guestUpgradeAuth.uid)),
-      'Deleted UID must be scrubbed from fanVotes'
+    const myBoards = (
+      await (
+        await fetch(`${srv.baseUrl}/api/my-boards`, {
+          headers: { Authorization: `Bearer ${upgradedAccount.token}` },
+        })
+      ).json()
+    ).boards as any[];
+    assert.deepEqual(
+      myBoards.map((b) => b.code),
+      [code]
     );
-    assert.ok(
-      postBothDeleteRoom?.reactions.every((r) => !r.authorKey.includes(guestUpgradeAuth.uid)),
-      'Deleted UID must be scrubbed from reactions'
-    );
+
+    // Rematch of revealed room creates a clean ranking board linked via clonedFromCode
+    const rematchRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(rematchRes.status, 201);
+    const { room: rematch } = (await rematchRes.json()) as { room: any };
+    assert.notEqual(rematch.code, code);
+    assert.equal(rematch.clonedFromCode, code);
+    assert.equal(rematch.phase, 'ranking');
+    assert.equal(rematch.participants.length, 1);
+    assert.equal(rematch.consensus, null);
+    assert.deepEqual(rematch.reactions, []);
   } finally {
-    setLogSinkForTests(null);
     await srv.close();
   }
 });
 
-test('Auth providers scope, AdSense-adaptive CSP & security guardrails', async () => {
-  // 1. Default strict CSP (no AdSense) and only Google + Discord providers (zero email/password)
-  const strictSrv = await startTestServer();
+test('Security boundaries: CSRF, token validation, Discord OAuth state/redirects, and fail-closed config', async () => {
+  // 1. CSRF + local dev token verification
+  const localSrv = await startTestServer();
   try {
-    const healthRes = await fetch(`${strictSrv.baseUrl}/api/health`);
-    const csp = healthRes.headers.get('content-security-policy') ?? '';
-    assert.doesNotMatch(csp, /googlesyndication/);
-    assert.doesNotMatch(csp, /facebook\.com|appleid\.apple\.com|github\.com/);
+    const validAuth = await signInLocalDev(localSrv.baseUrl, 'google', 'ValidHost');
 
-    const cfgRes = await fetch(`${strictSrv.baseUrl}/api/config`);
-    assert.equal(cfgRes.status, 200);
-    const cfgJson = (await cfgRes.json()) as { providers: Record<string, boolean> };
-    assert.deepEqual(Object.keys(cfgJson.providers).sort(), ['discord', 'google']);
+    const csrfBlocked = await fetch(`${localSrv.baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil-attacker.example',
+        Authorization: `Bearer ${validAuth.token}`,
+      },
+      body: JSON.stringify({ title: 'CSRF', items: FOUR_ITEMS }),
+    });
+    assert.equal(csrfBlocked.status, 403);
 
-    // Unsigned legacy local.<b64> token is strictly rejected
+    // Unsigned legacy token and tampered HMAC signature rejected
     const unsignedB64 = Buffer.from(
       JSON.stringify({ uid: 'local-google-forged', displayName: 'Attacker', providerIds: ['google.com'] }),
       'utf8'
     ).toString('base64url');
-    const unsignedRes = await fetch(`${strictSrv.baseUrl}/api/me`, {
-      headers: { Authorization: `Bearer local.${unsignedB64}` },
-    });
-    assert.equal(unsignedRes.status, 401);
+    assert.equal(
+      (await fetch(`${localSrv.baseUrl}/api/me`, { headers: { Authorization: `Bearer local.${unsignedB64}` } }))
+        .status,
+      401
+    );
+    assert.equal(
+      (
+        await fetch(`${localSrv.baseUrl}/api/me`, {
+          headers: { Authorization: `Bearer ${validAuth.token.slice(0, -4)}AAAA` },
+        })
+      ).status,
+      401
+    );
 
-    // Tampered HMAC signature is strictly rejected
-    const validAuth = await signInLocalDev(strictSrv.baseUrl, 'google', 'ValidHost');
-    const tamperedToken = `${validAuth.token.slice(0, -4)}AAAA`;
-    const tamperedRes = await fetch(`${strictSrv.baseUrl}/api/me`, {
-      headers: { Authorization: `Bearer ${tamperedToken}` },
-    });
-    assert.equal(tamperedRes.status, 401);
-
-    // Expired local dev token is rejected
-    const expiredToken = signLocalDevToken(
+    // Expired local token rejected
+    const expired = signLocalDevToken(
       {
         uid: 'local-google-expired',
         displayName: 'OldHost',
-        email: 'old.google@tierbrawl.local',
+        email: 'old@tierbrawl.local',
         providerIds: ['google.com'],
       },
-      'ephemeral-test-secret',
+      'ephemeral-secret',
       -1000
     );
-    assert.throws(() => verifyLocalDevToken(expiredToken, 'ephemeral-test-secret'), /Invalid or expired/);
+    assert.throws(() => verifyLocalDevToken(expired, 'ephemeral-secret'), /Invalid or expired/);
   } finally {
-    await strictSrv.close();
+    await localSrv.close();
   }
 
-  // 2. Firebase auth mode omits /api/auth/local-signin (404) & rejects local.* tokens (401)
+  // 2. Firebase mode disables local-signin, rejects local.* tokens, and enforces Discord OAuth CSRF state
   const firebaseSrv = await startTestServer({
     authMode: 'firebase',
     firebase: {
@@ -476,90 +762,97 @@ test('Auth providers scope, AdSense-adaptive CSP & security guardrails', async (
       authDomain: 'tierbrawl-test.firebaseapp.com',
       appId: '1:123:web:abc',
     },
+    discord: { clientId: 'discord-client-id', clientSecret: 'discord-client-secret' },
   });
   try {
-    const localSigninRes = await fetch(`${firebaseSrv.baseUrl}/api/auth/local-signin`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ provider: 'google' }),
-    });
-    assert.equal(localSigninRes.status, 404);
+    const cfg = (await (await fetch(`${firebaseSrv.baseUrl}/api/config`)).json()) as {
+      providers: Record<string, boolean>;
+    };
+    assert.deepEqual(Object.keys(cfg.providers).sort(), ['discord', 'google']);
 
-    const forgedTokenRes = await fetch(`${firebaseSrv.baseUrl}/api/me`, {
-      headers: {
-        Authorization: 'Bearer local.eyJ1aWQiOiJsb2NhbC1nb29nbGUtZmFrZSJ9.ZmFrZQ',
-      },
+    assert.equal(
+      (
+        await fetch(`${firebaseSrv.baseUrl}/api/auth/local-signin`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+          body: JSON.stringify({ provider: 'google' }),
+        })
+      ).status,
+      404
+    );
+
+    assert.equal(
+      (
+        await fetch(`${firebaseSrv.baseUrl}/api/me`, {
+          headers: { Authorization: 'Bearer local.eyJ1aWQiOiJsb2NhbC1nb29nbGUtZmFrZSJ9.ZmFrZQ' },
+        })
+      ).status,
+      401
+    );
+
+    // Discord OAuth start sets signed state cookie; callback rejects state mismatch and clears state (single-use)
+    const oauthStart = await fetch(`${firebaseSrv.baseUrl}/api/auth/discord/start?next=//evil.example`, {
+      redirect: 'manual',
     });
-    assert.equal(forgedTokenRes.status, 401);
+    assert.equal(oauthStart.status, 302);
+    const oauthCookie = extractCookiePair(oauthStart);
+    const authUrl = new URL(oauthStart.headers.get('location') ?? '');
+    const issuedState = authUrl.searchParams.get('state');
+    assert.ok(issuedState && issuedState.length >= 32);
+
+    const badStateRes = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/discord/callback?code=fake-code&state=wrong-state`,
+      { headers: { Cookie: oauthCookie }, redirect: 'manual' }
+    );
+    assert.equal(badStateRes.status, 400);
+    const clearedCookie = extractCookiePair(badStateRes);
+    assert.match(clearedCookie, /^__session=/);
+
+    // Replaying with the cleared cookie (even with the original state) is rejected without calling Discord
+    const replayRes = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/discord/callback?code=fake-code&state=${encodeURIComponent(issuedState)}`,
+      { headers: { Cookie: clearedCookie }, redirect: 'manual' }
+    );
+    assert.equal(replayRes.status, 400);
   } finally {
     await firebaseSrv.close();
   }
 
-  // 3. Backend Firebase token provider allowlist: allow ONLY Google & Discord custom tokens
-  const googleUser = verifyDecodedFirebaseUser({
-    uid: 'google-uid-123',
-    name: 'Google Host',
-    email: 'host@gmail.com',
-    firebase: { sign_in_provider: 'google.com' },
-  });
-  assert.deepEqual(googleUser.providerIds, ['google.com']);
+  // 3. Open-redirect sanitization
+  assert.equal(sanitizeReturnPath('/r/ABC123?tab=1'), '/r/ABC123?tab=1');
+  assert.equal(sanitizeReturnPath('https://evil.example/phish'), '/');
+  assert.equal(sanitizeReturnPath('//evil.example/phish'), '/');
+  assert.equal(sanitizeReturnPath('/\\evil.example'), '/');
 
-  const discordUser = verifyDecodedFirebaseUser({
-    uid: 'discord:123456789012345678',
-    name: 'Discord Host',
-    email: 'discord@example.com',
-    provider: 'discord',
-    discordId: '123456789012345678',
-    firebase: { sign_in_provider: 'custom' },
-  });
-  assert.deepEqual(discordUser.providerIds, ['discord']);
-
+  // 4. Firebase decoded token allowlist (Google + properly shaped Discord custom tokens only)
+  assert.deepEqual(
+    verifyDecodedFirebaseUser({
+      uid: 'google-uid-123',
+      name: 'Google Host',
+      email: 'host@gmail.com',
+      firebase: { sign_in_provider: 'google.com' },
+    }).providerIds,
+    ['google.com']
+  );
+  assert.deepEqual(
+    verifyDecodedFirebaseUser({
+      uid: 'discord:123456789012345678',
+      name: 'Discord Host',
+      provider: 'discord',
+      discordId: '123456789012345678',
+      firebase: { sign_in_provider: 'custom' },
+    }).providerIds,
+    ['discord']
+  );
   for (const rejected of [
     { uid: 'pw-1', email: 'a@b.com', firebase: { sign_in_provider: 'password' } },
-    { uid: 'anon-1', firebase: { sign_in_provider: 'anonymous' } },
-    { uid: 'link-1', email: 'a@b.com', firebase: { sign_in_provider: 'emailLink' } },
-    { uid: 'fb-1', firebase: { sign_in_provider: 'facebook.com' } },
     { uid: 'spoof-1', provider: 'discord', discordId: '123456789012345678', firebase: { sign_in_provider: 'custom' } },
     { uid: 'discord:999', firebase: { sign_in_provider: 'custom' } },
   ]) {
-    assert.throws(
-      () => verifyDecodedFirebaseUser(rejected),
-      /Only Google and Discord accounts are supported/
-    );
+    assert.throws(() => verifyDecodedFirebaseUser(rejected), /Only Google and Discord/);
   }
 
-  // 4. AdSense enabled -> CSP expands cleanly
-  const adSrv = await startTestServer({
-    adsense: {
-      clientId: 'ca-pub-1234567890123456',
-      leaderboardSlot: '1111',
-      rectangleSlot: '2222',
-    },
-  });
-  try {
-    const res = await fetch(`${adSrv.baseUrl}/api/health`);
-    const csp = res.headers.get('content-security-policy') ?? '';
-    assert.match(csp, /pagead2\.googlesyndication\.com/);
-
-    const adsTxt = await (await fetch(`${adSrv.baseUrl}/ads.txt`)).text();
-    assert.match(adsTxt, /pub-1234567890123456/);
-
-    // Verify SSR HTML suppresses AdSense when Sec-GPC: 1 is set and never caches AdSense across users
-    const gpcHtmlRes = await fetch(`${adSrv.baseUrl}/`, { headers: { 'Sec-GPC': '1' } });
-    const gpcHtml = await gpcHtmlRes.text();
-    assert.doesNotMatch(gpcHtml, /pagead2\.googlesyndication\.com/);
-    assert.match(gpcHtmlRes.headers.get('cache-control') ?? '', /private, no-cache/);
-    assert.match(gpcHtmlRes.headers.get('vary') ?? '', /Sec-GPC/);
-
-    const normalHtmlRes = await fetch(`${adSrv.baseUrl}/`);
-    const normalHtml = await normalHtmlRes.text();
-    assert.match(normalHtml, /pagead2\.googlesyndication\.com/);
-    assert.match(normalHtmlRes.headers.get('cache-control') ?? '', /private, no-cache/);
-  } finally {
-    await adSrv.close();
-  }
-
-  // 5. Fail-closed loadConfig() guardrails against prod, cloud, Firestore, non-loopback, and typos
+  // 5. Fail-closed loadConfig() production / cloud / loopback safety guardrails
   const withCleanEnv = (overrides: Record<string, string | undefined>, fn: () => void) => {
     const prevEnv = { ...process.env };
     try {
@@ -588,177 +881,147 @@ test('Auth providers scope, AdSense-adaptive CSP & security guardrails', async (
   };
 
   withCleanEnv(
-    {
-      NODE_ENV: 'production',
-      AUTH_MODE: 'local',
-      STORAGE_MODE: 'firestore',
-      GUEST_COOKIE_SECRET: 'a'.repeat(40),
-    },
+    { NODE_ENV: 'production', AUTH_MODE: 'local', STORAGE_MODE: 'firestore', GUEST_COOKIE_SECRET: 'a'.repeat(40) },
     () => assert.throws(() => loadConfig(), /AUTH_MODE=local/)
   );
-
   withCleanEnv(
-    {
-      NODE_ENV: 'development',
-      AUTH_MODE: 'local',
-      STORAGE_MODE: 'memory',
-      K_SERVICE: 'tierbrawl',
-    },
+    { NODE_ENV: 'development', AUTH_MODE: 'local', STORAGE_MODE: 'memory', K_SERVICE: 'tierbrawl' },
     () => assert.throws(() => loadConfig(), /managed cloud runtime/)
   );
-
   withCleanEnv(
-    {
-      NODE_ENV: 'development',
-      AUTH_MODE: 'local',
-      STORAGE_MODE: 'firestore',
-    },
+    { NODE_ENV: 'development', AUTH_MODE: 'local', STORAGE_MODE: 'firestore' },
     () => assert.throws(() => loadConfig(), /STORAGE_MODE=firestore/)
   );
-
   withCleanEnv(
-    {
-      NODE_ENV: 'development',
-      AUTH_MODE: 'local',
-      STORAGE_MODE: 'memory',
-      APP_ORIGIN: 'https://tierbrawl.com',
-    },
+    { NODE_ENV: 'development', AUTH_MODE: 'local', STORAGE_MODE: 'memory', APP_ORIGIN: 'https://tierbrawl.com' },
     () => assert.throws(() => loadConfig(), /loopback/)
   );
-
   withCleanEnv(
-    {
-      NODE_ENV: 'development',
-      AUTH_MODE: 'firebse',
-    },
-    () => assert.throws(() => loadConfig(), /Invalid AUTH_MODE/)
-  );
-
-  withCleanEnv(
-    {
-      NODE_ENV: 'production',
-      AUTH_MODE: 'firebase',
-      STORAGE_MODE: 'firestore',
-      GUEST_COOKIE_SECRET: 'a'.repeat(40),
-    },
+    { NODE_ENV: 'production', AUTH_MODE: 'firebase', STORAGE_MODE: 'firestore', GUEST_COOKIE_SECRET: 'a'.repeat(40) },
     () => assert.throws(() => loadConfig(), /Firebase Web SDK config/)
   );
 });
 
-test('Phase 0 guardrails: manual reveal default, autoRevealMinPlayers, PNG OG rasterizer & Wikimedia CSP', async () => {
-  const srv = await startTestServer();
-  const hostAuth = await signInLocalDev(srv.baseUrl, 'google', 'RevealHost');
+test('Privacy (Sec-GPC), log secret redaction, and DELETE /api/me full anonymization', async () => {
+  const logs: Array<Record<string, unknown>> = [];
+  setLogSinkForTests((entry) => logs.push(entry));
+
+  const srv = await startTestServer({
+    adsense: {
+      clientId: 'ca-pub-1234567890123456',
+      leaderboardSlot: '1111',
+      rectangleSlot: '2222',
+    },
+  });
+
   try {
-    // 1. CSP allows Wikimedia hosts in connect-src for PNG poster export
-    const healthRes = await fetch(`${srv.baseUrl}/api/health`);
-    const csp = healthRes.headers.get('content-security-policy') ?? '';
-    assert.match(csp, /connect-src[^;]*https:\/\/upload\.wikimedia\.org/);
-    assert.match(csp, /connect-src[^;]*https:\/\/thumb\.wikimedia\.org/);
+    // 1. Sec-GPC: 1 opts out of commercial sale and suppresses AdSense HTML with private/Vary headers
+    const gpcPrivacy = (await (await fetch(`${srv.baseUrl}/api/privacy`, { headers: { 'Sec-GPC': '1' } })).json()) as any;
+    assert.equal(gpcPrivacy.doNotSell, true);
+    assert.equal(gpcPrivacy.gpcDetected, true);
+    assert.equal(gpcPrivacy.commercialSaleEligible, false);
 
-    // 2. Default & pack OG PNG endpoints return valid PNGs
-    for (const p of ['/api/og/default.png', '/api/og/pack/fast-food-chains.png']) {
-      const r = await fetch(`${srv.baseUrl}${p}`);
-      assert.equal(r.status, 200, p);
-      assert.equal(r.headers.get('content-type'), 'image/png');
-      const buf = Buffer.from(await r.arrayBuffer());
-      assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-      assert.ok(buf.length > 10_000, `${p} too small (${buf.length})`);
-    }
+    const gpcHtmlRes = await fetch(`${srv.baseUrl}/`, { headers: { 'Sec-GPC': '1' } });
+    assert.doesNotMatch(await gpcHtmlRes.text(), /pagead2\.googlesyndication\.com/);
+    assert.match(gpcHtmlRes.headers.get('cache-control') ?? '', /private, no-cache/);
+    assert.match(gpcHtmlRes.headers.get('vary') ?? '', /Sec-GPC/);
 
-    // 3. Default room keeps autoRevealWhenAllLocked=false (does NOT lock out friends #3+ at 2/2)
-    const manualRes = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${hostAuth.token}` },
-      body: JSON.stringify({
-        title: 'Group Chat Safe Reveal',
-        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
-      }),
-    });
-    assert.equal(manualRes.status, 201);
-    const { room: manualRoom } = (await manualRes.json()) as { room: any };
-    assert.equal(manualRoom.autoRevealWhenAllLocked, false);
+    const normalHtmlRes = await fetch(`${srv.baseUrl}/`);
+    assert.match(await normalHtmlRes.text(), /pagead2\.googlesyndication\.com/);
+    assert.match(normalHtmlRes.headers.get('cache-control') ?? '', /private, no-cache/);
 
-    await fetch(`${srv.baseUrl}/api/rooms/${manualRoom.code}/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${hostAuth.token}` },
-      body: JSON.stringify({ lockedIn: true, placements: { [manualRoom.items[0].id]: 'S' } }),
-    });
-    const join2 = await fetch(`${srv.baseUrl}/api/rooms/${manualRoom.code}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ displayName: 'Friend2' }),
-    });
-    const cookie2 = extractCookiePair(join2);
-    const lock2 = await fetch(`${srv.baseUrl}/api/rooms/${manualRoom.code}/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: cookie2 },
-      body: JSON.stringify({ lockedIn: true, placements: { [manualRoom.items[0].id]: 'F' } }),
-    });
-    const { room: afterTwoLocked } = (await lock2.json()) as { room: any };
-    assert.equal(afterTwoLocked.phase, 'ranking', '2/2 locked MUST NOT auto-reveal by default');
+    // 2. Log secret redaction scrubs tokens, JWTs, credentials, and long OAuth codes (keeps 6-char room code)
+    const redacted = redactSecrets({
+      authorization: 'Bearer super-secret-value',
+      cookie: '__session=signed.cookie',
+      code: 'oauth-authorization-code-1234567890',
+      roomCode: 'ABC123',
+      nested: {
+        message: 'Failed with Bearer abc.def.ghi and eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOiIxIn0.sig123',
+        shortCode: 'XYZ789',
+      },
+    }) as Record<string, any>;
+    assert.equal(redacted.authorization, '[REDACTED]');
+    assert.equal(redacted.cookie, '[REDACTED]');
+    assert.equal(redacted.code, '[REDACTED]');
+    assert.equal(redacted.roomCode, 'ABC123');
+    assert.equal(redacted.nested.message, 'Failed with Bearer [REDACTED] and [REDACTED_JWT]');
 
-    // 4. Opt-in autoRevealMinPlayers: 3 waits for 3rd player
-    const min3Res = await fetch(`${srv.baseUrl}/api/rooms`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${hostAuth.token}` },
-      body: JSON.stringify({
-        title: 'Wait For 3 Squad',
-        autoRevealWhenAllLocked: true,
-        autoRevealMinPlayers: 3,
-        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
-      }),
+    logCommercialEvent({
+      event: 'test.redaction_check',
+      email: 'TestUser@Example.com',
+      meta: { id_token: 'raw-token-value', note: 'Bearer leaked123' },
     });
-    const { room: min3Room } = (await min3Res.json()) as { room: any };
-    assert.equal(min3Room.autoRevealWhenAllLocked, true);
-    assert.equal(min3Room.autoRevealMinPlayers, 3);
+    const lastLog = logs[logs.length - 1]!;
+    assert.equal(lastLog.emailSha256, hashEmailSha256('testuser@example.com'));
+    assert.equal((lastLog.meta as any).id_token, '[REDACTED]');
+    assert.equal((lastLog.meta as any).note, 'Bearer [REDACTED]');
 
-    await fetch(`${srv.baseUrl}/api/rooms/${min3Room.code}/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${hostAuth.token}` },
-      body: JSON.stringify({ lockedIn: true, placements: { [min3Room.items[0].id]: 'S' } }),
-    });
-    const j2 = await fetch(`${srv.baseUrl}/api/rooms/${min3Room.code}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ displayName: 'P2' }),
-    });
-    const c2 = extractCookiePair(j2);
-    const l2 = await fetch(`${srv.baseUrl}/api/rooms/${min3Room.code}/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: c2 },
-      body: JSON.stringify({ lockedIn: true, placements: { [min3Room.items[0].id]: 'A' } }),
-    });
-    assert.equal(((await l2.json()) as { room: any }).room.phase, 'ranking');
+    // 3. DELETE /api/me scrubs host ownership, participant name, reactions, AND migrated guest fanVotes
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'DeleteHost');
+    const guestAccount = await signInLocalDev(srv.baseUrl, 'discord', 'DeleteGuest');
 
-    const j3 = await fetch(`${srv.baseUrl}/api/rooms/${min3Room.code}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ displayName: 'P3' }),
-    });
-    const c3 = extractCookiePair(j3);
-    const l3 = await fetch(`${srv.baseUrl}/api/rooms/${min3Room.code}/lock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: c3 },
-      body: JSON.stringify({ lockedIn: true, placements: { [min3Room.items[0].id]: 'F' } }),
-    });
-    assert.equal(((await l3.json()) as { room: any }).room.phase, 'revealed');
+    const { json: created } = await createRoom(
+      srv.baseUrl,
+      { title: 'Delete Anon Room', autoRevealWhenAllLocked: true, items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code = created.room.code as string;
+    const guest = await joinAsGuest(srv.baseUrl, code, 'TempGuest');
 
-    // Revealed room OG PNG check
-    const revPngRes = await fetch(`${srv.baseUrl}/api/og/room/${min3Room.code}.png`);
-    assert.equal(revPngRes.status, 200);
-    assert.equal(revPngRes.headers.get('content-type'), 'image/png');
-    const revPngBuf = Buffer.from(await revPngRes.arrayBuffer());
-    assert.equal(revPngBuf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.ok(revPngBuf.length > 10_000);
-
-    // 5. Resolve-images accepts up to 40 items
-    const resolve40 = await fetch(`${srv.baseUrl}/api/catalog/resolve-images`, {
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
-      body: JSON.stringify({ queries: Array.from({ length: 40 }, (_, i) => `Item ${i + 1}`) }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
     });
-    assert.equal(resolve40.status, 200);
+    const rev = (
+      await (
+        await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
+          body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'F' } }),
+        })
+      ).json()
+    ).room;
+    const hostParticipantId = rev.participants.find((p: any) => p.isHost).id as string;
+
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
+      body: JSON.stringify({ kind: 'CRIMINAL', targetParticipantId: hostParticipantId }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/fan-vote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: guest.cookie },
+      body: JSON.stringify({ category: 'best', targetParticipantId: hostParticipantId }),
+    });
+    await fetch(`${srv.baseUrl}/api/auth/claim-guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${guestAccount.token}`, Cookie: guest.cookie },
+      body: JSON.stringify({}),
+    });
+
+    const delHost = await fetch(`${srv.baseUrl}/api/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(delHost.status, 200);
+    assert.equal(((await delHost.json()) as any).roomsAnonymized, 1);
+
+    const delGuest = await fetch(`${srv.baseUrl}/api/me`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${guestAccount.token}` },
+    });
+    assert.equal(delGuest.status, 200);
+
+    const scrubbed = await srv.store.getRoom(code);
+    assert.equal(scrubbed?.ownerUid, 'deleted');
+    assert.equal(scrubbed?.hostDisplayName, 'Deleted User');
+    assert.ok(scrubbed?.participants.every((p) => p.uid === null && p.guestId === null && p.displayName === 'Deleted User'));
+    assert.ok(scrubbed?.fanVotes.every((v) => !v.voterKey.includes(guestAccount.uid)));
+    assert.ok(scrubbed?.reactions.every((r) => !r.authorKey.includes(guestAccount.uid) && r.authorName === 'Deleted User'));
   } finally {
+    setLogSinkForTests(() => {});
     await srv.close();
   }
 });

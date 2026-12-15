@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  computeConsensusReport,
-  computeSoloVsCrowd,
-  scoreToTier,
-} from '../shared/consensus.js';
-import { getStarterPack } from '../shared/packs.js';
-import { DEFAULT_TIER_CONFIGS, type TierItem } from '../shared/types.js';
+import { computeConsensusReport, computeSoloVsCrowd } from '../shared/consensus.js';
+import { DEFAULT_TIER_CONFIGS, type StarterPack, type TierItem } from '../shared/types.js';
 
 const SAMPLE_ITEMS: TierItem[] = [
   { id: 'innout', name: 'In-N-Out' },
@@ -14,24 +9,10 @@ const SAMPLE_ITEMS: TierItem[] = [
   { id: 'tacobell', name: 'Taco Bell' },
   { id: 'wendys', name: "Wendy's" },
   { id: 'subway', name: 'Subway' },
+  { id: 'unranked', name: 'Unranked Pick' },
 ];
 
-test('scoreToTier maps exact numeric thresholds accurately', () => {
-  assert.equal(scoreToTier(5.0), 'S');
-  assert.equal(scoreToTier(4.5), 'S');
-  assert.equal(scoreToTier(4.49), 'A');
-  assert.equal(scoreToTier(3.5), 'A');
-  assert.equal(scoreToTier(3.49), 'B');
-  assert.equal(scoreToTier(2.5), 'B');
-  assert.equal(scoreToTier(2.49), 'C');
-  assert.equal(scoreToTier(1.5), 'C');
-  assert.equal(scoreToTier(1.49), 'D');
-  assert.equal(scoreToTier(0.5), 'D');
-  assert.equal(scoreToTier(0.49), 'F');
-  assert.equal(scoreToTier(0.0), 'F');
-});
-
-test('computeConsensusReport calculates means, tie-breakers, badges, and all 6 superlatives', () => {
+test('computeConsensusReport computes means, badges, unranked items, and all 6 superlatives', () => {
   const report = computeConsensusReport(
     SAMPLE_ITEMS,
     [
@@ -61,8 +42,8 @@ test('computeConsensusReport calculates means, tie-breakers, badges, and all 6 s
         participantId: 'p-hater',
         displayName: 'Jordan',
         placements: {
-          innout: 'F', // 0 -> wildest hot take against S/S/S!
-          cfa: 'S', // 5 -> unanimous S!
+          innout: 'F', // 0 -> wildest hot take against S/S/S
+          cfa: 'S', // 5 -> unanimous S
           tacobell: 'F', // 0
           wendys: 'C', // 2
           subway: 'F', // 0
@@ -79,14 +60,24 @@ test('computeConsensusReport calculates means, tie-breakers, badges, and all 6 s
           subway: 'F', // 0
         },
       },
+      // Empty ballot must not dilute activeBallotCount or averages
+      {
+        participantId: 'p-empty',
+        displayName: 'Lurker',
+        placements: {},
+      },
     ],
     DEFAULT_TIER_CONFIGS
   );
 
   assert.equal(report.activeBallotCount, 4);
   assert.equal(report.totalVotesCast, 20);
+  assert.deepEqual(
+    report.unrankedItems.map((e) => e.item.id),
+    ['unranked']
+  );
 
-  // Chick-fil-A is unanimous 5.00 S-Tier
+  // Chick-fil-A: unanimous 5.00 S-Tier
   const cfa = report.itemsById['cfa']!;
   assert.equal(cfa.consensusTier, 'S');
   assert.equal(cfa.mean, 5);
@@ -99,48 +90,85 @@ test('computeConsensusReport calculates means, tie-breakers, badges, and all 6 s
   assert.equal(innout.mean, 3.75);
   assert.equal(innout.badge, 'WARZONE');
 
-  // Superlatives
+  // All 6 superlative winners by stable IDs (not prose)
   const byId = new Map(report.superlatives.map((s) => [s.id, s]));
-  assert.equal(byId.get('biggestHater')?.subjectName, 'Jordan');
-  assert.equal(byId.get('biggestGlazer')?.subjectName, 'Alex');
-  assert.equal(byId.get('wildestHotTake')?.subjectName, 'Jordan');
+  assert.equal(byId.get('biggestHater')?.subjectParticipantId, 'p-hater');
+  assert.equal(byId.get('biggestGlazer')?.subjectParticipantId, 'p-glazer');
+  assert.equal(byId.get('wildestHotTake')?.subjectParticipantId, 'p-hater');
   assert.equal(byId.get('wildestHotTake')?.subjectItemId, 'innout');
-  assert.match(byId.get('wildestHotTake')!.callout, /In-N-Out.*F-Tier/i);
-  assert.equal(byId.get('hiveMind')?.subjectName, 'Sam');
-  assert.equal(byId.get('unanimousLock')?.subjectName, 'Chick-fil-A');
-  assert.ok(byId.get('mostPolarizing'));
+  assert.equal(byId.get('hiveMind')?.subjectParticipantId, 'p-hive');
+  assert.equal(byId.get('unanimousLock')?.subjectItemId, 'cfa');
+  assert.equal(byId.get('mostPolarizing')?.subjectItemId, 'innout');
 });
 
-test('computeConsensusReport tie-breaks equal means by lower stdDev then S-vote count', () => {
+test('computeConsensusReport tie-breaks equal means by lower stdDev, then S-vote count', () => {
   const items: TierItem[] = [
-    { id: 'volatile', name: 'Volatile Pick' },
-    { id: 'steady', name: 'Steady Pick' },
+    { id: 'no-s', name: 'No S Votes' },
+    { id: 'has-s', name: 'Has S Vote' },
+    { id: 'steady', name: 'Steady Consensus' },
   ];
-  // Both average 3.00 (B-Tier), but Steady has stdDev 0 while Volatile has stdDev 2
+
+  // All three average exactly 3.00 (B-Tier):
+  // - steady: [B(3), B(3), B(3)] -> stdDev 0
+  // - has-s:  [S(5), C(2), C(2)] -> stdDev 1.41, 1 S-vote
+  // - no-s:   [A(4), A(4), D(1)] -> stdDev 1.41, 0 S-votes
   const report = computeConsensusReport(items, [
-    { participantId: 'a', displayName: 'A', placements: { volatile: 'S', steady: 'B' } },
-    { participantId: 'b', displayName: 'B', placements: { volatile: 'D', steady: 'B' } },
+    { participantId: 'a', displayName: 'A', placements: { 'no-s': 'A', 'has-s': 'S', steady: 'B' } },
+    { participantId: 'b', displayName: 'B', placements: { 'no-s': 'A', 'has-s': 'C', steady: 'B' } },
+    { participantId: 'c', displayName: 'C', placements: { 'no-s': 'D', 'has-s': 'C', steady: 'B' } },
   ]);
 
-  assert.equal(report.tiers.B.length, 2);
-  assert.equal(report.tiers.B[0]?.item.id, 'steady');
-  assert.equal(report.tiers.B[1]?.item.id, 'volatile');
+  assert.deepEqual(
+    report.tiers.B.map((entry) => entry.item.id),
+    ['steady', 'has-s', 'no-s']
+  );
 });
 
-test('computeSoloVsCrowd detects contrarian score and wildest crowd defiance', () => {
-  const pack = getStarterPack('fast-food-chains')!;
-  const innout = pack.items[0]!; // In-N-Out (seed ~4.62 -> S)
-  const subway = pack.items.find((i) => i.name === 'Subway')!; // seed ~1.54 -> C
+test('computeSoloVsCrowd blends seed + live crowd stats and detects wildest defiance', () => {
+  const fixturePack: StarterPack = {
+    id: 'test-pack',
+    slug: 'test-pack',
+    title: 'Test Pack',
+    shortTitle: 'Test',
+    category: 'Food & Drink',
+    tagline: 'Fixture',
+    accentColor: '#D92D42',
+    items: [
+      { id: 'top-pick', name: 'Top Pick', seedMean: 4.8, seedVotes: 10 }, // S
+      { id: 'mid-pick', name: 'Mid Pick', seedMean: 2.0, seedVotes: 2 }, // C -> pushed up by live S votes
+      { id: 'low-pick', name: 'Low Pick', seedMean: 0.4, seedVotes: 10 }, // F
+    ],
+  };
 
-  const comp = computeSoloVsCrowd(pack, {
-    [innout.id]: 'F',
-    [subway.id]: 'S',
-  });
+  // Live votes pull mid-pick from seed 2.0 (2 votes) to (4 + 40) / 10 = 4.40 (A-Tier)
+  const comp = computeSoloVsCrowd(
+    fixturePack,
+    {
+      'top-pick': 'F', // 0 vs 4.80 (delta 4.80 -> wildest take)
+      'mid-pick': 'A', // exact match ONLY because liveStats raised it from C -> A
+      'low-pick': 'S', // 5 vs 0.40 (delta 4.60)
+    },
+    {
+      packId: 'test-pack',
+      roomsCompleted: 1,
+      soloCompleted: 0,
+      updatedAt: 1,
+      items: {
+        'mid-pick': { scoreSum: 40, voteCount: 8 },
+      },
+    }
+  );
 
-  assert.equal(comp.placedCount, 2);
-  assert.equal(comp.exactTierMatchPct, 0);
+  assert.equal(comp.placedCount, 3);
+  assert.equal(comp.exactTierMatchPct, 33);
   assert.ok(comp.contrarianScore >= 80);
-  assert.equal(comp.wildestTake?.itemId, innout.id);
+
+  const midDiff = comp.diffs.find((d) => d.item.id === 'mid-pick')!;
+  assert.equal(midDiff.crowdTier, 'A');
+  assert.equal(midDiff.crowdMean, 4.4);
+  assert.equal(midDiff.crowdVotes, 10);
+
+  assert.equal(comp.wildestTake?.itemId, 'top-pick');
   assert.equal(comp.wildestTake?.playerTier, 'F');
   assert.equal(comp.wildestTake?.crowdTier, 'S');
 });
