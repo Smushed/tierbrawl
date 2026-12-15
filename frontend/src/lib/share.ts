@@ -116,7 +116,7 @@ export function buildRoomDiscordSummary(
   const hater = room.consensus.superlatives.find((s) => s.id === 'biggestHater');
   if (hotTake || hater) {
     lines.push('');
-    if (hotTake) lines.push(`🔥 **Wildest Hot Take:** ${hotTake.subjectName} — ${hotTake.callout}`);
+    if (hotTake) lines.push(`🔥 **Wildest Hot Take:** ${hotTake.subjectName} · ${hotTake.callout}`);
     if (hater) lines.push(`💀 **Biggest Hater:** ${hater.subjectName} (${hater.metricLabel})`);
   }
 

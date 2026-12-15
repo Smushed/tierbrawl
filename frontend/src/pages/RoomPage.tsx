@@ -506,7 +506,7 @@ export function RoomPage() {
     );
   }
 
-  // ---- PHASE: BLIND RANKING — JOIN GATE (if viewer hasn't joined yet) ----
+  // ---- PHASE: BLIND RANKING - JOIN GATE (if viewer hasn't joined yet) ----
   if (!room.viewer.participantId) {
     return (
       <div className="container page-pad join-gate-wrap">
@@ -571,7 +571,7 @@ export function RoomPage() {
     );
   }
 
-  // ---- PHASE: BLIND RANKING — ACTIVE WAR ROOM ----
+  // ---- PHASE: BLIND RANKING - ACTIVE WAR ROOM ----
   const isLocked = room.viewer.lockedIn;
   const placedCount = Object.keys(placements).length;
   const urgentClock = remainingMs !== null && remainingMs <= 15_000;

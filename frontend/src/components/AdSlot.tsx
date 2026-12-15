@@ -76,7 +76,7 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
             </span>
             <strong className="house-sponsor-headline">
               {showCustomBuilder
-                ? 'Paste any list — rank inside jokes, coworkers, or group-chat chaos.'
+                ? 'Paste any list to rank inside jokes, coworkers, or group-chat chaos.'
                 : 'See how far your taste drifts from the global crowd.'}
             </strong>
           </div>

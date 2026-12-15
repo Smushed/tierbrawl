@@ -93,7 +93,7 @@ export function ItemTile({
 
   const tooltipTitle = [
     item.name,
-    item.subtitle ? `— ${item.subtitle}` : null,
+    item.subtitle ? `· ${item.subtitle}` : null,
     scoreLabel ? `(${scoreLabel})` : null,
     diffLabel ? `[${diffLabel}]` : null,
     badge === 'WARZONE' ? 'WAR ZONE' : badge === 'UNANIMOUS' ? 'UNANIMOUS' : null,
@@ -147,7 +147,7 @@ export function ItemTile({
 
         {/* Strict 2-Corner Micro-Badge Zoning */}
         {badge === 'WARZONE' && (
-          <span className="tile-corner-tl is-warzone" title="War Zone — polarized votes">
+          <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
             <Flame size={10} aria-hidden="true" />
             <span>WAR</span>
           </span>
@@ -168,7 +168,7 @@ export function ItemTile({
           </span>
         )}
 
-        {/* Caption Overlay (Scrim by default; hover-reveal or hidden in Hover/Off modes — zero CLS) */}
+        {/* Caption Overlay (Scrim by default; hover-reveal or hidden in Hover/Off modes, zero CLS) */}
         <span className="tile-caption-scrim">
           <span className="tile-caption-text">{item.name}</span>
         </span>
@@ -199,7 +199,7 @@ export function ItemTile({
       >
         <span className="tile-jewel-rail" aria-hidden="true" />
         {badge === 'WARZONE' && (
-          <span className="tile-corner-tl is-warzone" title="War Zone — polarized votes">
+          <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
             <Flame size={10} aria-hidden="true" />
             <span>WAR</span>
           </span>
@@ -223,7 +223,7 @@ export function ItemTile({
     );
   }
 
-  // MODE B: 100% Text Board — Clean landscape editorial card with top accent strip (no 2-letter monograms!)
+  // MODE B: 100% Text Board: Clean landscape editorial card with top accent strip (no 2-letter monograms!)
   return (
     <button
       type="button"

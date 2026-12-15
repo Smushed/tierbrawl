@@ -88,7 +88,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'All-Time Movies',
     'All-Time Movies',
     'Movies & TV',
-    'From Nolan epics to Spielberg classics — expose who has never seen The Godfather.',
+    'From Nolan epics to Spielberg classics. Expose who has never seen The Godfather.',
     '#FF6B6B',
     [
       ['The Dark Knight', '2008 • Action', 4.78, 'The Dark Knight'],
@@ -200,7 +200,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'NFL All-Time Icons',
     'NFL Icons',
     'Sports',
-    'Gridiron immortals across every era — from Brady and Rice to Mahomes and LT.',
+    'Gridiron immortals across every era, from Brady and Rice to Mahomes and LT.',
     '#34D399',
     [
       ['Tom Brady', 'QB • 7× Super Bowl', 4.94, 'Tom Brady'],
@@ -381,7 +381,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Pizza Toppings Showdown',
     'Pizza Toppings',
     'Food & Drink',
-    'The ultimate group-order minefield. Pineapple defenders vs. purists — lock in.',
+    'The ultimate group-order minefield. Pineapple defenders vs. purists: lock in.',
     '#F87171',
     [
       ['Pepperoni', 'Classic Meat', 4.78, 'Pepperoni'],
@@ -416,7 +416,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Programming Languages & Stack',
     'Dev Stack',
     'Group Chat Chaos',
-    'Engineering war room edition — settle Rust evangelists vs. TypeScript shippers.',
+    'Engineering war room edition. Settle Rust evangelists vs. TypeScript shippers.',
     '#818CF8',
     [
       ['TypeScript', 'Typed Web & Full-Stack', 4.58, 'TypeScript'],
@@ -451,7 +451,7 @@ export const STARTER_PACKS: StarterPack[] = [
     'Everyday Life Upgrades',
     'Life Upgrades',
     'Group Chat Chaos',
-    'Heated seats, bidets, air fryers, and Costco memberships — which upgrades actually change your life?',
+    'Heated seats, bidets, air fryers, and Costco memberships. Which upgrades actually change your life?',
     '#A3E635',
     [
       ['Noise-Canceling Headphones', 'Audio', 4.72, 'Noise-cancelling headphones'],

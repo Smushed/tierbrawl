@@ -204,7 +204,7 @@ export function CreateRoomPage() {
           setStatusMsg(
             resolvedCount > 0
               ? `Auto-filled ${resolvedCount} item photos.`
-              : 'No additional photos matched — click any tile to search or drop images.'
+              : 'No additional photos matched. Click any tile to search or drop images.'
           );
         }
       })
@@ -280,7 +280,7 @@ export function CreateRoomPage() {
     setClonedFromCode(null);
     setItems([]);
     setError(null);
-    setStatusMsg('Blank canvas ready — drop photos, paste from clipboard, or search below.');
+    setStatusMsg('Blank canvas ready. Drop photos, paste from clipboard, or search below.');
   }, []);
 
   const handleUnifiedTemplateChange = (value: string) => {
@@ -729,7 +729,7 @@ export function CreateRoomPage() {
       });
       window.sessionStorage.setItem(PENDING_LAUNCH_KEY, '1');
       openAuthModal(
-        `Your ${items.length} contenders (${inlineImageCount} uploaded photos) are saved — sign in free to host rooms with up to 40 uploaded photos.`
+        `Your ${items.length} contenders (${inlineImageCount} uploaded photos) are saved. Sign in free to host rooms with up to 40 uploaded photos.`
       );
       return;
     }
@@ -874,7 +874,7 @@ export function CreateRoomPage() {
         <div>
           <h1 className="page-title">Build a Tier List</h1>
           <p className="page-sub">
-            Drop images, paste from clipboard, or pick a template — host live with friends or rank
+            Drop images, paste from clipboard, or pick a template. Host live with friends or rank
             solo right away.
           </p>
         </div>
@@ -1166,7 +1166,7 @@ export function CreateRoomPage() {
               </span>
               {!isAuthenticated && (
                 <span className="guest-host-note">
-                  No sign-up needed — guest rooms stay live 30 days.{' '}
+                  No sign-up needed. Guest rooms stay live 30 days.{' '}
                   <button
                     type="button"
                     className="text-link-btn"

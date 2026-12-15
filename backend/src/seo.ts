@@ -57,7 +57,7 @@ export function buildPageMeta(
     const code = roomMatch[1]!.toUpperCase();
     if (!room) {
       return {
-        title: `Room ${code} — Tier Brawl`,
+        title: `Room ${code} | Tier Brawl`,
         description: 'Multiplayer blind tier-list and consensus reveal war room.',
         canonicalUrl: `${origin}/r/${code}`,
         ogImageUrl: `${origin}/api/og/default.png`,
@@ -75,18 +75,18 @@ export function buildPageMeta(
     const indexable = room.isPublic && room.phase === 'revealed';
     const title =
       room.phase === 'revealed'
-        ? `${room.title} — Consensus Reveal | Tier Brawl`
-        : `${room.title} — Join Blind Tier-List (${code}) | Tier Brawl`;
+        ? `${room.title}: Consensus Reveal | Tier Brawl`
+        : `${room.title}: Join Blind Tier-List (${code}) | Tier Brawl`;
     const description =
       room.phase === 'revealed'
         ? `${room.participants.length} players locked in blind on "${room.title}". View the averaged S–F consensus tier board, superlatives, and wildest hot takes.`
-        : `Join "${room.title}" on Tier Brawl (${room.items.length} items). Rank S–F in secret — zero signup required.`;
+        : `Join "${room.title}" on Tier Brawl (${room.items.length} items). Rank S–F in secret with zero signup required.`;
 
     const jsonLd: Record<string, unknown> = indexable
       ? {
           '@context': 'https://schema.org',
           '@type': 'ItemList',
-          name: `${room.title} — Consensus Tier List`,
+          name: `${room.title}: Consensus Tier List`,
           description,
           url: `${origin}/r/${room.code}`,
           numberOfItems: room.items.length,
@@ -120,7 +120,7 @@ export function buildPageMeta(
     const pack = getStarterPack(soloMatch[1]!);
     if (pack) {
       return {
-        title: `${pack.title} — Solo vs. Global Crowd Tier List | Tier Brawl`,
+        title: `${pack.title}: Solo vs. Global Crowd Tier List | Tier Brawl`,
         description: `Rank ${pack.items.length} ${pack.title} contenders S–F and compare your ballot against global Tier Brawl crowd averages.`,
         canonicalUrl: `${origin}/solo/${pack.slug}`,
         ogImageUrl: `${origin}/api/og/pack/${pack.slug}.png`,
@@ -175,7 +175,7 @@ export function buildPageMeta(
 
   if (cleanPath === '/my-boards') {
     return {
-      title: 'My Boards — Tier Brawl',
+      title: 'My Boards | Tier Brawl',
       description: 'Saved and hosted multiplayer blind tier-list war rooms.',
       canonicalUrl: `${origin}/my-boards`,
       ogImageUrl: `${origin}/api/og/default.png`,
@@ -227,7 +227,7 @@ export function buildPageMeta(
 
   // Default Home
   return {
-    title: 'Tier Brawl — Lock Your Tiers in Secret. Expose the Worst Takes.',
+    title: 'Tier Brawl: Lock Your Tiers in Secret. Expose the Worst Takes.',
     description:
       'Blind multiplayer tier lists with friends. Lock in S–F picks without peeking, then reveal the group consensus and wildest hot takes.',
     canonicalUrl: `${origin}/`,
@@ -495,7 +495,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 </svg>`;
   }
 
-  // Revealed consensus board OG preview — Show S, A, and F for maximum debate contrast!
+  // Revealed consensus board OG preview: show S, A, and F for maximum debate contrast!
   const report = computeConsensusReport(
     room.items,
     room.participants.map((p) => ({
@@ -560,7 +560,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
   ${rowsMarkup}
   <rect x="64" y="472" width="1072" height="96" rx="8" fill="#2A151B" stroke="#FF3B5C" stroke-width="2"/>
   <rect x="64" y="472" width="8" height="96" rx="2" fill="#FF3B5C"/>
-  <text x="92" y="508" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()} — ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
+  <text x="92" y="508" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()}: ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
   <text x="92" y="544" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="22" font-weight="700">${escapeXml(truncateText(hotTake?.callout ?? 'Open the board to compare ballots and vote in the fan poll.', 82))}</text>
 </svg>`;
 }
@@ -602,5 +602,5 @@ export function renderAdsTxt(config: AppConfig): string {
     const pubId = config.adsense.clientId.replace(/^ca-/, '');
     return `google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`;
   }
-  return '# Tier Brawl (tierbrawl.com) ads.txt — configure ADS_TXT_LINE or ADSENSE_CLIENT_ID when AdSense is active\n';
+  return '# Tier Brawl (tierbrawl.com) ads.txt: configure ADS_TXT_LINE or ADSENSE_CLIENT_ID when AdSense is active\n';
 }

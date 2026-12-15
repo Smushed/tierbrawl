@@ -457,7 +457,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   const htmlTemplate = loadFrontendHtmlTemplate(resolvedDistDir);
   const themeInitHash = extractInlineThemeScriptHash(htmlTemplate);
   const cspHeader = buildContentSecurityPolicy(config, themeInitHash ? [themeInitHash] : []);
-  // Ephemeral per-process HMAC secret for local dev tokens — strictly null outside memory-only non-prod local mode
+  // Ephemeral per-process HMAC secret for local dev tokens (strictly null outside memory-only non-prod local mode)
   const localAuthSecret =
     config.authMode === 'local' && !config.isProd && config.storageMode === 'memory'
       ? crypto.randomBytes(32).toString('hex')

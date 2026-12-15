@@ -158,10 +158,10 @@ export function ShareModal({
         )
       : soloComparison
         ? buildSoloDiscordSummary(soloComparison, shareUrl)
-        : `${customPosterInput?.title ?? 'Tier Brawl'} — ${shareUrl}`;
+        : `${customPosterInput?.title ?? 'Tier Brawl'}: ${shareUrl}`;
 
   const headline = room
-    ? `Tier Brawl Consensus: ${room.title} — see who dropped the wildest hot take`
+    ? `Tier Brawl Consensus: ${room.title}. See who dropped the wildest hot take`
     : soloComparison
       ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (Tier Brawl)`
       : `${customPosterInput?.title ?? 'My Tier List'} (Tier Brawl)`;
@@ -187,8 +187,8 @@ export function ShareModal({
     });
     flashStatus(
       ok
-        ? 'PNG poster copied — paste straight into Discord, X, or iMessage.'
-        : 'Clipboard image copy unavailable in this browser — use Download PNG below.'
+        ? 'PNG poster copied. Paste straight into Discord, X, or iMessage.'
+        : 'Clipboard image copy unavailable in this browser. Use Download PNG below.'
     );
   };
 
@@ -323,7 +323,7 @@ export function ShareModal({
         {failedExternalCount > 0 && (
           <p className="field-hint" role="note">
             {failedExternalCount} external image URL{failedExternalCount === 1 ? '' : 's'} blocked
-            browser PNG export — upload or paste images directly to include them.
+            browser PNG export. Upload or paste images directly to include them.
           </p>
         )}
 
