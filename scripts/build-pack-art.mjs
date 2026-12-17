@@ -131,88 +131,29 @@ function wrapLines(text, maxCharsPerLine, maxLines) {
   return lines.slice(0, maxLines);
 }
 
-function hexLuminance(hex) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return 0.5;
-  const n = parseInt(m[1], 16);
-  const chan = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
-}
-
-function highContrastPillInk(hex) {
-  if (hexLuminance(hex) >= 0.28) return hex;
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return '#E2E8F0';
-  const n = parseInt(m[1], 16);
-  const mix = (c) => Math.round(c + (255 - c) * 0.48);
-  const r = mix((n >> 16) & 255);
-  const g = mix((n >> 8) & 255);
-  const b = mix(n & 255);
-  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-
 const FONT_FILES = fs
   .readdirSync(FONT_DIR)
   .filter((f) => f.endsWith('.ttf'))
   .map((f) => path.join(FONT_DIR, f));
 
-const EDITORIAL_PALETTES = {
-  scifi: { bg1: '#0F1E34', bg2: '#08101E', accent: '#38BDF8', inkSub: '#93C5FD' },
-  crime: { bg1: '#2B131B', bg2: '#13090E', accent: '#FF5C72', inkSub: '#FDA4AF' },
-  action: { bg1: '#281A10', bg2: '#130C08', accent: '#FF9642', inkSub: '#FDBA74' },
-  fantasy: { bg1: '#1C1635', bg2: '#0D0A1B', accent: '#F5C542', inkSub: '#FDE68A' },
-  vivid: { bg1: '#0E2622', bg2: '#081412', accent: '#34D399', inkSub: '#6EE7B7' },
-  comedy: { bg1: '#11252D', bg2: '#091419', accent: '#2DD4BF', inkSub: '#99F6E4' },
-  noir: { bg1: '#23132C', bg2: '#100916', accent: '#C084FC', inkSub: '#D8B4FE' },
-  classic: { bg1: '#1A1F30', bg2: '#0C0F19', accent: '#818CF8', inkSub: '#C7D2FE' },
-};
-
-const PALETTE_LIST = Object.values(EDITORIAL_PALETTES);
+const EDITORIAL_PALETTES = [
+  { bg1: '#0F1E34', bg2: '#08101E', accent: '#38BDF8' },
+  { bg1: '#2B131B', bg2: '#13090E', accent: '#FF5C72' },
+  { bg1: '#281A10', bg2: '#130C08', accent: '#FF9642' },
+  { bg1: '#1C1635', bg2: '#0D0A1B', accent: '#F5C542' },
+  { bg1: '#0E2622', bg2: '#081412', accent: '#34D399' },
+  { bg1: '#11252D', bg2: '#091419', accent: '#2DD4BF' },
+  { bg1: '#23132C', bg2: '#100916', accent: '#C084FC' },
+  { bg1: '#1A1F30', bg2: '#0C0F19', accent: '#818CF8' },
+];
 
 function pickEditorialPalette(item, pack) {
-  const sub = (item.subtitle || '').toLowerCase();
-  if (/water|ice|ocean|sci-fi|cyber|space|multiverse|quantum/.test(sub)) return EDITORIAL_PALETTES.scifi;
-  if (/fire|crime|drama|biography|miniseries|spy|sith|dark|snap/.test(sub)) return EDITORIAL_PALETTES.crime;
-  if (/action|thriller|fps|stealth|epic|arcade|racing|football|basketball|skate/.test(sub)) return EDITORIAL_PALETTES.action;
-  if (/fantasy|rpg|open world|adventure|mmo|fighting|hero|superhero|dynasty/.test(sub)) return EDITORIAL_PALETTES.fantasy;
-  if (/grass|animation|anime|sandbox|sim|platformer|cozy|island|summer/.test(sub)) return EDITORIAL_PALETTES.vivid;
-  if (/comedy|sitcom|dramedy|heist/.test(sub)) return EDITORIAL_PALETTES.comedy;
-  if (/horror|mystery|roguelike|metroidvania|puzzle|ghost|magic/.test(sub)) return EDITORIAL_PALETTES.noir;
-  return PALETTE_LIST[hashStr(`${pack.id}:${item.name}`) % PALETTE_LIST.length];
-}
-
-function parseEditorialMeta(item, pack) {
-  const raw = (item.subtitle || '').trim();
-  const parts = raw
-    .split('•')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  let kicker = '';
-  let footer = '';
-  if (parts.length >= 2) {
-    kicker = parts[0].toUpperCase();
-    footer = parts.slice(1).join(' · ').toUpperCase();
-  } else if (parts.length === 1) {
-    kicker = pack.shortTitle.toUpperCase();
-    footer = parts[0].toUpperCase();
-  } else {
-    kicker = pack.shortTitle.toUpperCase();
-    footer = pack.category.toUpperCase();
-  }
-  kicker = kicker.slice(0, 11);
-  footer = footer.length > 23 ? `${footer.slice(0, 22).trimEnd()}…` : footer;
-  const yearMatch = /\b(19|20)(\d{2})\b/.exec(`${item.name} ${raw}`);
-  const watermark = yearMatch ? `'${yearMatch[2]}` : '';
-  return { kicker, footer, watermark };
+  return EDITORIAL_PALETTES[hashStr(`${pack.id}:${item.name}`) % EDITORIAL_PALETTES.length];
 }
 
 function renderBespokePng(item, pack) {
   const h = hashStr(`${pack.id}:${item.name}`);
   const palette = pickEditorialPalette(item, pack);
-  const { kicker, footer, watermark } = parseEditorialMeta(item, pack);
   const rawName = item.name.trim();
   const name =
     rawName.startsWith('"') && rawName.endsWith('"') ? rawName.slice(1, -1).trim() : rawName;
@@ -242,7 +183,7 @@ function renderBespokePng(item, pack) {
   const lines = wrapLines(name, maxChars, maxLines);
   const lineHeight = Math.round(fontSize * 1.14);
   const totalTextH = lines.length * lineHeight;
-  const startY = Math.round(81 - totalTextH / 2 + fontSize * 0.78);
+  const startY = Math.round(80 - totalTextH / 2 + fontSize * 0.78);
 
   // Subtle bottom-right Swiss geometric accent (keeps top-right completely calm for /create icons)
   const geoVariant = h % 3;
@@ -254,10 +195,6 @@ function renderBespokePng(item, pack) {
         ? `<line x1="108" y1="160" x2="160" y2="108" stroke="${palette.accent}" stroke-opacity="0.16" stroke-width="1.5" />
   <line x1="124" y1="160" x2="160" y2="124" stroke="${palette.accent}" stroke-opacity="0.12" stroke-width="1.5" />`
         : `<rect x="122" y="114" width="44" height="44" rx="4" fill="none" stroke="${palette.accent}" stroke-opacity="0.14" stroke-width="1.5" />`;
-
-  const watermarkMarkup = watermark
-    ? `<text x="151" y="122" text-anchor="end" fill="${palette.accent}" fill-opacity="0.12" font-family="Bricolage Grotesque" font-size="40" font-weight="800">${escapeXml(watermark)}</text>`
-    : '';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
   <defs>
@@ -273,17 +210,13 @@ function renderBespokePng(item, pack) {
   <rect width="160" height="160" fill="url(#bg)" />
   <rect width="160" height="160" fill="url(#glow)" />
   ${geoMarkup}
-  ${watermarkMarkup}
   <rect x="0" y="0" width="5" height="160" fill="${palette.accent}" />
-  <text x="15" y="24" text-anchor="start" fill="${palette.accent}" font-family="IBM Plex Mono" font-size="10.5" font-weight="700" letter-spacing="0.6">${escapeXml(kicker)}</text>
   ${lines
     .map(
       (line, idx) =>
         `<text x="15" y="${startY + idx * lineHeight}" text-anchor="start" fill="#F8FAFC" font-family="Bricolage Grotesque" font-size="${fontSize}" font-weight="800">${escapeXml(line)}</text>`
     )
     .join('\n  ')}
-  <rect x="15" y="130" width="130" height="1" fill="#F8FAFC" fill-opacity="0.15" />
-  <text x="15" y="146" text-anchor="start" fill="${palette.inkSub}" font-family="IBM Plex Mono" font-size="8.6" font-weight="700" letter-spacing="0.3">${escapeXml(footer)}</text>
 </svg>`;
 
   const resvg = new Resvg(svg, {
@@ -543,6 +476,7 @@ async function main() {
   const existingOriginalIds = overwriteOriginalArt ? new Set() : loadExistingOriginalArtIds();
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const forceAll = process.argv.includes('--force');
+  const editorialOnly = process.argv.includes('--editorial-only');
 
   // Preserve already-generated assets when running with --only-pack=<id>
   const onlyPackArg = process.argv.find((a) => a.startsWith('--only-pack='));
@@ -594,14 +528,19 @@ async function main() {
     }
   }
 
-  const itemsNeedingWikiLookup = allItems.filter(
-    ({ pack, item }) => pack.artStyle !== 'editorial' && !existingEntriesByItemId.has(item.id)
-  );
+  const itemsNeedingWikiLookup = editorialOnly
+    ? []
+    : allItems.filter(
+        ({ pack, item }) => pack.artStyle !== 'editorial' && !existingEntriesByItemId.has(item.id)
+      );
 
   console.log(
     `Checking Wikimedia Commons free licenses for ${itemsNeedingWikiLookup.length} pack items (${existingEntriesByItemId.size} verified tiles preserved)…`
   );
-  const verifiedMap = await fetchFreeWikimediaCandidateBatch(itemsNeedingWikiLookup);
+  const verifiedMap =
+    itemsNeedingWikiLookup.length > 0
+      ? await fetchFreeWikimediaCandidateBatch(itemsNeedingWikiLookup)
+      : new Map();
   console.log(`Verified ${verifiedMap.size} free-licensed Wikimedia Commons assets.`);
 
   const manifest = {};

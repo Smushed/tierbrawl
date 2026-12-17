@@ -93,7 +93,6 @@ export function ItemTile({
 
   const tooltipTitle = [
     item.name,
-    item.subtitle ? `· ${item.subtitle}` : null,
     scoreLabel ? `(${scoreLabel})` : null,
     diffLabel ? (diffKind === 'custom' ? '[Custom: no crowd baseline]' : `[${diffLabel}]`) : null,
     badge === 'WARZONE' ? 'WAR ZONE' : badge === 'UNANIMOUS' ? 'UNANIMOUS' : null,

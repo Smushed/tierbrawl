@@ -34,7 +34,7 @@ const LOCAL_ENTRIES: LocalEntry[] = (() => {
       list.push({
         name: it.name,
         lower,
-        subtitle: it.subtitle ? `${p.shortTitle} · ${it.subtitle}` : p.shortTitle,
+        subtitle: p.shortTitle,
         imageUrl: it.imageUrl,
         imageFit: it.imageFit,
       });

@@ -51,7 +51,7 @@ for (const pack of STARTER_PACKS) {
     LOCAL_INDEX.push({
       name: item.name,
       lower: key,
-      subtitle: item.subtitle ? `${pack.shortTitle} • ${item.subtitle}` : pack.shortTitle,
+      subtitle: pack.shortTitle,
       wikiTitle,
       wikiLower: wikiTitle.toLowerCase(),
       staticImageUrl: item.imageUrl,
