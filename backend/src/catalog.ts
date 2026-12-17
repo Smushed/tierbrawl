@@ -4,6 +4,31 @@ import type { CatalogSuggestion } from '../../shared/types.js';
 import { LruCache } from './cache.js';
 
 const WIKI_USER_AGENT = 'TierBrawl/1.0 (https://tierbrawl.com; smushedcode@gmail.com)';
+const FREE_COMMONS_LICENSE_RE =
+  /^(?:public domain|cc0|cc[- ]?by(?:[- ]?sa)?|pd[- ]|gfdl|mit|bsd|apache|gpl|lgpl|free art|fal|attribution|copyrighted free use)/i;
+const BLOCKED_COMMONS_LICENSE_RE = /non-free|fair use|all rights reserved|unknown|restricted/i;
+
+function stripHtmlTags(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isFreeCommonsMetadata(extmetadata?: Record<string, { value?: string }>): boolean {
+  if (!extmetadata) return false;
+  const licenseShort = stripHtmlTags(extmetadata.LicenseShortName?.value);
+  const usageTerms = stripHtmlTags(extmetadata.UsageTerms?.value);
+  const nonFree = String(extmetadata.NonFree?.value ?? '').toLowerCase() === 'true';
+  if (
+    nonFree ||
+    BLOCKED_COMMONS_LICENSE_RE.test(licenseShort) ||
+    BLOCKED_COMMONS_LICENSE_RE.test(usageTerms)
+  ) {
+    return false;
+  }
+  return FREE_COMMONS_LICENSE_RE.test(licenseShort);
+}
 
 interface LocalIndexEntry {
   name: string;
@@ -120,7 +145,12 @@ interface MediaWikiQueryResponse {
         description?: string;
         thumbnail?: { source?: string };
         images?: Array<{ title?: string }>;
-        imageinfo?: Array<{ thumburl?: string; url?: string; mime?: string }>;
+        imageinfo?: Array<{
+          thumburl?: string;
+          url?: string;
+          mime?: string;
+          extmetadata?: Record<string, { value?: string }>;
+        }>;
       }
     >;
   };
@@ -153,7 +183,7 @@ export async function suggestFromCatalogAndWiki(query: string): Promise<CatalogS
       gpssearch: trimmed,
       gpslimit: '7',
       prop: 'pageimages|description',
-      pilicense: 'any',
+      pilicense: 'free',
       piprop: 'thumbnail',
       pithumbsize: '160',
       redirects: '1',
@@ -309,12 +339,13 @@ async function resolveWikiFallbackLogoImages(
     format: 'json',
     titles: Array.from(uniqueFiles).join('|'),
     prop: 'imageinfo',
-    iiprop: 'url|mime',
+    iiprop: 'url|mime|extmetadata',
     iiurlwidth: '240',
   });
 
+  // Strictly verify against Wikimedia Commons free-license metadata (zero fair-use leaks)
   const infoData = (await fetchJsonWithTimeout(
-    `https://en.wikipedia.org/w/api.php?${infoParams.toString()}`,
+    `https://commons.wikimedia.org/w/api.php?${infoParams.toString()}`,
     4_500
   )) as MediaWikiQueryResponse | null;
 
@@ -324,7 +355,8 @@ async function resolveWikiFallbackLogoImages(
   for (const page of Object.values(infoData.query.pages)) {
     const fTitle = page.title;
     const info = page.imageinfo?.[0];
-    if (!fTitle || !info) continue;
+    if (!fTitle || page.missing !== undefined || !info) continue;
+    if (!isFreeCommonsMetadata(info.extmetadata)) continue;
     // Prefer rasterized thumburl (especially for File:*.svg so browsers & canvas receive crisp PNG!)
     const candidate = cleanWikiImageUrl(info.thumburl) ?? cleanWikiImageUrl(info.url);
     if (candidate) {
@@ -361,7 +393,7 @@ async function resolveWikiBatchTitles(
     format: 'json',
     titles: sanitizedPairs.map((p) => p.safe).join('|'),
     prop: 'pageimages',
-    pilicense: 'any',
+    pilicense: 'free',
     piprop: 'thumbnail',
     pithumbsize: '240',
     redirects: '1',
@@ -532,7 +564,7 @@ export async function searchCatalogImages(
     gsrsearch: q,
     gsrlimit: '10',
     prop: 'pageimages',
-    pilicense: 'any',
+    pilicense: 'free',
     piprop: 'thumbnail',
     pithumbsize: '240',
   });
@@ -541,11 +573,11 @@ export async function searchCatalogImages(
     action: 'query',
     format: 'json',
     generator: 'search',
-    gsrsearch: `${q} logo OR poster OR icon OR photo`,
+    gsrsearch: `${q} logo OR photo OR icon`,
     gsrnamespace: '6',
     gsrlimit: '10',
     prop: 'imageinfo',
-    iiprop: 'url|mime',
+    iiprop: 'url|mime|extmetadata',
     iiurlwidth: '240',
   });
 
@@ -569,7 +601,7 @@ export async function searchCatalogImages(
       const title = page.title ?? '';
       if (EXCLUDED_WIKI_FILE_RE.test(title)) continue;
       const info = page.imageinfo?.[0];
-      if (!info) continue;
+      if (!info || !isFreeCommonsMetadata(info.extmetadata)) continue;
       const url = cleanWikiImageUrl(info.thumburl) ?? cleanWikiImageUrl(info.url);
       if (url && !seenUrls.has(url)) {
         seenUrls.add(url);

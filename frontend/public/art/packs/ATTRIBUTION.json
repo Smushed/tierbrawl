@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-12-17T03:40:57.879Z",
+  "generatedAt": "2026-12-17T04:01:59.191Z",
   "totalItems": 634,
-  "wikimediaCommonsFreeCount": 390,
-  "originalIllustrationCount": 68,
-  "bespokeEditorialCount": 176,
+  "wikimediaCommonsFreeCount": 444,
+  "originalIllustrationCount": 0,
+  "bespokeEditorialCount": 190,
   "items": [
     {
       "itemId": "all-time-movies-alien-22",
       "packId": "all-time-movies",
       "name": "Alien",
       "asset": "/art/packs/all-time-movies/alien.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -18,7 +18,7 @@
       "packId": "all-time-movies",
       "name": "Back to the Future",
       "asset": "/art/packs/all-time-movies/back-to-the-future.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -26,7 +26,7 @@
       "packId": "all-time-movies",
       "name": "Everything Everywhere All at Once",
       "asset": "/art/packs/all-time-movies/everything-everywhere-all-at-once.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -34,7 +34,7 @@
       "packId": "all-time-movies",
       "name": "Fight Club",
       "asset": "/art/packs/all-time-movies/fight-club.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -42,7 +42,7 @@
       "packId": "all-time-movies",
       "name": "Gladiator",
       "asset": "/art/packs/all-time-movies/gladiator.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -50,7 +50,7 @@
       "packId": "all-time-movies",
       "name": "Goodfellas",
       "asset": "/art/packs/all-time-movies/goodfellas.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -58,7 +58,7 @@
       "packId": "all-time-movies",
       "name": "Inception",
       "asset": "/art/packs/all-time-movies/inception.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -66,7 +66,7 @@
       "packId": "all-time-movies",
       "name": "Interstellar",
       "asset": "/art/packs/all-time-movies/interstellar.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -74,18 +74,15 @@
       "packId": "all-time-movies",
       "name": "Jaws",
       "asset": "/art/packs/all-time-movies/jaws.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Jaws movie poster.jpg",
-      "license": "Public domain",
-      "author": "Roger Kastel",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jaws_movie_poster.jpg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "all-time-movies-jurassic-park-12",
       "packId": "all-time-movies",
       "name": "Jurassic Park",
       "asset": "/art/packs/all-time-movies/jurassic-park.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -93,7 +90,7 @@
       "packId": "all-time-movies",
       "name": "LOTR: Return of the King",
       "asset": "/art/packs/all-time-movies/lotr-return-of-the-king.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -101,7 +98,7 @@
       "packId": "all-time-movies",
       "name": "Mad Max: Fury Road",
       "asset": "/art/packs/all-time-movies/mad-max-fury-road.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -109,7 +106,7 @@
       "packId": "all-time-movies",
       "name": "No Country for Old Men",
       "asset": "/art/packs/all-time-movies/no-country-for-old-men.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -117,7 +114,7 @@
       "packId": "all-time-movies",
       "name": "Oppenheimer",
       "asset": "/art/packs/all-time-movies/oppenheimer.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -125,7 +122,7 @@
       "packId": "all-time-movies",
       "name": "Parasite",
       "asset": "/art/packs/all-time-movies/parasite.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -133,7 +130,7 @@
       "packId": "all-time-movies",
       "name": "Pulp Fiction",
       "asset": "/art/packs/all-time-movies/pulp-fiction.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -141,7 +138,7 @@
       "packId": "all-time-movies",
       "name": "Shrek 2",
       "asset": "/art/packs/all-time-movies/shrek-2.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -149,7 +146,7 @@
       "packId": "all-time-movies",
       "name": "Spider-Man: Into the Spider-Verse",
       "asset": "/art/packs/all-time-movies/spider-man-into-the-spider-verse.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -157,7 +154,7 @@
       "packId": "all-time-movies",
       "name": "Spirited Away",
       "asset": "/art/packs/all-time-movies/spirited-away.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -165,7 +162,7 @@
       "packId": "all-time-movies",
       "name": "Superbad",
       "asset": "/art/packs/all-time-movies/superbad.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -173,7 +170,7 @@
       "packId": "all-time-movies",
       "name": "The Dark Knight",
       "asset": "/art/packs/all-time-movies/the-dark-knight.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -181,7 +178,7 @@
       "packId": "all-time-movies",
       "name": "The Empire Strikes Back",
       "asset": "/art/packs/all-time-movies/the-empire-strikes-back.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -189,7 +186,7 @@
       "packId": "all-time-movies",
       "name": "The Godfather",
       "asset": "/art/packs/all-time-movies/the-godfather.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -197,7 +194,7 @@
       "packId": "all-time-movies",
       "name": "The Matrix",
       "asset": "/art/packs/all-time-movies/the-matrix.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -205,7 +202,7 @@
       "packId": "all-time-movies",
       "name": "The Shawshank Redemption",
       "asset": "/art/packs/all-time-movies/the-shawshank-redemption.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -213,7 +210,7 @@
       "packId": "all-time-movies",
       "name": "The Social Network",
       "asset": "/art/packs/all-time-movies/the-social-network.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -221,7 +218,7 @@
       "packId": "all-time-movies",
       "name": "Toy Story",
       "asset": "/art/packs/all-time-movies/toy-story.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -229,7 +226,7 @@
       "packId": "all-time-movies",
       "name": "Whiplash",
       "asset": "/art/packs/all-time-movies/whiplash.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -248,8 +245,11 @@
       "packId": "all-time-sports-moments",
       "name": "28-3 Patriots Comeback",
       "asset": "/art/packs/all-time-sports-moments/28-3-patriots-comeback.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Julian Edelman 2019 (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "AlexanderJonesi",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Julian_Edelman_2019_(cropped).jpg"
     },
     {
       "itemId": "all-time-sports-moments-aguerooooo-93-20-13",
@@ -278,16 +278,22 @@
       "packId": "all-time-sports-moments",
       "name": "David Tyree Helmet Catch",
       "asset": "/art/packs/all-time-sports-moments/david-tyree-helmet-catch.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Tyree Head Catch (2245527996) (cropped).jpg",
+      "license": "CC BY 2.0",
+      "author": "Ted Kerwin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tyree_Head_Catch_(2245527996)_(cropped).jpg"
     },
     {
       "itemId": "all-time-sports-moments-kawhi-four-bounce-buzzer-beater-9",
       "packId": "all-time-sports-moments",
       "name": "Kawhi Four-Bounce Buzzer Beater",
       "asset": "/art/packs/all-time-sports-moments/kawhi-four-bounce-buzzer-beater.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Kawhi Leonard (7440607) (cropped).jpg",
+      "license": "Public domain",
+      "author": "U.S. Marine Corps photo by Lance Cpl. Mhecaela J. Watts",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kawhi_Leonard_(7440607)_(cropped).jpg"
     },
     {
       "itemId": "all-time-sports-moments-kirk-gibson-pinch-hit-hr-16",
@@ -305,8 +311,11 @@
       "packId": "all-time-sports-moments",
       "name": "LeBron \"Blocked by James\" (2016)",
       "asset": "/art/packs/all-time-sports-moments/lebron-blocked-by-james-2016.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:LeBron James (51959977144) (cropped2).jpg",
+      "license": "CC BY 2.0",
+      "author": "Erik Drost",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:LeBron_James_(51959977144)_(cropped2).jpg"
     },
     {
       "itemId": "all-time-sports-moments-leicester-city-2016-title-10",
@@ -324,16 +333,22 @@
       "packId": "all-time-sports-moments",
       "name": "Malcolm Butler Goal-Line INT",
       "asset": "/art/packs/all-time-sports-moments/malcolm-butler-goal-line-int.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Malcolm Butler (American football).JPG",
+      "license": "CC BY 3.0",
+      "author": "Jeffrey Beall",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Malcolm_Butler_(American_football).JPG"
     },
     {
       "itemId": "all-time-sports-moments-michael-jordan-last-shot-1998-3",
       "packId": "all-time-sports-moments",
       "name": "Michael Jordan Last Shot (1998)",
       "asset": "/art/packs/all-time-sports-moments/michael-jordan-last-shot-1998.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Michael Jordan in 2014.jpg",
+      "license": "Public domain",
+      "author": "DOD photo by D. Myles Cullen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Michael_Jordan_in_2014.jpg"
     },
     {
       "itemId": "all-time-sports-moments-minneapolis-miracle-15",
@@ -373,16 +388,22 @@
       "packId": "all-time-sports-moments",
       "name": "Ray Allen Corner Three (2013)",
       "asset": "/art/packs/all-time-sports-moments/ray-allen-corner-three-2013.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Ray Allen 161208-A-HE359-046 (31482070191).jpg",
+      "license": "CC BY 2.0",
+      "author": "7th Army Training Command from Grafenwoehr, Germany",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ray_Allen_161208-A-HE359-046_(31482070191).jpg"
     },
     {
       "itemId": "all-time-sports-moments-tiger-woods-2019-masters-12",
       "packId": "all-time-sports-moments",
       "name": "Tiger Woods 2019 Masters",
       "asset": "/art/packs/all-time-sports-moments/tiger-woods-2019-masters.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:President Donald Trump hosts a reception honoring Black History Month (54341713089) (cropped).jpg",
+      "license": "Public domain",
+      "author": "The White House",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:President_Donald_Trump_hosts_a_reception_honoring_Black_History_Month_(54341713089)_(cropped).jpg"
     },
     {
       "itemId": "all-time-sports-moments-usain-bolt-9-58s-world-record-11",
@@ -1390,128 +1411,176 @@
       "packId": "excuses-for-being-late",
       "name": "\"Couldn't find parking\"",
       "asset": "/art/packs/excuses-for-being-late/couldn-t-find-parking.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Parked cars on street.jpg",
+      "license": "Public domain",
+      "author": "Unknown author Unknown author",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Parked_cars_on_street.jpg"
     },
     {
       "itemId": "excuses-for-being-late-dog-threw-up-right-at-the-door-5",
       "packId": "excuses-for-being-late",
       "name": "\"Dog threw up right at the door\"",
       "asset": "/art/packs/excuses-for-being-late/dog-threw-up-right-at-the-door.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Golden Retriever Dukedestiny01 drvd.jpg",
+      "license": "Public domain",
+      "author": "Dukedestiny01.jpg : \"Janneke Vreugdenhil\" derivative work: Anka Friedrich ([[User talk:Ankaaswe Trix Friedrich| talk ]])",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg"
     },
     {
       "itemId": "excuses-for-being-late-got-stuck-behind-a-school-bus-7",
       "packId": "excuses-for-being-late",
       "name": "\"Got stuck behind a school bus\"",
       "asset": "/art/packs/excuses-for-being-late/got-stuck-behind-a-school-bus.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:IC CE school bus (shortened chassis).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Atomic Taco",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:IC_CE_school_bus_(shortened_chassis).jpg"
     },
     {
       "itemId": "excuses-for-being-late-gps-took-me-a-weird-route-8",
       "packId": "excuses-for-being-late",
       "name": "\"GPS took me a weird route\"",
       "asset": "/art/packs/excuses-for-being-late/gps-took-me-a-weird-route.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Gosmore in berlin with winCE on transonic 6000.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Erik Streb",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gosmore_in_berlin_with_winCE_on_transonic_6000.jpg"
     },
     {
       "itemId": "excuses-for-being-late-had-to-stop-for-gas-10",
       "packId": "excuses-for-being-late",
       "name": "\"Had to stop for gas\"",
       "asset": "/art/packs/excuses-for-being-late/had-to-stop-for-gas.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:WaynePump-sm.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Aaron Lawrence at English Wikipedia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:WaynePump-sm.jpg"
     },
     {
       "itemId": "excuses-for-being-late-had-to-take-a-work-slack-9",
       "packId": "excuses-for-being-late",
       "name": "\"Had to take a work Slack\"",
       "asset": "/art/packs/excuses-for-being-late/had-to-take-a-work-slack.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Laptop collage.jpg",
+      "license": "CC BY 2.0",
+      "author": "Top left: Premeditated Top right: Tom Page Bottom left and right: Maurizio Pesce",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Laptop_collage.jpg"
     },
     {
       "itemId": "excuses-for-being-late-i-m-5-mins-away-still-in-shower-16",
       "packId": "excuses-for-being-late",
       "name": "\"I'm 5 mins away\" (still in shower)",
       "asset": "/art/packs/excuses-for-being-late/i-m-5-mins-away-still-in-shower.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:IMG Duschender.jpg",
+      "license": "CC0",
+      "author": "Mitumial",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:IMG_Duschender.jpg"
     },
     {
       "itemId": "excuses-for-being-late-lost-my-keys-11",
       "packId": "excuses-for-being-late",
       "name": "\"Lost my keys\"",
       "asset": "/art/packs/excuses-for-being-late/lost-my-keys.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Car Keys.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Mpelletier1",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Car_Keys.jpg"
     },
     {
       "itemId": "excuses-for-being-late-my-alarm-didn-t-go-off-13",
       "packId": "excuses-for-being-late",
       "name": "\"My alarm didn't go off\"",
       "asset": "/art/packs/excuses-for-being-late/my-alarm-didn-t-go-off.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:2010-07-20 Black windup alarm clock face.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Sun Ladder",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2010-07-20_Black_windup_alarm_clock_face.jpg"
     },
     {
       "itemId": "excuses-for-being-late-no-excuse-i-just-lagged-6",
       "packId": "excuses-for-being-late",
       "name": "\"No excuse, I just lagged\"",
       "asset": "/art/packs/excuses-for-being-late/no-excuse-i-just-lagged.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Snail.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Geierunited",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Snail.jpg"
     },
     {
       "itemId": "excuses-for-being-late-outfit-crisis-15",
       "packId": "excuses-for-being-late",
       "name": "\"Outfit crisis\"",
       "asset": "/art/packs/excuses-for-being-late/outfit-crisis.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Wire-and-Wooden-CoatHangers.JPG",
+      "license": "Public domain",
+      "author": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Wire-and-Wooden-CoatHangers.JPG"
     },
     {
       "itemId": "excuses-for-being-late-phone-died-didn-t-see-address-14",
       "packId": "excuses-for-being-late",
       "name": "\"Phone died, didn't see address\"",
       "asset": "/art/packs/excuses-for-being-late/phone-died-didn-t-see-address.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Mobile Phone Evolution 1992 - 2014.jpg",
+      "license": "Public domain",
+      "author": "Jojhnjoy",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mobile_Phone_Evolution_1992_-_2014.jpg"
     },
     {
       "itemId": "excuses-for-being-late-thought-it-started-at-7-30-12",
       "packId": "excuses-for-being-late",
       "name": "\"Thought it started at 7:30\"",
       "asset": "/art/packs/excuses-for-being-late/thought-it-started-at-7-30.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Digital-clock-alarm.jpg",
+      "license": "Public domain",
+      "author": "Tysto",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Digital-clock-alarm.jpg"
     },
     {
       "itemId": "excuses-for-being-late-traffic-was-insane-1",
       "packId": "excuses-for-being-late",
       "name": "\"Traffic was insane\"",
       "asset": "/art/packs/excuses-for-being-late/traffic-was-insane.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:World Class Traffic Jam 2 (7454479488).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "joiseyshowaa from Freehold, NJ, USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:World_Class_Traffic_Jam_2_(7454479488).jpg"
     },
     {
       "itemId": "excuses-for-being-late-train-subway-got-delayed-2",
       "packId": "excuses-for-being-late",
       "name": "\"Train / subway got delayed\"",
       "asset": "/art/packs/excuses-for-being-late/train-subway-got-delayed.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Seoul-metro-2009-20180916-103548.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "LERK",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seoul-metro-2009-20180916-103548.jpg"
     },
     {
       "itemId": "excuses-for-being-late-work-call-ran-over-3",
       "packId": "excuses-for-being-late",
       "name": "\"Work call ran over\"",
       "asset": "/art/packs/excuses-for-being-late/work-call-ran-over.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Teliris VL Modular.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Fuelrefuel",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Teliris_VL_Modular.JPG"
     },
     {
       "itemId": "fast-food-chains-arby-s-22",
@@ -1826,7 +1895,7 @@
       "packId": "greatest-video-games",
       "name": "Baldur's Gate 3",
       "asset": "/art/packs/greatest-video-games/baldur-s-gate-3.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1834,7 +1903,7 @@
       "packId": "greatest-video-games",
       "name": "BioShock",
       "asset": "/art/packs/greatest-video-games/bioshock.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1842,7 +1911,7 @@
       "packId": "greatest-video-games",
       "name": "Call of Duty 4: Modern Warfare",
       "asset": "/art/packs/greatest-video-games/call-of-duty-4-modern-warfare.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1850,7 +1919,7 @@
       "packId": "greatest-video-games",
       "name": "Chrono Trigger",
       "asset": "/art/packs/greatest-video-games/chrono-trigger.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1858,7 +1927,7 @@
       "packId": "greatest-video-games",
       "name": "Counter-Strike",
       "asset": "/art/packs/greatest-video-games/counter-strike.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1866,7 +1935,7 @@
       "packId": "greatest-video-games",
       "name": "Dark Souls",
       "asset": "/art/packs/greatest-video-games/dark-souls.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1874,7 +1943,7 @@
       "packId": "greatest-video-games",
       "name": "Elden Ring",
       "asset": "/art/packs/greatest-video-games/elden-ring.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1882,7 +1951,7 @@
       "packId": "greatest-video-games",
       "name": "God of War (2018)",
       "asset": "/art/packs/greatest-video-games/god-of-war-2018.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1890,7 +1959,7 @@
       "packId": "greatest-video-games",
       "name": "Grand Theft Auto V",
       "asset": "/art/packs/greatest-video-games/grand-theft-auto-v.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1898,7 +1967,7 @@
       "packId": "greatest-video-games",
       "name": "Hades",
       "asset": "/art/packs/greatest-video-games/hades.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1906,7 +1975,7 @@
       "packId": "greatest-video-games",
       "name": "Half-Life 2",
       "asset": "/art/packs/greatest-video-games/half-life-2.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1914,7 +1983,7 @@
       "packId": "greatest-video-games",
       "name": "Halo 3",
       "asset": "/art/packs/greatest-video-games/halo-3.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1922,7 +1991,7 @@
       "packId": "greatest-video-games",
       "name": "Hollow Knight",
       "asset": "/art/packs/greatest-video-games/hollow-knight.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1930,7 +1999,7 @@
       "packId": "greatest-video-games",
       "name": "Mario Kart 8 Deluxe",
       "asset": "/art/packs/greatest-video-games/mario-kart-8-deluxe.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1938,7 +2007,7 @@
       "packId": "greatest-video-games",
       "name": "Mass Effect 2",
       "asset": "/art/packs/greatest-video-games/mass-effect-2.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1946,7 +2015,7 @@
       "packId": "greatest-video-games",
       "name": "Metal Gear Solid",
       "asset": "/art/packs/greatest-video-games/metal-gear-solid.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1954,7 +2023,7 @@
       "packId": "greatest-video-games",
       "name": "Minecraft",
       "asset": "/art/packs/greatest-video-games/minecraft.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1962,7 +2031,7 @@
       "packId": "greatest-video-games",
       "name": "Portal 2",
       "asset": "/art/packs/greatest-video-games/portal-2.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1970,7 +2039,7 @@
       "packId": "greatest-video-games",
       "name": "Red Dead Redemption 2",
       "asset": "/art/packs/greatest-video-games/red-dead-redemption-2.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1978,7 +2047,7 @@
       "packId": "greatest-video-games",
       "name": "Skyrim",
       "asset": "/art/packs/greatest-video-games/skyrim.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1986,7 +2055,7 @@
       "packId": "greatest-video-games",
       "name": "Stardew Valley",
       "asset": "/art/packs/greatest-video-games/stardew-valley.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -1994,7 +2063,7 @@
       "packId": "greatest-video-games",
       "name": "Super Mario 64",
       "asset": "/art/packs/greatest-video-games/super-mario-64.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -2002,7 +2071,7 @@
       "packId": "greatest-video-games",
       "name": "Super Smash Bros. Melee",
       "asset": "/art/packs/greatest-video-games/super-smash-bros-melee.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -2010,18 +2079,15 @@
       "packId": "greatest-video-games",
       "name": "Tetris",
       "asset": "/art/packs/greatest-video-games/tetris.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Tetris logo 2019.svg",
-      "license": "Public domain",
-      "author": "The Tetris Company",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tetris_logo_2019.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "greatest-video-games-the-last-of-us-16",
       "packId": "greatest-video-games",
       "name": "The Last of Us",
       "asset": "/art/packs/greatest-video-games/the-last-of-us.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -2029,18 +2095,15 @@
       "packId": "greatest-video-games",
       "name": "The Witcher 3: Wild Hunt",
       "asset": "/art/packs/greatest-video-games/the-witcher-3-wild-hunt.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:The Witcher 3 - Standard Edition Unboxing (Official Trailer) cover.jpg",
-      "license": "CC BY 3.0",
-      "author": "BANDAI NAMCO Entertainment Europe",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_Witcher_3_-_Standard_Edition_Unboxing_(Official_Trailer)_cover.jpg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "greatest-video-games-world-of-warcraft-25",
       "packId": "greatest-video-games",
       "name": "World of Warcraft",
       "asset": "/art/packs/greatest-video-games/world-of-warcraft.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -2048,7 +2111,7 @@
       "packId": "greatest-video-games",
       "name": "Zelda: Breath of the Wild",
       "asset": "/art/packs/greatest-video-games/zelda-breath-of-the-wild.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -2155,8 +2218,11 @@
       "packId": "ice-cream-flavors",
       "name": "Moose Tracks",
       "asset": "/art/packs/ice-cream-flavors/moose-tracks.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Vanilla Ice Cream Cone at Camp Manitoulin.jpg",
+      "license": "CC BY 2.0",
+      "author": "Steven Depolo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vanilla_Ice_Cream_Cone_at_Camp_Manitoulin.jpg"
     },
     {
       "itemId": "ice-cream-flavors-neapolitan-16",
@@ -2450,8 +2516,11 @@
       "packId": "mlb-ballparks",
       "name": "Coors Field",
       "asset": "/art/packs/mlb-ballparks/coors-field.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Coors Field July 2015.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Thelastcanadian",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Coors_Field_July_2015.jpg"
     },
     {
       "itemId": "mlb-ballparks-dodger-stadium-7",
@@ -3798,11 +3867,8 @@
       "packId": "nintendo-franchises",
       "name": "Donkey Kong",
       "asset": "/art/packs/nintendo-franchises/donkey-kong.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Donkey Kong 2024 logo.png",
-      "license": "Public domain",
-      "author": "Nintendo",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Donkey_Kong_2024_logo.png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-earthbound-mother-16",
@@ -3833,11 +3899,8 @@
       "packId": "nintendo-franchises",
       "name": "Kirby",
       "asset": "/art/packs/nintendo-franchises/kirby.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Kirby blue and yellow logo.png",
-      "license": "Public domain",
-      "author": "PAL and Nintendo",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kirby_blue_and_yellow_logo.png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-luigi-s-mansion-14",
@@ -3860,11 +3923,8 @@
       "packId": "nintendo-franchises",
       "name": "Mario Party",
       "asset": "/art/packs/nintendo-franchises/mario-party.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Logo Mario Party.svg",
-      "license": "Public domain",
-      "author": "Nintendo - Japanese multinational video game and consumer electronics company Vectorization: Mrmw",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Logo_Mario_Party.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-metroid-6",
@@ -3887,22 +3947,16 @@
       "packId": "nintendo-franchises",
       "name": "Pokémon",
       "asset": "/art/packs/nintendo-franchises/pok-mon.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-splatoon-15",
       "packId": "nintendo-franchises",
       "name": "Splatoon",
       "asset": "/art/packs/nintendo-franchises/splatoon.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Splatoon monochrome logo.svg",
-      "license": "Public domain",
-      "author": "Nintendo Co., Ltd.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Splatoon_monochrome_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-star-fox-17",
@@ -3933,11 +3987,8 @@
       "packId": "nintendo-franchises",
       "name": "The Legend of Zelda",
       "asset": "/art/packs/nintendo-franchises/the-legend-of-zelda.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Zelda 2017.svg",
-      "license": "Public domain",
-      "author": "Nintendo",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zelda_2017.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "nintendo-franchises-xenoblade-chronicles-13",
@@ -4371,128 +4422,176 @@
       "packId": "product-roadmap-triage",
       "name": "AI Copilot Quick Actions",
       "asset": "/art/packs/product-roadmap-triage/ai-copilot-quick-actions.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:HONDA ASIMO.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gnsin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:HONDA_ASIMO.jpg"
     },
     {
       "itemId": "product-roadmap-triage-api-rate-limiting-abuse-controls-3",
       "packId": "product-roadmap-triage",
       "name": "API Rate-Limiting & Abuse Controls",
       "asset": "/art/packs/product-roadmap-triage/api-rate-limiting-abuse-controls.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:STOP sign.jpg",
+      "license": "CC BY 3.0",
+      "author": "Bidgee",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:STOP_sign.jpg"
     },
     {
       "itemId": "product-roadmap-triage-automated-e2e-ci-pipeline-4",
       "packId": "product-roadmap-triage",
       "name": "Automated E2E CI Pipeline",
       "asset": "/art/packs/product-roadmap-triage/automated-e2e-ci-pipeline.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:TestingCup-Polish-Championship-in-Software-Testing-Katowice-2016.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Radosław Smilgin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:TestingCup-Polish-Championship-in-Software-Testing-Katowice-2016.jpg"
     },
     {
       "itemId": "product-roadmap-triage-csv-webhook-data-exports-13",
       "packId": "product-roadmap-triage",
       "name": "CSV / Webhook Data Exports",
       "asset": "/art/packs/product-roadmap-triage/csv-webhook-data-exports.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:LibreOffice Calc 6.4.png",
+      "license": "CC BY-SA 4.0",
+      "author": "Jasozh",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:LibreOffice_Calc_6.4.png"
     },
     {
       "itemId": "product-roadmap-triage-custom-role-permissions-rbac-11",
       "packId": "product-roadmap-triage",
       "name": "Custom Role Permissions (RBAC)",
       "asset": "/art/packs/product-roadmap-triage/custom-role-permissions-rbac.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Rumsdörr, Rica Talk Hotel.jpg",
+      "license": "Public domain",
+      "author": "Wolfgangus Mozart",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rumsd%C3%B6rr,_Rica_Talk_Hotel.jpg"
     },
     {
       "itemId": "product-roadmap-triage-dark-mode-polish-accessibility-14",
       "packId": "product-roadmap-triage",
       "name": "Dark Mode Polish & Accessibility",
       "asset": "/art/packs/product-roadmap-triage/dark-mode-polish-accessibility.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Linear RGB color wheel.png",
+      "license": "CC0",
+      "author": "8-leaf clover",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Linear_RGB_color_wheel.png"
     },
     {
       "itemId": "product-roadmap-triage-legacy-tech-debt-paydown-10",
       "packId": "product-roadmap-triage",
       "name": "Legacy Tech Debt Paydown",
       "asset": "/art/packs/product-roadmap-triage/legacy-tech-debt-paydown.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Floppy disk 2009 G1.jpg",
+      "license": "Public domain",
+      "author": "George Chernilevsky",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Floppy_disk_2009_G1.jpg"
     },
     {
       "itemId": "product-roadmap-triage-mobile-performance-core-web-vitals-2",
       "packId": "product-roadmap-triage",
       "name": "Mobile Performance & Core Web Vitals",
       "asset": "/art/packs/product-roadmap-triage/mobile-performance-core-web-vitals.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:IPhone 18 Pro Vector.svg",
+      "license": "CC BY-SA 4.0",
+      "author": "Rafael Fernandez",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:IPhone_18_Pro_Vector.svg"
     },
     {
       "itemId": "product-roadmap-triage-multi-region-read-replicas-12",
       "packId": "product-roadmap-triage",
       "name": "Multi-Region Read Replicas",
       "asset": "/art/packs/product-roadmap-triage/multi-region-read-replicas.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Utah Data Center Panorama (cropped).jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Swilsonmc",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Utah_Data_Center_Panorama_(cropped).jpg"
     },
     {
       "itemId": "product-roadmap-triage-onboarding-funnel-redesign-5",
       "packId": "product-roadmap-triage",
       "name": "Onboarding Funnel Redesign",
       "asset": "/art/packs/product-roadmap-triage/onboarding-funnel-redesign.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:XFCE-4.10-Desktop.png",
+      "license": "GPL",
+      "author": "Xfce Development Team",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:XFCE-4.10-Desktop.png"
     },
     {
       "itemId": "product-roadmap-triage-public-status-page-alerts-15",
       "packId": "product-roadmap-triage",
       "name": "Public Status Page & Alerts",
       "asset": "/art/packs/product-roadmap-triage/public-status-page-alerts.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Modern British LED Traffic Light.jpg",
+      "license": "CC BY 3.0",
+      "author": "Unisouth",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Modern_British_LED_Traffic_Light.jpg"
     },
     {
       "itemId": "product-roadmap-triage-real-time-collaborative-sync-7",
       "packId": "product-roadmap-triage",
       "name": "Real-Time Collaborative Sync",
       "asset": "/art/packs/product-roadmap-triage/real-time-collaborative-sync.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Internet map 1024.jpg",
+      "license": "CC BY 2.5",
+      "author": "The Opte Project",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Internet_map_1024.jpg"
     },
     {
       "itemId": "product-roadmap-triage-search-relevance-overhaul-9",
       "packId": "product-roadmap-triage",
       "name": "Search Relevance Overhaul",
       "asset": "/art/packs/product-roadmap-triage/search-relevance-overhaul.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Mag glass request.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "WolfenSilva",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mag_glass_request.jpg"
     },
     {
       "itemId": "product-roadmap-triage-self-serve-billing-portal-6",
       "packId": "product-roadmap-triage",
       "name": "Self-Serve Billing Portal",
       "asset": "/art/packs/product-roadmap-triage/self-serve-billing-portal.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Credit-cards.jpg",
+      "license": "CC BY-SA 2.5",
+      "author": "Lotus Head from Johannesburg, Gauteng, South Africa",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Credit-cards.jpg"
     },
     {
       "itemId": "product-roadmap-triage-soc-2-audit-readiness-8",
       "packId": "product-roadmap-triage",
       "name": "SOC 2 Audit Readiness",
       "asset": "/art/packs/product-roadmap-triage/soc-2-audit-readiness.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:The checklist for the composting (6881977059).jpg",
+      "license": "CC BY 2.0",
+      "author": "SuSanA Secretariat",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_checklist_for_the_composting_(6881977059).jpg"
     },
     {
       "itemId": "product-roadmap-triage-zero-downtime-auth-migration-1",
       "packId": "product-roadmap-triage",
       "name": "Zero-Downtime Auth Migration",
       "asset": "/art/packs/product-roadmap-triage/zero-downtime-auth-migration.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:U2F Hardware Authentication Security Keys (Yubico Yubikey 4 and Feitian MultiPass FIDO) (42286852310).jpg",
+      "license": "CC BY 2.0",
+      "author": "Tony Webster from Minneapolis, Minnesota, United States",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:U2F_Hardware_Authentication_Security_Keys_(Yubico_Yubikey_4_and_Feitian_MultiPass_FIDO)_(42286852310).jpg"
     },
     {
       "itemId": "programming-languages-assembly-24",
@@ -4972,24 +5071,33 @@
       "packId": "road-trip-anthems",
       "name": "Africa (Toto)",
       "asset": "/art/packs/road-trip-anthems/africa-toto.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Totodogzofoztourlineup.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "WikiWarp Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Totodogzofoztourlineup.jpg"
     },
     {
       "itemId": "road-trip-anthems-all-star-16",
       "packId": "road-trip-anthems",
       "name": "All Star",
       "asset": "/art/packs/road-trip-anthems/all-star.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Smashmouth.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Ingelbert",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Smashmouth.jpg"
     },
     {
       "itemId": "road-trip-anthems-bohemian-rhapsody-2",
       "packId": "road-trip-anthems",
       "name": "Bohemian Rhapsody",
       "asset": "/art/packs/road-trip-anthems/bohemian-rhapsody.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Queen A Night At The Opera (1975 Elektra publicity photo 02).jpg",
+      "license": "Public domain",
+      "author": "Koh Hasebe; Distributed by Elektra Records",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Queen_A_Night_At_The_Opera_(1975_Elektra_publicity_photo_02).jpg"
     },
     {
       "itemId": "road-trip-anthems-country-roads-10",
@@ -5007,200 +5115,275 @@
       "packId": "road-trip-anthems",
       "name": "Don't Stop Believin'",
       "asset": "/art/packs/road-trip-anthems/don-t-stop-believin.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Journey publicity photo 2013.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Travis Shinn",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Journey_publicity_photo_2013.jpg"
     },
     {
       "itemId": "road-trip-anthems-dreams-fleetwood-mac-4",
       "packId": "road-trip-anthems",
       "name": "Dreams (Fleetwood Mac)",
       "asset": "/art/packs/road-trip-anthems/dreams-fleetwood-mac.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Fleetwood Mac Billboard 1977.jpg",
+      "license": "Public domain",
+      "author": "Warner Bros. Records",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fleetwood_Mac_Billboard_1977.jpg"
     },
     {
       "itemId": "road-trip-anthems-hey-ya-6",
       "packId": "road-trip-anthems",
       "name": "Hey Ya!",
       "asset": "/art/packs/road-trip-anthems/hey-ya.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:2014227235242 2014-08-15 Rock'n'Heim - Sven - 5D MK II - 250 - IMG 0063 mod.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Sven Mandel",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2014227235242_2014-08-15_Rock%27n%27Heim_-_Sven_-_5D_MK_II_-_250_-_IMG_0063_mod.jpg"
     },
     {
       "itemId": "road-trip-anthems-i-want-it-that-way-8",
       "packId": "road-trip-anthems",
       "name": "I Want It That Way",
       "asset": "/art/packs/road-trip-anthems/i-want-it-that-way.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Backstreet Boys 2019 by Glenn Francis.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Toglenn",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Backstreet_Boys_2019_by_Glenn_Francis.jpg"
     },
     {
       "itemId": "road-trip-anthems-livin-on-a-prayer-11",
       "packId": "road-trip-anthems",
       "name": "Livin' on a Prayer",
       "asset": "/art/packs/road-trip-anthems/livin-on-a-prayer.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Bonjoviband2013.png",
+      "license": "CC BY 2.0",
+      "author": "Mark Kent",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bonjoviband2013.png"
     },
     {
       "itemId": "road-trip-anthems-mr-brightside-1",
       "packId": "road-trip-anthems",
       "name": "Mr. Brightside",
       "asset": "/art/packs/road-trip-anthems/mr-brightside.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:KillersBST080717-38 (35742625041) (cropped) (cropped).jpg",
+      "license": "CC BY 2.0",
+      "author": "Raph_PH",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:KillersBST080717-38_(35742625041)_(cropped)_(cropped).jpg"
     },
     {
       "itemId": "road-trip-anthems-party-in-the-u-s-a-15",
       "packId": "road-trip-anthems",
       "name": "Party in the U.S.A.",
       "asset": "/art/packs/road-trip-anthems/party-in-the-u-s-a.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Miley Cyrus Primavera19 -226 (48986293772) (cropped).jpg",
+      "license": "CC BY 2.0",
+      "author": "Raphael Pour-Hashemi",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Miley_Cyrus_Primavera19_-226_(48986293772)_(cropped).jpg"
     },
     {
       "itemId": "road-trip-anthems-september-earth-wind-fire-3",
       "packId": "road-trip-anthems",
       "name": "September (Earth, Wind & Fire)",
       "asset": "/art/packs/road-trip-anthems/september-earth-wind-fire.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Earth, Wind & Fire (2).jpg",
+      "license": "CC BY 2.0",
+      "author": "Craig ONeal",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Earth,_Wind_%26_Fire_(2).jpg"
     },
     {
       "itemId": "road-trip-anthems-shut-up-and-dance-17",
       "packId": "road-trip-anthems",
       "name": "Shut Up and Dance",
       "asset": "/art/packs/road-trip-anthems/shut-up-and-dance.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Walk the Moon - 2019 Houston Love Street Music Fest.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Danazar",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Walk_the_Moon_-_2019_Houston_Love_Street_Music_Fest.jpg"
     },
     {
       "itemId": "road-trip-anthems-since-u-been-gone-13",
       "packId": "road-trip-anthems",
       "name": "Since U Been Gone",
       "asset": "/art/packs/road-trip-anthems/since-u-been-gone.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Kelly Clarkson 2018 DoD Warrior Games Opening Ceremony 14 - Cropped 01.jpg",
+      "license": "Public domain",
+      "author": "Stephen Schester/Carlin Leslie",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kelly_Clarkson_2018_DoD_Warrior_Games_Opening_Ceremony_14_-_Cropped_01.jpg"
     },
     {
       "itemId": "road-trip-anthems-sweet-caroline-14",
       "packId": "road-trip-anthems",
       "name": "Sweet Caroline",
       "asset": "/art/packs/road-trip-anthems/sweet-caroline.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Neil Diamond HWOF Aug 2012 other (levels adjusted and cropped).jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Angela George",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Neil_Diamond_HWOF_Aug_2012_other_(levels_adjusted_and_cropped).jpg"
     },
     {
       "itemId": "road-trip-anthems-take-on-me-5",
       "packId": "road-trip-anthems",
       "name": "Take On Me",
       "asset": "/art/packs/road-trip-anthems/take-on-me.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:A-ha 20.11.2019.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Kerrin Key",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:A-ha_20.11.2019.jpg"
     },
     {
       "itemId": "road-trip-anthems-wonderwall-18",
       "packId": "road-trip-anthems",
       "name": "Wonderwall",
       "asset": "/art/packs/road-trip-anthems/wonderwall.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Oasis - Principality Stadium, Cardiff - Friday 4th July 2025 member collage.jpg",
+      "license": "CC BY 4.0",
+      "author": "Raph_PH",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Oasis_-_Principality_Stadium,_Cardiff_-_Friday_4th_July_2025_member_collage.jpg"
     },
     {
       "itemId": "road-trip-anthems-yeah-usher-12",
       "packId": "road-trip-anthems",
       "name": "Yeah! (Usher)",
       "asset": "/art/packs/road-trip-anthems/yeah-usher.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Usher Milan 2026.jpg",
+      "license": "Public domain",
+      "author": "US Embassy Italy",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Usher_Milan_2026.jpg"
     },
     {
       "itemId": "sitcom-characters-abed-nadir-13",
       "packId": "sitcom-characters",
       "name": "Abed Nadir",
       "asset": "/art/packs/sitcom-characters/abed-nadir.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Danny Pudi by Gage Skidmore 2.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gage Skidmore",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Danny_Pudi_by_Gage_Skidmore_2.jpg"
     },
     {
       "itemId": "sitcom-characters-barney-stinson-18",
       "packId": "sitcom-characters",
       "name": "Barney Stinson",
       "asset": "/art/packs/sitcom-characters/barney-stinson.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:NeilPatrickHarris-byPhilipRomano2.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "PhilipRomano",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:NeilPatrickHarris-byPhilipRomano2.jpg"
     },
     {
       "itemId": "sitcom-characters-chandler-bing-16",
       "packId": "sitcom-characters",
       "name": "Chandler Bing",
       "asset": "/art/packs/sitcom-characters/chandler-bing.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Matthew Perry in support of Awareness on Drug Courts and Reduced Substance Abuse.jpg",
+      "license": "Public domain",
+      "author": "Valerie Jarrett / @vj44 via X (Twitter)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Matthew_Perry_in_support_of_Awareness_on_Drug_Courts_and_Reduced_Substance_Abuse.jpg"
     },
     {
       "itemId": "sitcom-characters-charlie-kelly-5",
       "packId": "sitcom-characters",
       "name": "Charlie Kelly",
       "asset": "/art/packs/sitcom-characters/charlie-kelly.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Charlie Day (9365896600) (cropped) 2.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Gage Skidmore from Peoria, AZ, United States of America",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Charlie_Day_(9365896600)_(cropped)_2.jpg"
     },
     {
       "itemId": "sitcom-characters-cosmo-kramer-6",
       "packId": "sitcom-characters",
       "name": "Cosmo Kramer",
       "asset": "/art/packs/sitcom-characters/cosmo-kramer.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Michael Richards (1993).jpg",
+      "license": "CC BY 2.0",
+      "author": "Alan Light",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Michael_Richards_(1993).jpg"
     },
     {
       "itemId": "sitcom-characters-creed-bratton-15",
       "packId": "sitcom-characters",
       "name": "Creed Bratton",
       "asset": "/art/packs/sitcom-characters/creed-bratton.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Creed Bratton 2019 (48474439927) CROPPED.jpg",
+      "license": "CC BY 2.0",
+      "author": "Super Festivals",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Creed_Bratton_2019_(48474439927)_CROPPED.jpg"
     },
     {
       "itemId": "sitcom-characters-dennis-reynolds-10",
       "packId": "sitcom-characters",
       "name": "Dennis Reynolds",
       "asset": "/art/packs/sitcom-characters/dennis-reynolds.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Glenn Howerton by Gage Skidmore 3.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gage Skidmore",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Glenn_Howerton_by_Gage_Skidmore_3.jpg"
     },
     {
       "itemId": "sitcom-characters-dwight-schrute-4",
       "packId": "sitcom-characters",
       "name": "Dwight Schrute",
       "asset": "/art/packs/sitcom-characters/dwight-schrute.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Rainn Wilson at Los Angeles Comic Con 2026-4 (3x4 Cropped).jpg",
+      "license": "CC BY 4.0",
+      "author": "Kevin Paul",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rainn_Wilson_at_Los_Angeles_Comic_Con_2026-4_(3x4_Cropped).jpg"
     },
     {
       "itemId": "sitcom-characters-george-costanza-3",
       "packId": "sitcom-characters",
       "name": "George Costanza",
       "asset": "/art/packs/sitcom-characters/george-costanza.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Jason Alexander - 2009 (cropped).jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "flipchip / LasVegasVegas.com",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jason_Alexander_-_2009_(cropped).jpg"
     },
     {
       "itemId": "sitcom-characters-gob-bluth-9",
       "packId": "sitcom-characters",
       "name": "GOB Bluth",
       "asset": "/art/packs/sitcom-characters/gob-bluth.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Will Arnett Is This Thing On-11 (cropped).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Bryan Berlin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Will_Arnett_Is_This_Thing_On-11_(cropped).jpg"
     },
     {
       "itemId": "sitcom-characters-jake-peralta-14",
       "packId": "sitcom-characters",
       "name": "Jake Peralta",
       "asset": "/art/packs/sitcom-characters/jake-peralta.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Andy Samberg by Gage Skidmore.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gage Skidmore",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Andy_Samberg_by_Gage_Skidmore.jpg"
     },
     {
       "itemId": "sitcom-characters-larry-david-8",
@@ -5218,16 +5401,22 @@
       "packId": "sitcom-characters",
       "name": "Leslie Knope",
       "asset": "/art/packs/sitcom-characters/leslie-knope.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Amy Poehler (53671989427) cropped.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Gage Skidmore from Surprise, AZ, United States of America",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Amy_Poehler_(53671989427)_cropped.jpg"
     },
     {
       "itemId": "sitcom-characters-michael-scott-1",
       "packId": "sitcom-characters",
       "name": "Michael Scott",
       "asset": "/art/packs/sitcom-characters/michael-scott.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Steve Carell - The 40-Year-Old-Virgin.jpg",
+      "license": "CC BY 4.0",
+      "author": "Kevin Paul",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Steve_Carell_-_The_40-Year-Old-Virgin.jpg"
     },
     {
       "itemId": "sitcom-characters-phil-dunphy-11",
@@ -5235,34 +5424,43 @@
       "name": "Phil Dunphy",
       "asset": "/art/packs/sitcom-characters/phil-dunphy.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Modern Family Cast.jpg",
-      "license": "CC BY 2.0",
-      "author": "Jenn Deering Davis",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Modern_Family_Cast.jpg"
+      "file": "File:Ty Burrell 2 2014.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Eva Rinaldi",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ty_Burrell_2_2014.jpg"
     },
     {
       "itemId": "sitcom-characters-raymond-holt-7",
       "packId": "sitcom-characters",
       "name": "Raymond Holt",
       "asset": "/art/packs/sitcom-characters/raymond-holt.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:JeorgeBennettWatsonWilliamstown-cropped.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Blackdiamond2015",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:JeorgeBennettWatsonWilliamstown-cropped.jpg"
     },
     {
       "itemId": "sitcom-characters-ron-swanson-2",
       "packId": "sitcom-characters",
       "name": "Ron Swanson",
       "asset": "/art/packs/sitcom-characters/ron-swanson.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Nick Offerman 2022 National Book Festival (52342575962) (cropped).jpg",
+      "license": "CC0",
+      "author": "Library of Congress Life",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nick_Offerman_2022_National_Book_Festival_(52342575962)_(cropped).jpg"
     },
     {
       "itemId": "sitcom-characters-troy-barnes-12",
       "packId": "sitcom-characters",
       "name": "Troy Barnes",
       "asset": "/art/packs/sitcom-characters/troy-barnes.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Donald Glover TIFF 2015.jpg",
+      "license": "Public domain",
+      "author": "Bill Ingalls",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Donald_Glover_TIFF_2015.jpg"
     },
     {
       "itemId": "sodas-and-drinks-arnold-palmer-7",
@@ -5544,11 +5742,8 @@
       "packId": "sports-video-games",
       "name": "Backyard Baseball",
       "asset": "/art/packs/sports-video-games/backyard-baseball.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Backyard Baseball logo.png",
-      "license": "Public domain",
-      "author": "Playground Productions",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Backyard_Baseball_logo.png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sports-video-games-blitz-the-league-18",
@@ -5563,11 +5758,8 @@
       "packId": "sports-video-games",
       "name": "FIFA / EA FC",
       "asset": "/art/packs/sports-video-games/fifa-ea-fc.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Easports fifa logo.svg",
-      "license": "Public domain",
-      "author": "Unknown author Unknown author",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Easports_fifa_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sports-video-games-football-manager-17",
@@ -5582,11 +5774,8 @@
       "packId": "sports-video-games",
       "name": "Gran Turismo",
       "asset": "/art/packs/sports-video-games/gran-turismo.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Gran Turismo stylised series logo (black).svg",
-      "license": "Public domain",
-      "author": "™/® Sony Interactive Entertainment, Inc./Polyphony Digital",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gran_Turismo_stylised_series_logo_(black).svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sports-video-games-madden-nfl-04-12",
@@ -5617,11 +5806,8 @@
       "packId": "sports-video-games",
       "name": "MLB The Show",
       "asset": "/art/packs/sports-video-games/mlb-the-show.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:MLB The Show Logo (No Year).png",
-      "license": "Public domain",
-      "author": "MLB The Show",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:MLB_The_Show_Logo_(No_Year).png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sports-video-games-nba-2k11-7",
@@ -5668,11 +5854,8 @@
       "packId": "sports-video-games",
       "name": "Rocket League",
       "asset": "/art/packs/sports-video-games/rocket-league.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Rocket League coverart.jpg",
-      "license": "CC BY-SA 4.0",
-      "author": "jjdhd Beirnrj Psyonix Studios",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rocket_League_coverart.jpg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sports-video-games-ssx-tricky-8",
@@ -5719,44 +5902,32 @@
       "packId": "starter-pokemon",
       "name": "Chikorita",
       "asset": "/art/packs/starter-pokemon/chikorita.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-chimchar-11",
       "packId": "starter-pokemon",
       "name": "Chimchar",
       "asset": "/art/packs/starter-pokemon/chimchar.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-cyndaquil-5",
       "packId": "starter-pokemon",
       "name": "Cyndaquil",
       "asset": "/art/packs/starter-pokemon/cyndaquil.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-froakie-8",
       "packId": "starter-pokemon",
       "name": "Froakie",
       "asset": "/art/packs/starter-pokemon/froakie.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-fuecoco-14",
@@ -5779,44 +5950,32 @@
       "packId": "starter-pokemon",
       "name": "Mudkip",
       "asset": "/art/packs/starter-pokemon/mudkip.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-oshawott-17",
       "packId": "starter-pokemon",
       "name": "Oshawott",
       "asset": "/art/packs/starter-pokemon/oshawott.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-piplup-10",
       "packId": "starter-pokemon",
       "name": "Piplup",
       "asset": "/art/packs/starter-pokemon/piplup.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-rowlet-13",
       "packId": "starter-pokemon",
       "name": "Rowlet",
       "asset": "/art/packs/starter-pokemon/rowlet.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-sprigatito-16",
@@ -5839,62 +5998,47 @@
       "packId": "starter-pokemon",
       "name": "Torchic",
       "asset": "/art/packs/starter-pokemon/torchic.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-totodile-9",
       "packId": "starter-pokemon",
       "name": "Totodile",
       "asset": "/art/packs/starter-pokemon/totodile.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-treecko-7",
       "packId": "starter-pokemon",
       "name": "Treecko",
       "asset": "/art/packs/starter-pokemon/treecko.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "starter-pokemon-turtwig-12",
       "packId": "starter-pokemon",
       "name": "Turtwig",
       "asset": "/art/packs/starter-pokemon/turtwig.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:International Pokémon logo.svg",
-      "license": "Public domain",
-      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-always-sunny-in-philadelphia-15",
       "packId": "tv-shows-prestige",
       "name": "Always Sunny in Philadelphia",
       "asset": "/art/packs/tv-shows-prestige/always-sunny-in-philadelphia.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:IASIPTC.svg",
-      "license": "Public domain",
-      "author": "IASIPTC.png : CovertAffairs22 derivative work: Alex Microbe",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:IASIPTC.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-arcane-16",
       "packId": "tv-shows-prestige",
       "name": "Arcane",
       "asset": "/art/packs/tv-shows-prestige/arcane.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5902,18 +6046,15 @@
       "packId": "tv-shows-prestige",
       "name": "Arrested Development",
       "asset": "/art/packs/tv-shows-prestige/arrested-development.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Arrested Development.svg",
-      "license": "Public domain",
-      "author": "Unknown author Unknown author",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Arrested_Development.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-attack-on-titan-10",
       "packId": "tv-shows-prestige",
       "name": "Attack on Titan",
       "asset": "/art/packs/tv-shows-prestige/attack-on-titan.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5921,18 +6062,15 @@
       "packId": "tv-shows-prestige",
       "name": "Avatar: The Last Airbender",
       "asset": "/art/packs/tv-shows-prestige/avatar-the-last-airbender.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Avatar The Last Airbender logo.svg",
-      "license": "Public domain",
-      "author": "Viacom International Inc.",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Avatar_The_Last_Airbender_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-band-of-brothers-6",
       "packId": "tv-shows-prestige",
       "name": "Band of Brothers",
       "asset": "/art/packs/tv-shows-prestige/band-of-brothers.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5940,7 +6078,7 @@
       "packId": "tv-shows-prestige",
       "name": "Better Call Saul",
       "asset": "/art/packs/tv-shows-prestige/better-call-saul.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5948,18 +6086,15 @@
       "packId": "tv-shows-prestige",
       "name": "Breaking Bad",
       "asset": "/art/packs/tv-shows-prestige/breaking-bad.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Breaking Bad logo.svg",
-      "license": "Public domain",
-      "author": "AMC",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Breaking_Bad_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-chernobyl-7",
       "packId": "tv-shows-prestige",
       "name": "Chernobyl",
       "asset": "/art/packs/tv-shows-prestige/chernobyl.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5967,7 +6102,7 @@
       "packId": "tv-shows-prestige",
       "name": "Curb Your Enthusiasm",
       "asset": "/art/packs/tv-shows-prestige/curb-your-enthusiasm.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5975,18 +6110,15 @@
       "packId": "tv-shows-prestige",
       "name": "Fargo",
       "asset": "/art/packs/tv-shows-prestige/fargo.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Fargo (TV logo).svg",
-      "license": "Public domain",
-      "author": "FX Networks",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fargo_(TV_logo).svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-game-of-thrones-12",
       "packId": "tv-shows-prestige",
       "name": "Game of Thrones",
       "asset": "/art/packs/tv-shows-prestige/game-of-thrones.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -5994,18 +6126,15 @@
       "packId": "tv-shows-prestige",
       "name": "Lost",
       "asset": "/art/packs/tv-shows-prestige/lost.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Lost main title.svg",
-      "license": "Public domain",
-      "author": "Kizar",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Lost_main_title.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-mad-men-17",
       "packId": "tv-shows-prestige",
       "name": "Mad Men",
       "asset": "/art/packs/tv-shows-prestige/mad-men.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6013,7 +6142,7 @@
       "packId": "tv-shows-prestige",
       "name": "Parks and Recreation",
       "asset": "/art/packs/tv-shows-prestige/parks-and-recreation.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6021,18 +6150,15 @@
       "packId": "tv-shows-prestige",
       "name": "Seinfeld",
       "asset": "/art/packs/tv-shows-prestige/seinfeld.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Seinfeld logo.svg",
-      "license": "Public domain",
-      "author": "Trademark owned by Castle Rock Entertainment and Sony Pictures .",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seinfeld_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-severance-11",
       "packId": "tv-shows-prestige",
       "name": "Severance",
       "asset": "/art/packs/tv-shows-prestige/severance.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6040,29 +6166,23 @@
       "packId": "tv-shows-prestige",
       "name": "Stranger Things",
       "asset": "/art/packs/tv-shows-prestige/stranger-things.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Stranger Things logo.png",
-      "license": "Public domain",
-      "author": "Netflix",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Stranger_Things_logo.png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-succession-8",
       "packId": "tv-shows-prestige",
       "name": "Succession",
       "asset": "/art/packs/tv-shows-prestige/succession.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:SuccessionTV.png",
-      "license": "Public domain",
-      "author": "Gary Sanchez Productions, Project Zeus, and/or HBO",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:SuccessionTV.png"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-ted-lasso-23",
       "packId": "tv-shows-prestige",
       "name": "Ted Lasso",
       "asset": "/art/packs/tv-shows-prestige/ted-lasso.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6070,18 +6190,15 @@
       "packId": "tv-shows-prestige",
       "name": "The Bear",
       "asset": "/art/packs/tv-shows-prestige/the-bear.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:The Bear Title Card.jpg",
-      "license": "Public domain",
-      "author": "FX / FX Networks / Hulu / Disney Television Studios / FXP",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_Bear_Title_Card.jpg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-the-office-us-13",
       "packId": "tv-shows-prestige",
       "name": "The Office (US)",
       "asset": "/art/packs/tv-shows-prestige/the-office-us.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6089,7 +6206,7 @@
       "packId": "tv-shows-prestige",
       "name": "The Sopranos",
       "asset": "/art/packs/tv-shows-prestige/the-sopranos.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6097,18 +6214,15 @@
       "packId": "tv-shows-prestige",
       "name": "The Wire",
       "asset": "/art/packs/tv-shows-prestige/the-wire.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:The Wire logo.svg",
-      "license": "Public domain",
-      "author": "Unknown author Unknown author",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_Wire_logo.svg"
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "tv-shows-prestige-true-detective-season-1-9",
       "packId": "tv-shows-prestige",
       "name": "True Detective (Season 1)",
       "asset": "/art/packs/tv-shows-prestige/true-detective-season-1.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6116,7 +6230,7 @@
       "packId": "tv-shows-prestige",
       "name": "Twin Peaks",
       "asset": "/art/packs/tv-shows-prestige/twin-peaks.webp",
-      "source": "Tier Brawl Original Illustration",
+      "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
     {
@@ -6124,128 +6238,176 @@
       "packId": "worst-inconveniences",
       "name": "Autocorrect ruins a serious text",
       "asset": "/art/packs/worst-inconveniences/autocorrect-ruins-a-serious-text.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:SMS composition on feature phone.png",
+      "license": "CC BY-SA 4.0",
+      "author": "Miss Puzzle",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:SMS_composition_on_feature_phone.png"
     },
     {
       "itemId": "worst-inconveniences-bit-the-inside-of-your-cheek-twice-2",
       "packId": "worst-inconveniences",
       "name": "Bit the inside of your cheek twice",
       "asset": "/art/packs/worst-inconveniences/bit-the-inside-of-your-cheek-twice.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:06-10-06smile.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "dozenist",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:06-10-06smile.jpg"
     },
     {
       "itemId": "worst-inconveniences-cold-butter-tearing-soft-bread-14",
       "packId": "worst-inconveniences",
       "name": "Cold butter tearing soft bread",
       "asset": "/art/packs/worst-inconveniences/cold-butter-tearing-soft-bread.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Toast-3.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Rainer Z ...",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Toast-3.jpg"
     },
     {
       "itemId": "worst-inconveniences-forgot-headphones-at-the-gym-5",
       "packId": "worst-inconveniences",
       "name": "Forgot headphones at the gym",
       "asset": "/art/packs/worst-inconveniences/forgot-headphones-at-the-gym.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Słuchawki referencyjne K-701 firmy AKG.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "http://muzyczny.pl",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:S%C5%82uchawki_referencyjne_K-701_firmy_AKG.jpg"
     },
     {
       "itemId": "worst-inconveniences-hiccups-that-won-t-stop-12",
       "packId": "worst-inconveniences",
       "name": "Hiccups that won't stop",
       "asset": "/art/packs/worst-inconveniences/hiccups-that-won-t-stop.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Water Bottle (51308317077).jpg",
+      "license": "CC0",
+      "author": "Alabama Extension",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Water_Bottle_(51308317077).jpg"
     },
     {
       "itemId": "worst-inconveniences-hitting-every-red-light-in-a-row-10",
       "packId": "worst-inconveniences",
       "name": "Hitting every red light in a row",
       "asset": "/art/packs/worst-inconveniences/hitting-every-red-light-in-a-row.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Modern British LED Traffic Light.jpg",
+      "license": "CC BY 3.0",
+      "author": "Unisouth",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Modern_British_LED_Traffic_Light.jpg"
     },
     {
       "itemId": "worst-inconveniences-ice-cubes-avalanche-into-your-face-16",
       "packId": "worst-inconveniences",
       "name": "Ice cubes avalanche into your face",
       "asset": "/art/packs/worst-inconveniences/ice-cubes-avalanche-into-your-face.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Ice cubes openphoto.jpg",
+      "license": "CC BY-SA 2.5",
+      "author": "Darren Hester",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ice_cubes_openphoto.jpg"
     },
     {
       "itemId": "worst-inconveniences-phone-charger-only-works-at-one-angle-6",
       "packId": "worst-inconveniences",
       "name": "Phone charger only works at one angle",
       "asset": "/art/packs/worst-inconveniences/phone-charger-only-works-at-one-angle.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:USB-C plug, focus stacked.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Tomato86",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:USB-C_plug,_focus_stacked.jpg"
     },
     {
       "itemId": "worst-inconveniences-popcorn-kernel-stuck-in-teeth-11",
       "packId": "worst-inconveniences",
       "name": "Popcorn kernel stuck in teeth",
       "asset": "/art/packs/worst-inconveniences/popcorn-kernel-stuck-in-teeth.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Popcorn - Studio - 2011.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Bill Ebbesen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Popcorn_-_Studio_-_2011.jpg"
     },
     {
       "itemId": "worst-inconveniences-restaurant-forgot-your-sauce-8",
       "packId": "worst-inconveniences",
       "name": "Restaurant forgot your sauce",
       "asset": "/art/packs/worst-inconveniences/restaurant-forgot-your-sauce.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Ketchup 20160918 181342 (cropped).jpg",
+      "license": "CC BY 4.0",
+      "author": "Kim Holger Kelting",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ketchup_20160918_181342_(cropped).jpg"
     },
     {
       "itemId": "worst-inconveniences-sleeve-slides-down-while-washing-hands-9",
       "packId": "worst-inconveniences",
       "name": "Sleeve slides down while washing hands",
       "asset": "/art/packs/worst-inconveniences/sleeve-slides-down-while-washing-hands.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:OCD handwash.jpg",
+      "license": "Public domain",
+      "author": "Lars Klintwall Malmqvist ( Larsklintwallmalmqvist )",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:OCD_handwash.jpg"
     },
     {
       "itemId": "worst-inconveniences-slow-walker-taking-up-whole-sidewalk-7",
       "packId": "worst-inconveniences",
       "name": "Slow walker taking up whole sidewalk",
       "asset": "/art/packs/worst-inconveniences/slow-walker-taking-up-whole-sidewalk.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Broadway (9075158922).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Matias Garabedian from Montreal, Canada",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Broadway_(9075158922).jpg"
     },
     {
       "itemId": "worst-inconveniences-stepping-in-water-with-fresh-socks-1",
       "packId": "worst-inconveniences",
       "name": "Stepping in water with fresh socks",
       "asset": "/art/packs/worst-inconveniences/stepping-in-water-with-fresh-socks.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:HandKnittedWhiteLaceSock.jpg",
+      "license": "Public domain",
+      "author": "Loggie-log",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:HandKnittedWhiteLaceSock.jpg"
     },
     {
       "itemId": "worst-inconveniences-stubbed-pinky-toe-on-furniture-3",
       "packId": "worst-inconveniences",
       "name": "Stubbed pinky toe on furniture",
       "asset": "/art/packs/worst-inconveniences/stubbed-pinky-toe-on-furniture.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Beautiful Baroque gilded table from the Cinquantenaire Museum (Bruxelles, Belgium).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Neoclassicism Enthusiast",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Beautiful_Baroque_gilded_table_from_the_Cinquantenaire_Museum_(Bruxelles,_Belgium).jpg"
     },
     {
       "itemId": "worst-inconveniences-usb-a-takes-3-tries-to-plug-in-15",
       "packId": "worst-inconveniences",
       "name": "USB-A takes 3 tries to plug in",
       "asset": "/art/packs/worst-inconveniences/usb-a-takes-3-tries-to-plug-in.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:USB icon.svg",
+      "license": "Public domain",
+      "author": "Mobius at en.wikipedia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:USB_icon.svg"
     },
     {
       "itemId": "worst-inconveniences-website-resets-form-after-password-error-4",
       "packId": "worst-inconveniences",
       "name": "Website resets form after password error",
       "asset": "/art/packs/worst-inconveniences/website-resets-form-after-password-error.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Keyboard Construction.JPG",
+      "license": "CC BY-SA 2.5",
+      "author": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Keyboard_Construction.JPG"
     }
   ]
 }

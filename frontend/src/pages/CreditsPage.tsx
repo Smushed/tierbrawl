@@ -94,9 +94,10 @@ export function CreditsPage() {
       <span className="eyebrow-tag">LICENSING &amp; ATTRIBUTION</span>
       <h1 className="page-title">Image Credits &amp; Pack Art Attribution</h1>
       <p className="legal-updated">
-        All curated pack tiles are either freely licensed Wikimedia Commons media (Public Domain,
-        CC0, CC BY, CC BY-SA, BSD, Apache 2.0) or original first-party Tier Brawl artwork. Zero
-        non-free or fair-use studio posters are bundled.
+        All photo and logo pack tiles are strictly free-licensed Wikimedia Commons media (Public
+        Domain, CC0, CC BY, CC BY-SA, BSD, Apache 2.0). Copyrighted entertainment titles use
+        deterministic first-party editorial poster cards. Zero fair-use studio posters and zero
+        AI-generated artwork are used.
       </p>
 
       {manifest && (
@@ -111,7 +112,7 @@ export function CreditsPage() {
           </div>
           <div className="credits-stat">
             <span className="credits-stat-num">{firstPartyCount}</span>
-            <span className="credits-stat-label">First-Party Original Art</span>
+            <span className="credits-stat-label">Editorial Poster Cards (Zero AI)</span>
           </div>
         </section>
       )}
@@ -144,7 +145,7 @@ export function CreditsPage() {
           >
             <option value="all">All Sources</option>
             <option value="commons">Wikimedia Commons Only</option>
-            <option value="original">Tier Brawl Original Art Only</option>
+            <option value="original">Editorial Poster Cards Only</option>
           </select>
         </div>
 

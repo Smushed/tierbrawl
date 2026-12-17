@@ -69,6 +69,12 @@ const DAILY_HOOKS = [
   'Play Solo vs. the Global Crowd right now, or launch a live multiplayer war room.',
 ];
 
+// Keep Daily Debate spotlight on real Wikimedia Commons photo packs (excluding sitcom-characters
+// so Movies & TV's homepage flagship slot always stays 100% real photos too).
+const SPOTLIGHT_PACKS = STARTER_PACKS.filter(
+  (p) => p.artStyle !== 'editorial' && p.id !== 'sitcom-characters'
+);
+
 export function getDailySpotlight(now = new Date()): DailySpotlight {
   const dateKey = now.toISOString().slice(0, 10); // UTC YYYY-MM-DD
   let hash = 2166136261;
@@ -76,11 +82,12 @@ export function getDailySpotlight(now = new Date()): DailySpotlight {
     hash ^= dateKey.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  const index = Math.abs(hash) % STARTER_PACKS.length;
+  const pool = SPOTLIGHT_PACKS.length > 0 ? SPOTLIGHT_PACKS : STARTER_PACKS;
+  const index = Math.abs(hash) % pool.length;
   const hookIndex = Math.abs(hash >> 4) % DAILY_HOOKS.length;
   return {
     dateKey,
-    pack: STARTER_PACKS[index]!,
+    pack: pool[index]!,
     promptHook: DAILY_HOOKS[hookIndex]!,
   };
 }

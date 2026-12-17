@@ -7,11 +7,11 @@
  * Licensing policy:
  *  - Only downloads Wikimedia Commons images whose `LicenseShortName` is
  *    explicitly free (Public Domain, CC0, CC BY, CC BY-SA, PD-*, MIT, BSD, GPL, GFDL).
- *  - Never scrapes fair-use / non-free copyrighted posters or box art.
- *  - For non-free or abstract items, uses first-party original artwork when provided
- *    (`--custom-art-dir=<dir>`) or preserves existing `'Tier Brawl Original Illustration'`
- *    tiles, falling back to a bespoke dark-arena editorial card rendered with
- *    `@resvg/resvg-js` + bundled SIL OFL fonts.
+ *  - Never scrapes fair-use / non-free copyrighted posters or box art, and never uses
+ *    AI-generated art.
+ *  - For copyrighted-entertainment packs (`pack.artStyle === 'editorial'`), renders a
+ *    uniform, high-craft zero-AI Swiss editorial poster card using `@resvg/resvg-js` +
+ *    bundled SIL OFL fonts.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,6 +55,7 @@ const COMMONS_FILE_OVERRIDES = {
   'everyday-luxuries-towel-warmer-24': 'File:Heated Towel Rail.jpg',
   'music-icons-2000s-2020s-gorillaz-14': 'File:Damon Albarn - Gorillaz - Roskilde Festival 2010.jpg',
   'sodas-and-drinks-lacroix-25': 'File:Key Lime La Croix.jpg',
+  'mlb-ballparks-coors-field-9': 'File:Coors Field July 2015.jpg',
 };
 
 function slugifyFile(text) {
@@ -158,52 +159,105 @@ const FONT_FILES = fs
   .filter((f) => f.endsWith('.ttf'))
   .map((f) => path.join(FONT_DIR, f));
 
-const CARD_THEMES = [
-  { bg1: '#1B1E2E', bg2: '#11131D' },
-  { bg1: '#231928', bg2: '#13101B' },
-  { bg1: '#152230', bg2: '#0E1520' },
-  { bg1: '#162620', bg2: '#0E1815' },
-  { bg1: '#262016', bg2: '#16130E' },
-  { bg1: '#26181B', bg2: '#150F12' },
-];
+const EDITORIAL_PALETTES = {
+  scifi: { bg1: '#0F1E34', bg2: '#08101E', accent: '#38BDF8', inkSub: '#93C5FD' },
+  crime: { bg1: '#2B131B', bg2: '#13090E', accent: '#FF5C72', inkSub: '#FDA4AF' },
+  action: { bg1: '#281A10', bg2: '#130C08', accent: '#FF9642', inkSub: '#FDBA74' },
+  fantasy: { bg1: '#1C1635', bg2: '#0D0A1B', accent: '#F5C542', inkSub: '#FDE68A' },
+  vivid: { bg1: '#0E2622', bg2: '#081412', accent: '#34D399', inkSub: '#6EE7B7' },
+  comedy: { bg1: '#11252D', bg2: '#091419', accent: '#2DD4BF', inkSub: '#99F6E4' },
+  noir: { bg1: '#23132C', bg2: '#100916', accent: '#C084FC', inkSub: '#D8B4FE' },
+  classic: { bg1: '#1A1F30', bg2: '#0C0F19', accent: '#818CF8', inkSub: '#C7D2FE' },
+};
+
+const PALETTE_LIST = Object.values(EDITORIAL_PALETTES);
+
+function pickEditorialPalette(item, pack) {
+  const sub = (item.subtitle || '').toLowerCase();
+  if (/water|ice|ocean|sci-fi|cyber|space|multiverse|quantum/.test(sub)) return EDITORIAL_PALETTES.scifi;
+  if (/fire|crime|drama|biography|miniseries|spy|sith|dark|snap/.test(sub)) return EDITORIAL_PALETTES.crime;
+  if (/action|thriller|fps|stealth|epic|arcade|racing|football|basketball|skate/.test(sub)) return EDITORIAL_PALETTES.action;
+  if (/fantasy|rpg|open world|adventure|mmo|fighting|hero|superhero|dynasty/.test(sub)) return EDITORIAL_PALETTES.fantasy;
+  if (/grass|animation|anime|sandbox|sim|platformer|cozy|island|summer/.test(sub)) return EDITORIAL_PALETTES.vivid;
+  if (/comedy|sitcom|dramedy|heist/.test(sub)) return EDITORIAL_PALETTES.comedy;
+  if (/horror|mystery|roguelike|metroidvania|puzzle|ghost|magic/.test(sub)) return EDITORIAL_PALETTES.noir;
+  return PALETTE_LIST[hashStr(`${pack.id}:${item.name}`) % PALETTE_LIST.length];
+}
+
+function parseEditorialMeta(item, pack) {
+  const raw = (item.subtitle || '').trim();
+  const parts = raw
+    .split('•')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let kicker = '';
+  let footer = '';
+  if (parts.length >= 2) {
+    kicker = parts[0].toUpperCase();
+    footer = parts.slice(1).join(' · ').toUpperCase();
+  } else if (parts.length === 1) {
+    kicker = pack.shortTitle.toUpperCase();
+    footer = parts[0].toUpperCase();
+  } else {
+    kicker = pack.shortTitle.toUpperCase();
+    footer = pack.category.toUpperCase();
+  }
+  kicker = kicker.slice(0, 11);
+  footer = footer.length > 23 ? `${footer.slice(0, 22).trimEnd()}…` : footer;
+  const yearMatch = /\b(19|20)(\d{2})\b/.exec(`${item.name} ${raw}`);
+  const watermark = yearMatch ? `'${yearMatch[2]}` : '';
+  return { kicker, footer, watermark };
+}
 
 function renderBespokePng(item, pack) {
   const h = hashStr(`${pack.id}:${item.name}`);
-  const palette = CARD_THEMES[h % CARD_THEMES.length];
-  const accent = pack.accentColor;
-  const pillInk = highContrastPillInk(accent);
+  const palette = pickEditorialPalette(item, pack);
+  const { kicker, footer, watermark } = parseEditorialMeta(item, pack);
   const rawName = item.name.trim();
-  const isQuoted = rawName.startsWith('"') && (rawName.endsWith('"') || rawName.includes('" ('));
-  const displayName =
+  const name =
     rawName.startsWith('"') && rawName.endsWith('"') ? rawName.slice(1, -1).trim() : rawName;
-  const sub = (item.subtitle || pack.shortTitle).toUpperCase().slice(0, 22);
+  const longestWord = Math.max(...name.split(/\s+/).map((w) => w.length));
 
-  let fontSize = 13.5;
-  let maxChars = 18;
-  let maxLines = 4;
-  if (displayName.length <= 10) {
-    fontSize = 22;
-    maxChars = 10;
+  let fontSize = 23;
+  let maxChars = 10;
+  let maxLines = 3;
+  if (name.length <= 9 && longestWord <= 9) {
+    fontSize = 26;
+    maxChars = 9;
     maxLines = 2;
-  } else if (displayName.length <= 18) {
-    fontSize = 18.5;
+  } else if (name.length <= 16 && longestWord <= 11) {
+    fontSize = 21;
+    maxChars = 11;
+    maxLines = 3;
+  } else if (name.length <= 24 && longestWord <= 12) {
+    fontSize = 18;
     maxChars = 13;
     maxLines = 3;
-  } else if (displayName.length <= 28) {
+  } else {
     fontSize = 15.5;
-    maxChars = 15;
-    maxLines = 3;
+    maxChars = 16;
+    maxLines = 4;
   }
 
-  const lines = wrapLines(displayName, maxChars, maxLines);
-  const lineHeight = Math.round(fontSize * 1.18);
+  const lines = wrapLines(name, maxChars, maxLines);
+  const lineHeight = Math.round(fontSize * 1.14);
   const totalTextH = lines.length * lineHeight;
-  // Scrim-safe vertical center (y = 72) stays clear of bottom subtitle pill & ranking scrim
-  const startY = Math.round(72 - totalTextH / 2 + fontSize * 0.78);
+  const startY = Math.round(81 - totalTextH / 2 + fontSize * 0.78);
 
-  const cx = 132 - (h % 28);
-  const cy = 28 + (h % 24);
-  const r = 46 + (h % 18);
+  // Subtle bottom-right Swiss geometric accent (keeps top-right completely calm for /create icons)
+  const geoVariant = h % 3;
+  const geoMarkup =
+    geoVariant === 0
+      ? `<circle cx="146" cy="144" r="36" fill="none" stroke="${palette.accent}" stroke-opacity="0.15" stroke-width="1.5" />
+  <circle cx="146" cy="144" r="22" fill="none" stroke="${palette.accent}" stroke-opacity="0.1" stroke-width="1" />`
+      : geoVariant === 1
+        ? `<line x1="108" y1="160" x2="160" y2="108" stroke="${palette.accent}" stroke-opacity="0.16" stroke-width="1.5" />
+  <line x1="124" y1="160" x2="160" y2="124" stroke="${palette.accent}" stroke-opacity="0.12" stroke-width="1.5" />`
+        : `<rect x="122" y="114" width="44" height="44" rx="4" fill="none" stroke="${palette.accent}" stroke-opacity="0.14" stroke-width="1.5" />`;
+
+  const watermarkMarkup = watermark
+    ? `<text x="151" y="122" text-anchor="end" fill="${palette.accent}" fill-opacity="0.12" font-family="Bricolage Grotesque" font-size="40" font-weight="800">${escapeXml(watermark)}</text>`
+    : '';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
   <defs>
@@ -211,24 +265,25 @@ function renderBespokePng(item, pack) {
       <stop offset="0%" stop-color="${palette.bg1}" />
       <stop offset="100%" stop-color="${palette.bg2}" />
     </linearGradient>
-    <radialGradient id="glow" cx="80%" cy="18%" r="65%">
-      <stop offset="0%" stop-color="${accent}" stop-opacity="0.28" />
-      <stop offset="100%" stop-color="${accent}" stop-opacity="0" />
+    <radialGradient id="glow" cx="12%" cy="88%" r="72%">
+      <stop offset="0%" stop-color="${palette.accent}" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="${palette.accent}" stop-opacity="0" />
     </radialGradient>
   </defs>
   <rect width="160" height="160" fill="url(#bg)" />
   <rect width="160" height="160" fill="url(#glow)" />
-  <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${accent}" stroke-opacity="0.18" stroke-width="2" />
-  <rect x="0" y="0" width="160" height="5" fill="${accent}" />
-  ${isQuoted ? `<text x="12" y="46" fill="${accent}" fill-opacity="0.28" font-family="Bricolage Grotesque" font-size="42" font-weight="800">&#x201C;</text>` : `<rect x="12" y="15" width="26" height="3" rx="1.5" fill="${accent}" fill-opacity="0.85" />`}
+  ${geoMarkup}
+  ${watermarkMarkup}
+  <rect x="0" y="0" width="5" height="160" fill="${palette.accent}" />
+  <text x="15" y="24" text-anchor="start" fill="${palette.accent}" font-family="IBM Plex Mono" font-size="10.5" font-weight="700" letter-spacing="0.6">${escapeXml(kicker)}</text>
   ${lines
     .map(
       (line, idx) =>
-        `<text x="80" y="${startY + idx * lineHeight}" text-anchor="middle" fill="#F5F7FB" font-family="Bricolage Grotesque" font-size="${fontSize}" font-weight="800">${escapeXml(line)}</text>`
+        `<text x="15" y="${startY + idx * lineHeight}" text-anchor="start" fill="#F8FAFC" font-family="Bricolage Grotesque" font-size="${fontSize}" font-weight="800">${escapeXml(line)}</text>`
     )
     .join('\n  ')}
-  <rect x="12" y="130" width="136" height="18" rx="4" fill="#0B0D12" fill-opacity="0.7" />
-  <text x="80" y="142" text-anchor="middle" fill="${pillInk}" font-family="IBM Plex Mono" font-size="8.5" font-weight="700">${escapeXml(sub)}</text>
+  <rect x="15" y="130" width="130" height="1" fill="#F8FAFC" fill-opacity="0.15" />
+  <text x="15" y="146" text-anchor="start" fill="${palette.inkSub}" font-family="IBM Plex Mono" font-size="8.6" font-weight="700" letter-spacing="0.3">${escapeXml(footer)}</text>
 </svg>`;
 
   const resvg = new Resvg(svg, {
@@ -499,8 +554,7 @@ async function main() {
       for (const entry of prev.items || []) {
         const shouldPreserve =
           (onlyPackId && entry.packId !== onlyPackId) ||
-          entry.source === 'Wikimedia Commons' ||
-          (!overwriteOriginalArt && entry.source === 'Tier Brawl Original Illustration');
+          entry.source === 'Wikimedia Commons';
         if (shouldPreserve && entry.asset) {
           const absPath = path.join(ROOT, 'frontend/public', entry.asset);
           if (fs.existsSync(absPath)) {
@@ -614,45 +668,18 @@ async function main() {
     }
 
     if (!usedCommons) {
-      const customSrc = findCustomArtFile(customArtDir, pack.id, fileSlug);
-      if (customSrc) {
-        const rawBuf = fs.readFileSync(customSrc);
-        convertImageToWebpViaPython(rawBuf, outFile, 'cover');
-        manifest[item.id] = { url: publicUrl, fit: 'cover' };
-        attributions.push({
-          itemId: item.id,
-          packId: pack.id,
-          name: item.name,
-          asset: publicUrl,
-          source: 'Tier Brawl Original Illustration',
-          license: 'First-Party Original',
-        });
-        originalArtCount += 1;
-      } else if (existingOriginalIds.has(item.id) && fs.existsSync(outFile)) {
-        manifest[item.id] = { url: publicUrl, fit: 'cover' };
-        attributions.push({
-          itemId: item.id,
-          packId: pack.id,
-          name: item.name,
-          asset: publicUrl,
-          source: 'Tier Brawl Original Illustration',
-          license: 'First-Party Original',
-        });
-        originalArtCount += 1;
-      } else {
-        const pngBuf = renderBespokePng(item, pack);
-        convertImageToWebpViaPython(pngBuf, outFile, 'cover');
-        manifest[item.id] = { url: publicUrl, fit: 'cover' };
-        attributions.push({
-          itemId: item.id,
-          packId: pack.id,
-          name: item.name,
-          asset: publicUrl,
-          source: 'Tier Brawl Editorial Studio',
-          license: 'First-Party Original',
-        });
-        bespokeCount += 1;
-      }
+      const pngBuf = renderBespokePng(item, pack);
+      convertImageToWebpViaPython(pngBuf, outFile, 'cover');
+      manifest[item.id] = { url: publicUrl, fit: 'cover' };
+      attributions.push({
+        itemId: item.id,
+        packId: pack.id,
+        name: item.name,
+        asset: publicUrl,
+        source: 'Tier Brawl Editorial Studio',
+        license: 'First-Party Original',
+      });
+      bespokeCount += 1;
     }
   });
 

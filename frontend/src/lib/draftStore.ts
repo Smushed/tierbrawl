@@ -164,7 +164,7 @@ export async function loadCustomSoloBoard(): Promise<CustomSoloBoardDraft | null
 }
 
 // 24h localStorage cache for resolved Wikimedia URLs (prevents monogram flash on repeat loads)
-const WIKI_IMG_CACHE_KEY = 'tb_wiki_img_cache_v1';
+const WIKI_IMG_CACHE_KEY = 'tb_wiki_img_cache_v2';
 const WIKI_IMG_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const WIKI_IMG_CACHE_MAX = 400;
 

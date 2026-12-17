@@ -94,11 +94,11 @@ const HOME_FLAGSHIP_ORDER: Array<{
   category: SuggestionCategory;
   preferredIds: string[];
 }> = [
-  { category: 'Food & Drink', preferredIds: ['fast-food-chains', 'elite-snacks'] },
-  { category: 'Movies & TV', preferredIds: ['all-time-movies', 'pixar-movies'] },
-  { category: 'Gaming & Music', preferredIds: ['greatest-video-games', 'nintendo-franchises'] },
-  { category: 'Sports', preferredIds: ['nba-legends', 'nfl-qbs-now'] },
-  { category: 'Group Chat Chaos', preferredIds: ['everyday-luxuries', 'worst-inconveniences'] },
+  { category: 'Food & Drink', preferredIds: ['fast-food-chains', 'elite-snacks', 'breakfast-foods'] },
+  { category: 'Sports', preferredIds: ['nba-legends', 'nfl-all-time-icons', 'nfl-qbs-now'] },
+  { category: 'Gaming & Music', preferredIds: ['music-icons-2000s-2020s', 'road-trip-anthems'] },
+  { category: 'Movies & TV', preferredIds: ['sitcom-characters', 'all-time-movies'] },
+  { category: 'Group Chat Chaos', preferredIds: ['everyday-luxuries', 'excuses-for-being-late', 'worst-inconveniences'] },
   { category: 'Tech & Work', preferredIds: ['programming-languages', 'product-roadmap-triage'] },
 ];
 

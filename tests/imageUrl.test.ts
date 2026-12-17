@@ -9,6 +9,8 @@ import {
   validateRoomImageBudget,
 } from '../shared/imageUrl.js';
 import { STARTER_PACKS } from '../shared/packs.js';
+import { getDailySpotlight } from '../shared/suggestions.js';
+import { getFeaturedHomePacks } from '../frontend/src/lib/packHints.js';
 
 // Tiny valid 1x1 PNG (68 bytes)
 const TINY_PNG_DATA_URI =
@@ -135,38 +137,45 @@ test('starter pack art manifest has unique valid paths, existing WebP assets, an
         false,
         `Blocked license for ${item.id}: ${attr.license}`
       );
+      assert.notEqual(
+        attr.source,
+        'Tier Brawl Original Illustration',
+        `AI-generated illustration must not be bundled for ${item.id}`
+      );
+      if (pack.artStyle === 'editorial') {
+        assert.equal(
+          attr.source,
+          'Tier Brawl Editorial Studio',
+          `Editorial pack item ${item.id} must use uniform editorial poster card`
+        );
+      } else {
+        assert.equal(
+          attr.source,
+          'Wikimedia Commons',
+          `Real-photo pack item ${item.id} must use verified free Wikimedia Commons media`
+        );
+      }
     }
   }
 
-  const originalIllustratedPackIds = new Set([
-    'fast-food-chains',
-    'all-time-movies',
-    'greatest-video-games',
-    'nba-legends',
-    'nfl-all-time-icons',
-    'elite-snacks',
-    'tv-shows-prestige',
-    'sodas-and-drinks',
-    'music-icons-2000s-2020s',
-    'pizza-toppings',
-    'programming-languages',
-    'everyday-luxuries',
-  ]);
-
-  let originalEditorialCount = 0;
-  for (const entry of attribution.items) {
-    if (
-      originalIllustratedPackIds.has(entry.packId) &&
-      entry.source === 'Tier Brawl Editorial Studio'
-    ) {
-      originalEditorialCount += 1;
+  // Homepage Daily Spotlight + all 6 flagship cards must be 100% real Wikimedia Commons packs every day
+  for (let day = 1; day <= 31; day += 1) {
+    const spot = getDailySpotlight(new Date(`2026-12-${String(day).padStart(2, '0')}T12:00:00Z`));
+    assert.notEqual(
+      spot.pack.artStyle,
+      'editorial',
+      `Daily spotlight picked editorial pack "${spot.pack.id}" on day ${day}`
+    );
+    const featured = getFeaturedHomePacks(STARTER_PACKS, spot.pack.id);
+    assert.equal(featured.length, 6);
+    for (const fp of featured) {
+      assert.notEqual(
+        fp.artStyle,
+        'editorial',
+        `Homepage flagship card "${fp.id}" must be a 100% real-photo pack (day ${day})`
+      );
     }
   }
 
   assert.equal(attribution.totalItems, total);
-  assert.equal(
-    originalEditorialCount,
-    0,
-    'Original 12 illustrated packs must preserve zero bespoke text-card tiles'
-  );
 });
