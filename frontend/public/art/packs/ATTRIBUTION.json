@@ -1,15 +1,16 @@
 {
-  "generatedAt": "2026-12-14T04:58:59.346Z",
+  "generatedAt": "2026-12-17T03:17:35.952Z",
   "totalItems": 316,
-  "wikimediaCommonsFreeCount": 234,
-  "bespokeEditorialCount": 82,
+  "wikimediaCommonsFreeCount": 248,
+  "originalIllustrationCount": 68,
+  "bespokeEditorialCount": 0,
   "items": [
     {
       "itemId": "all-time-movies-alien-22",
       "packId": "all-time-movies",
       "name": "Alien",
       "asset": "/art/packs/all-time-movies/alien.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -17,7 +18,7 @@
       "packId": "all-time-movies",
       "name": "Back to the Future",
       "asset": "/art/packs/all-time-movies/back-to-the-future.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -25,7 +26,7 @@
       "packId": "all-time-movies",
       "name": "Everything Everywhere All at Once",
       "asset": "/art/packs/all-time-movies/everything-everywhere-all-at-once.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -33,7 +34,7 @@
       "packId": "all-time-movies",
       "name": "Fight Club",
       "asset": "/art/packs/all-time-movies/fight-club.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -41,7 +42,7 @@
       "packId": "all-time-movies",
       "name": "Gladiator",
       "asset": "/art/packs/all-time-movies/gladiator.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -49,7 +50,7 @@
       "packId": "all-time-movies",
       "name": "Goodfellas",
       "asset": "/art/packs/all-time-movies/goodfellas.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -57,7 +58,7 @@
       "packId": "all-time-movies",
       "name": "Inception",
       "asset": "/art/packs/all-time-movies/inception.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -65,7 +66,7 @@
       "packId": "all-time-movies",
       "name": "Interstellar",
       "asset": "/art/packs/all-time-movies/interstellar.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -84,7 +85,7 @@
       "packId": "all-time-movies",
       "name": "Jurassic Park",
       "asset": "/art/packs/all-time-movies/jurassic-park.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -92,7 +93,7 @@
       "packId": "all-time-movies",
       "name": "LOTR: Return of the King",
       "asset": "/art/packs/all-time-movies/lotr-return-of-the-king.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -100,7 +101,7 @@
       "packId": "all-time-movies",
       "name": "Mad Max: Fury Road",
       "asset": "/art/packs/all-time-movies/mad-max-fury-road.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -108,7 +109,7 @@
       "packId": "all-time-movies",
       "name": "No Country for Old Men",
       "asset": "/art/packs/all-time-movies/no-country-for-old-men.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -116,7 +117,7 @@
       "packId": "all-time-movies",
       "name": "Oppenheimer",
       "asset": "/art/packs/all-time-movies/oppenheimer.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -124,7 +125,7 @@
       "packId": "all-time-movies",
       "name": "Parasite",
       "asset": "/art/packs/all-time-movies/parasite.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -132,7 +133,7 @@
       "packId": "all-time-movies",
       "name": "Pulp Fiction",
       "asset": "/art/packs/all-time-movies/pulp-fiction.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -140,7 +141,7 @@
       "packId": "all-time-movies",
       "name": "Shrek 2",
       "asset": "/art/packs/all-time-movies/shrek-2.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -148,7 +149,7 @@
       "packId": "all-time-movies",
       "name": "Spider-Man: Into the Spider-Verse",
       "asset": "/art/packs/all-time-movies/spider-man-into-the-spider-verse.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -156,7 +157,7 @@
       "packId": "all-time-movies",
       "name": "Spirited Away",
       "asset": "/art/packs/all-time-movies/spirited-away.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -164,7 +165,7 @@
       "packId": "all-time-movies",
       "name": "Superbad",
       "asset": "/art/packs/all-time-movies/superbad.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -172,7 +173,7 @@
       "packId": "all-time-movies",
       "name": "The Dark Knight",
       "asset": "/art/packs/all-time-movies/the-dark-knight.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -180,7 +181,7 @@
       "packId": "all-time-movies",
       "name": "The Empire Strikes Back",
       "asset": "/art/packs/all-time-movies/the-empire-strikes-back.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -188,7 +189,7 @@
       "packId": "all-time-movies",
       "name": "The Godfather",
       "asset": "/art/packs/all-time-movies/the-godfather.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -196,7 +197,7 @@
       "packId": "all-time-movies",
       "name": "The Matrix",
       "asset": "/art/packs/all-time-movies/the-matrix.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -204,7 +205,7 @@
       "packId": "all-time-movies",
       "name": "The Shawshank Redemption",
       "asset": "/art/packs/all-time-movies/the-shawshank-redemption.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -212,7 +213,7 @@
       "packId": "all-time-movies",
       "name": "The Social Network",
       "asset": "/art/packs/all-time-movies/the-social-network.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -220,7 +221,7 @@
       "packId": "all-time-movies",
       "name": "Toy Story",
       "asset": "/art/packs/all-time-movies/toy-story.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -228,7 +229,7 @@
       "packId": "all-time-movies",
       "name": "Whiplash",
       "asset": "/art/packs/all-time-movies/whiplash.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -313,8 +314,11 @@
       "packId": "elite-snacks",
       "name": "Kettle Jalapeño Chips",
       "asset": "/art/packs/elite-snacks/kettle-jalape-o-chips.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Potato-Chips.jpg",
+      "license": "Public domain",
+      "author": "Evan-Amos for those who dont know, this guy wrote this",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Potato-Chips.jpg"
     },
     {
       "itemId": "elite-snacks-kit-kat-10",
@@ -387,16 +391,22 @@
       "packId": "elite-snacks",
       "name": "Pretzel Crisps",
       "asset": "/art/packs/elite-snacks/pretzel-crisps.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Pretzels.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "ProjectManhattan",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pretzels.jpg"
     },
     {
       "itemId": "elite-snacks-pringles-sour-cream-onion-12",
       "packId": "elite-snacks",
       "name": "Pringles Sour Cream & Onion",
       "asset": "/art/packs/elite-snacks/pringles-sour-cream-onion.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Pringles chips.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Glane23",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pringles_chips.JPG"
     },
     {
       "itemId": "elite-snacks-reese-s-peanut-butter-cups-2",
@@ -425,8 +435,11 @@
       "packId": "elite-snacks",
       "name": "Ruffles Cheddar & Sour Cream",
       "asset": "/art/packs/elite-snacks/ruffles-cheddar-sour-cream.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Original Ruffles Chips.jpg",
+      "license": "Public domain",
+      "author": "Doggo19292",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Original_Ruffles_Chips.jpg"
     },
     {
       "itemId": "elite-snacks-skittles-21",
@@ -488,8 +501,11 @@
       "packId": "elite-snacks",
       "name": "Takis Fuego",
       "asset": "/art/packs/elite-snacks/takis-fuego.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Takis.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "knucklebone55",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Takis.jpg"
     },
     {
       "itemId": "elite-snacks-trail-mix-28",
@@ -771,8 +787,11 @@
       "packId": "everyday-luxuries",
       "name": "Towel Warmer",
       "asset": "/art/packs/everyday-luxuries/towel-warmer.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Heated Towel Rail.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Trevor1980",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Heated_Towel_Rail.jpg"
     },
     {
       "itemId": "everyday-luxuries-weighted-blanket-19",
@@ -1109,7 +1128,7 @@
       "packId": "greatest-video-games",
       "name": "Baldur's Gate 3",
       "asset": "/art/packs/greatest-video-games/baldur-s-gate-3.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1117,7 +1136,7 @@
       "packId": "greatest-video-games",
       "name": "BioShock",
       "asset": "/art/packs/greatest-video-games/bioshock.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1125,7 +1144,7 @@
       "packId": "greatest-video-games",
       "name": "Call of Duty 4: Modern Warfare",
       "asset": "/art/packs/greatest-video-games/call-of-duty-4-modern-warfare.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1133,7 +1152,7 @@
       "packId": "greatest-video-games",
       "name": "Chrono Trigger",
       "asset": "/art/packs/greatest-video-games/chrono-trigger.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1141,7 +1160,7 @@
       "packId": "greatest-video-games",
       "name": "Counter-Strike",
       "asset": "/art/packs/greatest-video-games/counter-strike.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1149,7 +1168,7 @@
       "packId": "greatest-video-games",
       "name": "Dark Souls",
       "asset": "/art/packs/greatest-video-games/dark-souls.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1157,7 +1176,7 @@
       "packId": "greatest-video-games",
       "name": "Elden Ring",
       "asset": "/art/packs/greatest-video-games/elden-ring.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1165,7 +1184,7 @@
       "packId": "greatest-video-games",
       "name": "God of War (2018)",
       "asset": "/art/packs/greatest-video-games/god-of-war-2018.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1173,7 +1192,7 @@
       "packId": "greatest-video-games",
       "name": "Grand Theft Auto V",
       "asset": "/art/packs/greatest-video-games/grand-theft-auto-v.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1181,7 +1200,7 @@
       "packId": "greatest-video-games",
       "name": "Hades",
       "asset": "/art/packs/greatest-video-games/hades.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1189,7 +1208,7 @@
       "packId": "greatest-video-games",
       "name": "Half-Life 2",
       "asset": "/art/packs/greatest-video-games/half-life-2.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1197,7 +1216,7 @@
       "packId": "greatest-video-games",
       "name": "Halo 3",
       "asset": "/art/packs/greatest-video-games/halo-3.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1205,7 +1224,7 @@
       "packId": "greatest-video-games",
       "name": "Hollow Knight",
       "asset": "/art/packs/greatest-video-games/hollow-knight.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1213,7 +1232,7 @@
       "packId": "greatest-video-games",
       "name": "Mario Kart 8 Deluxe",
       "asset": "/art/packs/greatest-video-games/mario-kart-8-deluxe.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1221,7 +1240,7 @@
       "packId": "greatest-video-games",
       "name": "Mass Effect 2",
       "asset": "/art/packs/greatest-video-games/mass-effect-2.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1229,7 +1248,7 @@
       "packId": "greatest-video-games",
       "name": "Metal Gear Solid",
       "asset": "/art/packs/greatest-video-games/metal-gear-solid.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1237,7 +1256,7 @@
       "packId": "greatest-video-games",
       "name": "Minecraft",
       "asset": "/art/packs/greatest-video-games/minecraft.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1245,7 +1264,7 @@
       "packId": "greatest-video-games",
       "name": "Portal 2",
       "asset": "/art/packs/greatest-video-games/portal-2.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1253,7 +1272,7 @@
       "packId": "greatest-video-games",
       "name": "Red Dead Redemption 2",
       "asset": "/art/packs/greatest-video-games/red-dead-redemption-2.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1261,7 +1280,7 @@
       "packId": "greatest-video-games",
       "name": "Skyrim",
       "asset": "/art/packs/greatest-video-games/skyrim.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1269,7 +1288,7 @@
       "packId": "greatest-video-games",
       "name": "Stardew Valley",
       "asset": "/art/packs/greatest-video-games/stardew-valley.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1277,7 +1296,7 @@
       "packId": "greatest-video-games",
       "name": "Super Mario 64",
       "asset": "/art/packs/greatest-video-games/super-mario-64.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1285,7 +1304,7 @@
       "packId": "greatest-video-games",
       "name": "Super Smash Bros. Melee",
       "asset": "/art/packs/greatest-video-games/super-smash-bros-melee.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1304,7 +1323,7 @@
       "packId": "greatest-video-games",
       "name": "The Last of Us",
       "asset": "/art/packs/greatest-video-games/the-last-of-us.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1323,7 +1342,7 @@
       "packId": "greatest-video-games",
       "name": "World of Warcraft",
       "asset": "/art/packs/greatest-video-games/world-of-warcraft.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1331,7 +1350,7 @@
       "packId": "greatest-video-games",
       "name": "Zelda: Breath of the Wild",
       "asset": "/art/packs/greatest-video-games/zelda-breath-of-the-wild.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -1460,8 +1479,11 @@
       "packId": "music-icons-2000s-2020s",
       "name": "Gorillaz",
       "asset": "/art/packs/music-icons-2000s-2020s/gorillaz.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Damon Albarn - Gorillaz - Roskilde Festival 2010.jpg",
+      "license": "CC BY 3.0",
+      "author": "Bill Ebbesen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Damon_Albarn_-_Gorillaz_-_Roskilde_Festival_2010.jpg"
     },
     {
       "itemId": "music-icons-2000s-2020s-kanye-west-7",
@@ -1788,10 +1810,10 @@
       "name": "Kobe Bryant",
       "asset": "/art/packs/nba-legends/kobe-bryant.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Kobe Bryant Dec 2014.jpg",
-      "license": "CC BY-SA 2.0",
-      "author": "Keith Allison",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kobe_Bryant_Dec_2014.jpg"
+      "file": "File:KBryant8.jpg",
+      "license": "Public domain",
+      "author": "Kobe_Bryant_8.jpg : * Kobe_Bryant_7144.jpg : Sgt. Joseph A. Lee derivative work: JoeJohnson2 ( talk ) derivative work: J",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:KBryant8.jpg"
     },
     {
       "itemId": "nba-legends-larry-bird-5",
@@ -1920,10 +1942,10 @@
       "name": "Aaron Rodgers",
       "asset": "/art/packs/nfl-all-time-icons/aaron-rodgers.webp",
       "source": "Wikimedia Commons",
-      "file": "File:AaronRodgersSteelers (cropped).jpg",
-      "license": "CC0",
-      "author": "Cramerwiki",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:AaronRodgersSteelers_(cropped).jpg"
+      "file": "File:Aaron Rodgers OCT2022 (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Aaron_Rodgers_OCT2022_(cropped).jpg"
     },
     {
       "itemId": "nfl-all-time-icons-barry-sanders-6",
@@ -2501,7 +2523,7 @@
       "itemId": "programming-languages-c-6",
       "packId": "programming-languages",
       "name": "C#",
-      "asset": "/art/packs/programming-languages/c.webp",
+      "asset": "/art/packs/programming-languages/c-sharp.webp",
       "source": "Wikimedia Commons",
       "file": "File:C Sharp Logo 2023.svg",
       "license": "Public domain",
@@ -2512,7 +2534,7 @@
       "itemId": "programming-languages-c-9",
       "packId": "programming-languages",
       "name": "C++",
-      "asset": "/art/packs/programming-languages/c.webp",
+      "asset": "/art/packs/programming-languages/c-plus-plus.webp",
       "source": "Wikimedia Commons",
       "file": "File:ISO C++ Logo.svg",
       "license": "Public domain",
@@ -2524,8 +2546,11 @@
       "packId": "programming-languages",
       "name": "Dart",
       "asset": "/art/packs/programming-languages/dart.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Dart programming language logo.svg",
+      "license": "CC BY 4.0",
+      "author": "Google",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dart_programming_language_logo.svg"
     },
     {
       "itemId": "programming-languages-elixir-13",
@@ -2554,8 +2579,11 @@
       "packId": "programming-languages",
       "name": "Haskell",
       "asset": "/art/packs/programming-languages/haskell.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Haskell-Logo.svg",
+      "license": "Public domain",
+      "author": "Darrin A Thompson ; Jeffrey Wheeler",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Haskell-Logo.svg"
     },
     {
       "itemId": "programming-languages-html-css-14",
@@ -2573,8 +2601,11 @@
       "packId": "programming-languages",
       "name": "Java",
       "asset": "/art/packs/programming-languages/java.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Duke (Java mascot) waving.svg",
+      "license": "BSD",
+      "author": "sbmehta",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Duke_(Java_mascot)_waving.svg"
     },
     {
       "itemId": "programming-languages-javascript-10",
@@ -2592,8 +2623,11 @@
       "packId": "programming-languages",
       "name": "Kotlin",
       "asset": "/art/packs/programming-languages/kotlin.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Kotlin icon (2021-present).svg",
+      "license": "Public domain",
+      "author": "JetBrains",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kotlin_icon_(2021-present).svg"
     },
     {
       "itemId": "programming-languages-lua-16",
@@ -2688,16 +2722,22 @@
       "packId": "programming-languages",
       "name": "SQL",
       "asset": "/art/packs/programming-languages/sql.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Sql data base with logo.svg",
+      "license": "CC BY-SA 4.0",
+      "author": "alaa kaddour",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Sql_data_base_with_logo.svg"
     },
     {
       "itemId": "programming-languages-swift-8",
       "packId": "programming-languages",
       "name": "Swift",
       "asset": "/art/packs/programming-languages/swift.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Swift logo.svg",
+      "license": "Apache License 2.0",
+      "author": "Apple Inc",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Swift_logo.svg"
     },
     {
       "itemId": "programming-languages-typescript-1",
@@ -2858,8 +2898,11 @@
       "packId": "sodas-and-drinks",
       "name": "LaCroix",
       "asset": "/art/packs/sodas-and-drinks/lacroix.webp",
-      "source": "Tier Brawl Editorial Studio",
-      "license": "First-Party Original"
+      "source": "Wikimedia Commons",
+      "file": "File:Key Lime La Croix.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Fauxey",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Key_Lime_La_Croix.jpg"
     },
     {
       "itemId": "sodas-and-drinks-liquid-death-24",
@@ -3009,7 +3052,7 @@
       "packId": "tv-shows-prestige",
       "name": "Arcane",
       "asset": "/art/packs/tv-shows-prestige/arcane.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3028,7 +3071,7 @@
       "packId": "tv-shows-prestige",
       "name": "Attack on Titan",
       "asset": "/art/packs/tv-shows-prestige/attack-on-titan.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3047,7 +3090,7 @@
       "packId": "tv-shows-prestige",
       "name": "Band of Brothers",
       "asset": "/art/packs/tv-shows-prestige/band-of-brothers.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3055,7 +3098,7 @@
       "packId": "tv-shows-prestige",
       "name": "Better Call Saul",
       "asset": "/art/packs/tv-shows-prestige/better-call-saul.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3074,7 +3117,7 @@
       "packId": "tv-shows-prestige",
       "name": "Chernobyl",
       "asset": "/art/packs/tv-shows-prestige/chernobyl.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3082,7 +3125,7 @@
       "packId": "tv-shows-prestige",
       "name": "Curb Your Enthusiasm",
       "asset": "/art/packs/tv-shows-prestige/curb-your-enthusiasm.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3101,7 +3144,7 @@
       "packId": "tv-shows-prestige",
       "name": "Game of Thrones",
       "asset": "/art/packs/tv-shows-prestige/game-of-thrones.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3120,7 +3163,7 @@
       "packId": "tv-shows-prestige",
       "name": "Mad Men",
       "asset": "/art/packs/tv-shows-prestige/mad-men.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3128,7 +3171,7 @@
       "packId": "tv-shows-prestige",
       "name": "Parks and Recreation",
       "asset": "/art/packs/tv-shows-prestige/parks-and-recreation.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3147,7 +3190,7 @@
       "packId": "tv-shows-prestige",
       "name": "Severance",
       "asset": "/art/packs/tv-shows-prestige/severance.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3177,7 +3220,7 @@
       "packId": "tv-shows-prestige",
       "name": "Ted Lasso",
       "asset": "/art/packs/tv-shows-prestige/ted-lasso.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3196,7 +3239,7 @@
       "packId": "tv-shows-prestige",
       "name": "The Office (US)",
       "asset": "/art/packs/tv-shows-prestige/the-office-us.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3204,7 +3247,7 @@
       "packId": "tv-shows-prestige",
       "name": "The Sopranos",
       "asset": "/art/packs/tv-shows-prestige/the-sopranos.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3223,7 +3266,7 @@
       "packId": "tv-shows-prestige",
       "name": "True Detective (Season 1)",
       "asset": "/art/packs/tv-shows-prestige/true-detective-season-1.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     },
     {
@@ -3231,7 +3274,7 @@
       "packId": "tv-shows-prestige",
       "name": "Twin Peaks",
       "asset": "/art/packs/tv-shows-prestige/twin-peaks.webp",
-      "source": "Tier Brawl Editorial Studio",
+      "source": "Tier Brawl Original Illustration",
       "license": "First-Party Original"
     }
   ]

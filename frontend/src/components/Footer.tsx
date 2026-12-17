@@ -19,6 +19,7 @@ export function Footer() {
           <Link to="/create">Host Room</Link>
           <Link to="/terms">Terms</Link>
           <Link to="/privacy">Privacy</Link>
+          <Link to="/credits">Credits</Link>
           <Link to="/privacy#do-not-sell" className="privacy-choice-link">
             <ShieldCheck size={14} aria-hidden="true" />
             <span>Privacy Choices{privacy.doNotSell ? ' (Opted Out)' : ''}</span>

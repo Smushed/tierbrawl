@@ -5,6 +5,7 @@ import { Header } from './components/Header';
 import { AuthProvider } from './lib/authContext';
 import { ThemeProvider } from './lib/themeContext';
 import { CreateRoomPage } from './pages/CreateRoomPage';
+import { CreditsPage } from './pages/CreditsPage';
 import { CustomSoloPage } from './pages/CustomSoloPage';
 import { DiscordCompletePage } from './pages/DiscordCompletePage';
 import { HomePage } from './pages/HomePage';
@@ -32,6 +33,7 @@ export function App() {
               <Route path="/my-boards" element={<MyBoardsPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/credits" element={<CreditsPage />} />
               <Route path="/auth/discord-complete" element={<DiscordCompletePage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
