@@ -225,6 +225,24 @@ export function buildPageMeta(
     };
   }
 
+  if (cleanPath === '/credits') {
+    return {
+      title: 'Image Credits & Attribution | Tier Brawl',
+      description:
+        'Open-license Wikimedia Commons attributions and first-party original artwork credits for all Tier Brawl starter packs.',
+      canonicalUrl: `${origin}/credits`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'index, follow',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Tier Brawl Image Credits & Attribution',
+        url: `${origin}/credits`,
+      },
+    };
+  }
+
   // Default Home
   return {
     title: 'Tier Brawl: Lock Your Tiers in Secret. Expose the Worst Takes.',
@@ -567,7 +585,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 
 export function renderSitemapXml(config: AppConfig, publicRooms: RoomListItem[]): string {
   const origin = config.appOrigin;
-  const staticPaths = ['/', '/packs', '/create', '/privacy', '/terms'];
+  const staticPaths = ['/', '/packs', '/create', '/privacy', '/terms', '/credits'];
   const urls: string[] = [
     ...staticPaths.map((p) => `${origin}${p}`),
     ...STARTER_PACKS.map((p) => `${origin}/solo/${p.slug}`),

@@ -8,8 +8,10 @@
  *  - Only downloads Wikimedia Commons images whose `LicenseShortName` is
  *    explicitly free (Public Domain, CC0, CC BY, CC BY-SA, PD-*, MIT, BSD, GPL, GFDL).
  *  - Never scrapes fair-use / non-free copyrighted posters or box art.
- *  - For non-free or abstract items, rasterizes a high-craft bespoke dark-arena
- *    editorial card using `@resvg/resvg-js` + bundled SIL OFL fonts.
+ *  - For non-free or abstract items, uses first-party original artwork when provided
+ *    (`--custom-art-dir=<dir>`) or preserves existing `'Tier Brawl Original Illustration'`
+ *    tiles, falling back to a bespoke dark-arena editorial card rendered with
+ *    `@resvg/resvg-js` + bundled SIL OFL fonts.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -33,12 +35,38 @@ const BLOCKED_LICENSE_RE = /non-free|fair use|all rights reserved|unknown|restri
 const BAD_FILE_RE =
   /flag_of_|commons-logo|wiki|ambox|edit-clear|question_book|disambig|stub|nuvola|crystal_clear|padlock|map_of|location_map|locator_map|blank_map/i;
 
+/**
+ * Curated free-licensed Wikimedia Commons files for non-media items where Wikipedia's
+ * default `prop=pageimages` missed an existing free Commons photo or logo.
+ * Every override still passes through the strict Commons license verifier below.
+ */
+const COMMONS_FILE_OVERRIDES = {
+  'programming-languages-dart-19': 'File:Dart programming language logo.svg',
+  'programming-languages-haskell-20': 'File:Haskell-Logo.svg',
+  'programming-languages-java-17': 'File:Duke (Java mascot) waving.svg',
+  'programming-languages-kotlin-7': 'File:Kotlin icon (2021-present).svg',
+  'programming-languages-sql-5': 'File:Sql data base with logo.svg',
+  'programming-languages-swift-8': 'File:Swift logo.svg',
+  'elite-snacks-kettle-jalape-o-chips-14': 'File:Potato-Chips.jpg',
+  'elite-snacks-pretzel-crisps-26': 'File:Pretzels.jpg',
+  'elite-snacks-pringles-sour-cream-onion-12': 'File:Pringles chips.JPG',
+  'elite-snacks-ruffles-cheddar-sour-cream-8': 'File:Original Ruffles Chips.jpg',
+  'elite-snacks-takis-fuego-11': 'File:Takis.jpg',
+  'everyday-luxuries-towel-warmer-24': 'File:Heated Towel Rail.jpg',
+  'music-icons-2000s-2020s-gorillaz-14': 'File:Damon Albarn - Gorillaz - Roskilde Festival 2010.jpg',
+  'sodas-and-drinks-lacroix-25': 'File:Key Lime La Croix.jpg',
+};
+
 function slugifyFile(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64) || 'item';
+  return (
+    text
+      .toLowerCase()
+      .replaceAll('#', '-sharp')
+      .replaceAll('+', '-plus')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || 'item'
+  );
 }
 
 function escapeXml(str) {
@@ -231,9 +259,16 @@ async function fetchJson(url) {
   }
 }
 
-async function fetchFreeWikimediaCandidateBatch(wikiTitles) {
+async function fetchFreeWikimediaCandidateBatch(items) {
   // Step 1: Query pageimages (with original filename) from en.wikipedia.org
-  const uniqueTitles = Array.from(new Set(wikiTitles.filter(Boolean)));
+  const uniqueTitles = Array.from(
+    new Set(
+      items
+        .filter(({ item }) => !COMMONS_FILE_OVERRIDES[item.id])
+        .map(({ item }) => item.wikiTitle || item.name)
+        .filter(Boolean)
+    )
+  );
   const titleToFile = new Map();
 
   for (let i = 0; i < uniqueTitles.length; i += 25) {
@@ -274,7 +309,12 @@ async function fetchFreeWikimediaCandidateBatch(wikiTitles) {
   }
 
   // Step 2: Check exact license metadata on Wikimedia Commons (strictly free licenses only!)
-  const files = Array.from(new Set(Array.from(titleToFile.values()).map((v) => v.file)));
+  const files = Array.from(
+    new Set([
+      ...Array.from(titleToFile.values()).map((v) => v.file),
+      ...Object.values(COMMONS_FILE_OVERRIDES),
+    ])
+  );
   const fileLicenseInfo = new Map();
 
   for (let i = 0; i < files.length; i += 25) {
@@ -314,7 +354,7 @@ async function fetchFreeWikimediaCandidateBatch(wikiTitles) {
       }
 
       const isLogoLike =
-        /logo|wordmark|emblem|icon|symbol|seal/i.test(page.title) ||
+        /logo|wordmark|emblem|icon|symbol|seal|mascot|duke/i.test(page.title) ||
         info.mime === 'image/svg+xml' ||
         info.mime === 'image/png';
 
@@ -329,15 +369,18 @@ async function fetchFreeWikimediaCandidateBatch(wikiTitles) {
     }
   }
 
-  const verifiedByWikiTitle = new Map();
-  for (const [wikiTitle, entry] of titleToFile.entries()) {
-    const normalizedFile = entry.file.replace(/ /g, '_');
+  const verifiedByItemId = new Map();
+  for (const { item } of items) {
+    const overrideFile = COMMONS_FILE_OVERRIDES[item.id];
+    const targetFile = overrideFile || titleToFile.get(item.wikiTitle || item.name)?.file;
+    if (!targetFile) continue;
+    const normalizedFile = targetFile.replace(/ /g, '_');
     const info = fileLicenseInfo.get(normalizedFile);
     if (info) {
-      verifiedByWikiTitle.set(wikiTitle, info);
+      verifiedByItemId.set(item.id, info);
     }
   }
-  return verifiedByWikiTitle;
+  return verifiedByItemId;
 }
 
 function convertImageToWebpViaPython(inputBytes, outPath, fitMode) {
@@ -391,24 +434,77 @@ async function runPool(items, concurrency, worker) {
   await Promise.all(Array.from({ length: concurrency }, () => next()));
 }
 
+function parseCliArgs() {
+  const args = process.argv.slice(2);
+  let customArtDir = null;
+  let overwriteOriginalArt = false;
+  for (const arg of args) {
+    if (arg.startsWith('--custom-art-dir=')) {
+      customArtDir = path.resolve(arg.slice('--custom-art-dir='.length));
+    } else if (arg === '--overwrite-original-art') {
+      overwriteOriginalArt = true;
+    }
+  }
+  return { customArtDir, overwriteOriginalArt };
+}
+
+function findCustomArtFile(customArtDir, packId, fileSlug) {
+  if (!customArtDir || !fs.existsSync(customArtDir)) return null;
+  const exts = ['.png', '.jpg', '.jpeg', '.webp'];
+  for (const ext of exts) {
+    const direct = path.join(customArtDir, `${packId}__${fileSlug}${ext}`);
+    if (fs.existsSync(direct)) return direct;
+    const nested = path.join(customArtDir, packId, `${fileSlug}${ext}`);
+    if (fs.existsSync(nested)) return nested;
+  }
+  // Also match timestamped artifact outputs like `<pack_id>_<slug>_<digits>.jpg`
+  const prefix = `${packId.replaceAll('-', '_')}_${fileSlug.replaceAll('-', '_')}_`;
+  const entries = fs.readdirSync(customArtDir);
+  const match = entries
+    .filter((f) => f.startsWith(prefix) && /\.(png|jpe?g|webp)$/i.test(f))
+    .sort()
+    .at(-1);
+  return match ? path.join(customArtDir, match) : null;
+}
+
+function loadExistingOriginalArtIds() {
+  const set = new Set();
+  if (!fs.existsSync(ATTRIBUTION_PATH)) return set;
+  try {
+    const prev = JSON.parse(fs.readFileSync(ATTRIBUTION_PATH, 'utf8'));
+    for (const entry of prev?.items || []) {
+      if (entry?.source === 'Tier Brawl Original Illustration' && entry.itemId) {
+        set.add(entry.itemId);
+      }
+    }
+  } catch {
+    // Ignore unreadable prior manifest
+  }
+  return set;
+}
+
 async function main() {
+  const { customArtDir, overwriteOriginalArt } = parseCliArgs();
+  const existingOriginalIds = overwriteOriginalArt ? new Set() : loadExistingOriginalArtIds();
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const forceAll = process.argv.includes('--force');
 
   // Preserve already-generated assets when running with --only-pack=<id>
   const onlyPackArg = process.argv.find((a) => a.startsWith('--only-pack='));
   const onlyPackId = onlyPackArg ? onlyPackArg.slice('--only-pack='.length) : null;
-  const existingCommonsByItemId = new Map();
+  const existingEntriesByItemId = new Map();
   if (!forceAll && fs.existsSync(ATTRIBUTION_PATH)) {
     try {
       const prev = JSON.parse(fs.readFileSync(ATTRIBUTION_PATH, 'utf8'));
       for (const entry of prev.items || []) {
         const shouldPreserve =
-          (onlyPackId && entry.packId !== onlyPackId) || entry.source === 'Wikimedia Commons';
+          (onlyPackId && entry.packId !== onlyPackId) ||
+          entry.source === 'Wikimedia Commons' ||
+          (!overwriteOriginalArt && entry.source === 'Tier Brawl Original Illustration');
         if (shouldPreserve && entry.asset) {
           const absPath = path.join(ROOT, 'frontend/public', entry.asset);
           if (fs.existsSync(absPath)) {
-            existingCommonsByItemId.set(entry.itemId, entry);
+            existingEntriesByItemId.set(entry.itemId, entry);
           }
         }
       }
@@ -417,7 +513,7 @@ async function main() {
     }
   }
 
-  // Read existing fit modes from manifest so preserved Commons files retain their exact fit
+  // Read existing fit modes from manifest so preserved files retain their exact fit
   const existingFitByItemId = new Map();
   if (fs.existsSync(MANIFEST_PATH)) {
     const manifestSrc = fs.readFileSync(MANIFEST_PATH, 'utf8');
@@ -429,33 +525,35 @@ async function main() {
   }
 
   const allItems = [];
+  const seenTargets = new Map();
   for (const pack of STARTER_PACKS) {
-    const usedSlugs = new Set();
-    pack.items.forEach((item, idx) => {
-      let fileSlug = slugifyFile(item.name);
-      if (usedSlugs.has(fileSlug)) {
-        fileSlug = `${fileSlug}-${idx + 1}`;
+    for (const item of pack.items) {
+      const fileSlug = slugifyFile(item.name);
+      const targetKey = `${pack.id}/${fileSlug}.webp`;
+      if (seenTargets.has(targetKey)) {
+        throw new Error(
+          `Slug collision for ${targetKey}: "${seenTargets.get(targetKey)}" and "${item.name}"`
+        );
       }
-      usedSlugs.add(fileSlug);
+      seenTargets.set(targetKey, item.name);
       allItems.push({ pack, item, fileSlug });
-    });
+    }
   }
 
   const itemsNeedingWikiLookup = allItems.filter(
-    ({ pack, item }) => pack.artStyle !== 'editorial' && !existingCommonsByItemId.has(item.id)
+    ({ pack, item }) => pack.artStyle !== 'editorial' && !existingEntriesByItemId.has(item.id)
   );
 
   console.log(
-    `Checking Wikimedia Commons free licenses for ${itemsNeedingWikiLookup.length} pack items (${existingCommonsByItemId.size} verified Commons tiles preserved)…`
+    `Checking Wikimedia Commons free licenses for ${itemsNeedingWikiLookup.length} pack items (${existingEntriesByItemId.size} verified tiles preserved)…`
   );
-  const verifiedMap = await fetchFreeWikimediaCandidateBatch(
-    itemsNeedingWikiLookup.map((e) => e.item.wikiTitle || e.item.name)
-  );
+  const verifiedMap = await fetchFreeWikimediaCandidateBatch(itemsNeedingWikiLookup);
   console.log(`Verified ${verifiedMap.size} free-licensed Wikimedia Commons assets.`);
 
   const manifest = {};
   const attributions = [];
   let downloadedCount = 0;
+  let originalArtCount = 0;
   let bespokeCount = 0;
 
   await runPool(allItems, 6, async ({ pack, item, fileSlug }) => {
@@ -463,23 +561,22 @@ async function main() {
     fs.mkdirSync(packDir, { recursive: true });
     const outFile = path.join(packDir, `${fileSlug}.webp`);
     const publicUrl = `/art/packs/${pack.id}/${fileSlug}.webp`;
-
     // Reuse preserved tile if not regenerating this pack
     const preserved =
       (onlyPackId && pack.id !== onlyPackId) || pack.artStyle !== 'editorial'
-        ? existingCommonsByItemId.get(item.id)
+        ? existingEntriesByItemId.get(item.id)
         : null;
     if (preserved) {
       const preservedFit = existingFitByItemId.get(item.id) || 'cover';
       manifest[item.id] = { url: preserved.asset, fit: preservedFit };
       attributions.push(preserved);
       if (preserved.source === 'Wikimedia Commons') downloadedCount += 1;
+      else if (preserved.source === 'Tier Brawl Original Illustration') originalArtCount += 1;
       else bespokeCount += 1;
       return;
     }
 
-    const wikiKey = item.wikiTitle || item.name;
-    const candidate = pack.artStyle === 'editorial' ? null : verifiedMap.get(wikiKey);
+    const candidate = pack.artStyle === 'editorial' ? null : verifiedMap.get(item.id);
 
     let usedCommons = false;
     if (candidate) {
@@ -512,23 +609,50 @@ async function main() {
           }
         }
       } catch {
-        // Fall through to bespoke editorial card
+        // Fall through to first-party illustration or bespoke editorial card
       }
     }
 
     if (!usedCommons) {
-      const pngBuf = renderBespokePng(item, pack);
-      convertImageToWebpViaPython(pngBuf, outFile, 'cover');
-      manifest[item.id] = { url: publicUrl, fit: 'cover' };
-      attributions.push({
-        itemId: item.id,
-        packId: pack.id,
-        name: item.name,
-        asset: publicUrl,
-        source: 'Tier Brawl Editorial Studio',
-        license: 'First-Party Original',
-      });
-      bespokeCount += 1;
+      const customSrc = findCustomArtFile(customArtDir, pack.id, fileSlug);
+      if (customSrc) {
+        const rawBuf = fs.readFileSync(customSrc);
+        convertImageToWebpViaPython(rawBuf, outFile, 'cover');
+        manifest[item.id] = { url: publicUrl, fit: 'cover' };
+        attributions.push({
+          itemId: item.id,
+          packId: pack.id,
+          name: item.name,
+          asset: publicUrl,
+          source: 'Tier Brawl Original Illustration',
+          license: 'First-Party Original',
+        });
+        originalArtCount += 1;
+      } else if (existingOriginalIds.has(item.id) && fs.existsSync(outFile)) {
+        manifest[item.id] = { url: publicUrl, fit: 'cover' };
+        attributions.push({
+          itemId: item.id,
+          packId: pack.id,
+          name: item.name,
+          asset: publicUrl,
+          source: 'Tier Brawl Original Illustration',
+          license: 'First-Party Original',
+        });
+        originalArtCount += 1;
+      } else {
+        const pngBuf = renderBespokePng(item, pack);
+        convertImageToWebpViaPython(pngBuf, outFile, 'cover');
+        manifest[item.id] = { url: publicUrl, fit: 'cover' };
+        attributions.push({
+          itemId: item.id,
+          packId: pack.id,
+          name: item.name,
+          asset: publicUrl,
+          source: 'Tier Brawl Editorial Studio',
+          license: 'First-Party Original',
+        });
+        bespokeCount += 1;
+      }
     }
   });
 
@@ -540,6 +664,7 @@ async function main() {
         generatedAt: new Date().toISOString(),
         totalItems: allItems.length,
         wikimediaCommonsFreeCount: downloadedCount,
+        originalIllustrationCount: originalArtCount,
         bespokeEditorialCount: bespokeCount,
         items: attributions,
       },
@@ -564,7 +689,7 @@ async function main() {
   fs.writeFileSync(MANIFEST_PATH, manifestLines.join('\n'), 'utf8');
 
   console.log(
-    `Built ${allItems.length} WebP tiles (${downloadedCount} Commons free-licensed, ${bespokeCount} bespoke editorial).`
+    `Built ${allItems.length} WebP tiles (${downloadedCount} Commons free-licensed, ${originalArtCount} original illustrations, ${bespokeCount} bespoke editorial).`
   );
   console.log(`Wrote ${MANIFEST_PATH} and ${ATTRIBUTION_PATH}`);
 }

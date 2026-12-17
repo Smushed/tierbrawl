@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   MAX_INLINE_IMAGE_BYTES,
@@ -6,6 +8,7 @@ import {
   validateItemImageUrl,
   validateRoomImageBudget,
 } from '../shared/imageUrl.js';
+import { STARTER_PACKS } from '../shared/packs.js';
 
 // Tiny valid 1x1 PNG (68 bytes)
 const TINY_PNG_DATA_URI =
@@ -89,4 +92,81 @@ test('validateRoomImageBudget enforces per-image size, per-room count (auth & gu
     imageUrl: heavyPng,
   }));
   assert.equal(validateRoomImageBudget(heavyItems).ok, false);
+});
+
+test('starter pack art manifest has unique valid paths, existing WebP assets, and DMCA-safe attribution', () => {
+  const publicDir = path.resolve(process.cwd(), 'frontend/public');
+  const attributionPath = path.join(publicDir, 'art/packs/ATTRIBUTION.json');
+  const attribution = JSON.parse(fs.readFileSync(attributionPath, 'utf8')) as {
+    totalItems: number;
+    bespokeEditorialCount: number;
+    items: Array<{ itemId: string; packId: string; asset: string; source: string; license: string }>;
+  };
+
+  const attrById = new Map(attribution.items.map((entry) => [entry.itemId, entry]));
+  const blockedLicenseRe = /non-free|fair use|all rights reserved|unknown|restricted/i;
+  let total = 0;
+
+  for (const pack of STARTER_PACKS) {
+    const seenUrls = new Set<string>();
+    for (const item of pack.items) {
+      total += 1;
+      assert.ok(item.imageUrl, `Missing imageUrl for ${item.id}`);
+      assert.equal(
+        validateItemImageUrl(item.imageUrl).ok,
+        true,
+        `Invalid pack art URL for ${item.id}: ${item.imageUrl}`
+      );
+      assert.equal(
+        seenUrls.has(item.imageUrl),
+        false,
+        `Duplicate pack art path in ${pack.id}: ${item.imageUrl}`
+      );
+      seenUrls.add(item.imageUrl);
+
+      const diskPath = path.join(publicDir, item.imageUrl.replace(/^\/+/, ''));
+      assert.equal(fs.existsSync(diskPath), true, `Missing asset on disk: ${diskPath}`);
+
+      const attr = attrById.get(item.id);
+      assert.ok(attr, `Missing attribution record for ${item.id}`);
+      assert.equal(attr.asset, item.imageUrl);
+      assert.equal(
+        blockedLicenseRe.test(attr.license),
+        false,
+        `Blocked license for ${item.id}: ${attr.license}`
+      );
+    }
+  }
+
+  const originalIllustratedPackIds = new Set([
+    'fast-food-chains',
+    'all-time-movies',
+    'greatest-video-games',
+    'nba-legends',
+    'nfl-all-time-icons',
+    'elite-snacks',
+    'tv-shows-prestige',
+    'sodas-and-drinks',
+    'music-icons-2000s-2020s',
+    'pizza-toppings',
+    'programming-languages',
+    'everyday-luxuries',
+  ]);
+
+  let originalEditorialCount = 0;
+  for (const entry of attribution.items) {
+    if (
+      originalIllustratedPackIds.has(entry.packId) &&
+      entry.source === 'Tier Brawl Editorial Studio'
+    ) {
+      originalEditorialCount += 1;
+    }
+  }
+
+  assert.equal(attribution.totalItems, total);
+  assert.equal(
+    originalEditorialCount,
+    0,
+    'Original 12 illustrated packs must preserve zero bespoke text-card tiles'
+  );
 });

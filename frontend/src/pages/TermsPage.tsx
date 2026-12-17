@@ -60,8 +60,10 @@ export function TermsPage() {
           consequential damages arising from your use of the service.
         </p>
 
-        <h2>6. Contact</h2>
+        <h2>6. Image Credits &amp; Contact</h2>
         <p>
+          Full open-license Wikimedia Commons attributions and first-party artwork credits for all
+          starter pack tiles are published on our <Link to="/credits">Image Credits</Link> page.
           Questions, copyright notices, or legal inquiries:{' '}
           <a href="mailto:smushedcode@gmail.com">smushedcode@gmail.com</a>.
         </p>

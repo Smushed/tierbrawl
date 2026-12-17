@@ -6089,6 +6089,243 @@
       border-color: var(--border);
     }
   }
+
+  /* ---- Image Credits & Responsive Attribution Table ---- */
+  .credits-page {
+    max-inline-size: 1040px;
+  }
+
+  .credits-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+  }
+
+  .credits-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .credits-stat-num {
+    font-family: var(--font-display);
+    font-size: 1.65rem;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--ink-primary);
+  }
+
+  .credits-stat-label {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+  }
+
+  .credits-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.9rem;
+    padding: 1rem 1.25rem;
+  }
+
+  .credits-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .credits-filter-field label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .credits-count-line {
+    margin: -0.25rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+
+  .credits-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(640px, 72vh);
+    padding: 0;
+    container-type: inline-size;
+  }
+
+  .credits-table-wrap:focus-visible {
+    outline: 2px solid var(--brand-volt);
+    outline-offset: 2px;
+  }
+
+  .credits-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.86rem;
+    --col-pack: 'Pack';
+    --col-license: 'License';
+    --col-author: 'Author / Credit';
+    --col-source: 'Source';
+  }
+
+  .credits-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  .credits-table thead th {
+    background: var(--bg-elevated);
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: start;
+    padding: 0.72rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .credits-table tbody th,
+  .credits-table tbody td {
+    padding: 0.65rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    text-align: start;
+    color: var(--ink-soft);
+  }
+
+  .credits-table tbody th {
+    font-weight: 700;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+  }
+
+  .credits-item-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .credits-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 5px;
+    object-fit: cover;
+    background: var(--bg-recessed);
+    flex-shrink: 0;
+  }
+
+  .credits-license-pill {
+    display: inline-block;
+    padding: 0.16rem 0.48rem;
+    border-radius: 4px;
+    border: 1px solid var(--border-control);
+    background: var(--bg-elevated);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+
+  .credits-source-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--brand-volt);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  [data-theme='light'] .credits-source-link {
+    color: var(--ink-primary);
+    text-decoration: underline;
+  }
+
+  .credits-source-muted {
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  @container (width < 640px) {
+    .credits-table,
+    .credits-table thead,
+    .credits-table tbody,
+    .credits-table tr,
+    .credits-table th,
+    .credits-table td {
+      display: block;
+    }
+
+    .credits-table thead {
+      display: none;
+    }
+
+    .credits-table tbody tr {
+      border-bottom: 1px solid var(--border);
+      padding-block-end: 0.55rem;
+    }
+
+    .credits-table tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .credits-table tbody td {
+      border-bottom: 0;
+      padding: 0.35rem 0.9rem;
+    }
+
+    .credits-table tbody td::before {
+      display: inline-block;
+      margin-inline-end: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .credits-table tbody td:nth-child(2)::before {
+      content: var(--col-pack) ':';
+    }
+
+    .credits-table tbody td:nth-child(3)::before {
+      content: var(--col-license) ':';
+    }
+
+    .credits-table tbody td:nth-child(4)::before {
+      content: var(--col-author) ':';
+    }
+
+    .credits-table tbody td:nth-child(5)::before {
+      content: var(--col-source) ':';
+    }
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
 }
 
 @layer utilities {
