@@ -49,7 +49,7 @@ export interface ItemTileProps {
   scoreLabel?: string | null;
   badge?: ConsensusBadge | null;
   diffLabel?: string | null;
-  diffKind?: 'hot' | 'match' | 'neutral';
+  diffKind?: 'hot' | 'match' | 'neutral' | 'custom';
   onClick?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
@@ -95,7 +95,7 @@ export function ItemTile({
     item.name,
     item.subtitle ? `· ${item.subtitle}` : null,
     scoreLabel ? `(${scoreLabel})` : null,
-    diffLabel ? `[${diffLabel}]` : null,
+    diffLabel ? (diffKind === 'custom' ? '[Custom: no crowd baseline]' : `[${diffLabel}]`) : null,
     badge === 'WARZONE' ? 'WAR ZONE' : badge === 'UNANIMOUS' ? 'UNANIMOUS' : null,
   ]
     .filter(Boolean)

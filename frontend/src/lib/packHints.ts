@@ -1,7 +1,7 @@
-import type { PackItemSeed, StarterPack } from '../../../shared/types';
+import type { PackItemSeed, StarterPack, SuggestionCategory } from '../../../shared/types';
 
 /**
- * Picks 4 recognizable contenders spanning top crowd favorites, a mid-pack debate
+ * Picks recognizable contenders spanning top crowd favorites, a mid-pack debate
  * spark, and a low-seeded wildcard. When a search query is active on /packs,
  * matching items float to the front so users immediately see why a pack matched.
  */
@@ -61,12 +61,99 @@ export function getPackHintItems(
 }
 
 /**
- * Picks 4 sample item names for Debate Starters, prioritizing search matches when active.
+ * Selects up to 4 imaged contenders for a pack's 4-tile mosaic banner, backfilling
+ * from the pack's remaining imaged items so the 4-column banner never leaves blank cells.
  */
-export function getSuggestionPreviewItems(items: string[], query = '', maxVisible = 4): string[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return items.slice(0, maxVisible);
-  const matched = items.filter((name) => name.toLowerCase().includes(q));
-  const rest = items.filter((name) => !name.toLowerCase().includes(q));
-  return [...matched, ...rest].slice(0, maxVisible);
+export function getPackMosaicItems(
+  pack: StarterPack,
+  hintItems: readonly PackItemSeed[]
+): PackItemSeed[] {
+  const chosen: PackItemSeed[] = [];
+  const seen = new Set<string>();
+
+  for (const item of hintItems) {
+    if (item.imageUrl && !seen.has(item.id)) {
+      seen.add(item.id);
+      chosen.push(item);
+      if (chosen.length >= 4) return chosen;
+    }
+  }
+
+  for (const item of pack.items) {
+    if (item.imageUrl && !seen.has(item.id)) {
+      seen.add(item.id);
+      chosen.push(item);
+      if (chosen.length >= 4) return chosen;
+    }
+  }
+
+  return chosen;
+}
+
+const HOME_FLAGSHIP_ORDER: Array<{
+  category: SuggestionCategory;
+  preferredIds: string[];
+}> = [
+  { category: 'Food & Drink', preferredIds: ['fast-food-chains', 'elite-snacks'] },
+  { category: 'Movies & TV', preferredIds: ['all-time-movies', 'pixar-movies'] },
+  { category: 'Gaming & Music', preferredIds: ['greatest-video-games', 'nintendo-franchises'] },
+  { category: 'Sports', preferredIds: ['nba-legends', 'nfl-qbs-now'] },
+  { category: 'Group Chat Chaos', preferredIds: ['everyday-luxuries', 'worst-inconveniences'] },
+  { category: 'Tech & Work', preferredIds: ['programming-languages', 'product-roadmap-triage'] },
+];
+
+/**
+ * Picks 6 balanced cross-category flagship packs for the Homepage `All` view,
+ * skipping today's Daily Debate spotlight and promoting that category's runner-up.
+ */
+export function getFeaturedHomePacks(
+  packs: readonly StarterPack[],
+  spotlightPackId: string
+): StarterPack[] {
+  const byId = new Map(packs.map((p) => [p.id, p]));
+  const picked: StarterPack[] = [];
+  const used = new Set<string>([spotlightPackId]);
+
+  for (const slot of HOME_FLAGSHIP_ORDER) {
+    let match: StarterPack | undefined;
+    for (const id of slot.preferredIds) {
+      const candidate = byId.get(id);
+      if (candidate && !used.has(candidate.id)) {
+        match = candidate;
+        break;
+      }
+    }
+    if (!match) {
+      match = packs.find((p) => p.category === slot.category && !used.has(p.id));
+    }
+    if (match) {
+      used.add(match.id);
+      picked.push(match);
+    }
+  }
+
+  if (picked.length < 6) {
+    for (const p of packs) {
+      if (!used.has(p.id)) {
+        used.add(p.id);
+        picked.push(p);
+        if (picked.length >= 6) break;
+      }
+    }
+  }
+
+  return picked;
+}
+
+/**
+ * Picks a random pack from the pool, avoiding `excludeId` when multiple packs exist.
+ */
+export function pickRandomPack(
+  packs: readonly StarterPack[],
+  excludeId?: string | null
+): StarterPack | null {
+  if (packs.length === 0) return null;
+  const pool = excludeId && packs.length > 1 ? packs.filter((p) => p.id !== excludeId) : packs;
+  const target = pool.length > 0 ? pool : packs;
+  return target[Math.floor(Math.random() * target.length)] ?? null;
 }

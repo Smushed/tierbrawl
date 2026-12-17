@@ -51,7 +51,7 @@ async function main() {
     const res = await fetch(`${baseUrl}/api/packs`);
     assert.equal(res.status, 200);
     const json = await res.json();
-    assert.ok(json.packs.length >= 12);
+    assert.ok(json.packs.length >= 30);
     assert.ok(json.suggestions.length >= 16);
   });
 

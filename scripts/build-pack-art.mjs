@@ -68,20 +68,61 @@ function hashStr(str) {
 
 function wrapLines(text, maxCharsPerLine, maxLines) {
   const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
   const lines = [];
   let current = '';
-  for (const w of words) {
+
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
     const candidate = current ? `${current} ${w}` : w;
     if (candidate.length <= maxCharsPerLine) {
       current = candidate;
+      continue;
+    }
+
+    if (lines.length < maxLines - 1) {
+      if (current) {
+        lines.push(current);
+        current = w.length > maxCharsPerLine ? `${w.slice(0, maxCharsPerLine - 1)}…` : w;
+      } else {
+        lines.push(`${w.slice(0, maxCharsPerLine - 1)}…`);
+        current = '';
+      }
     } else {
-      if (current) lines.push(current);
-      current = w.length > maxCharsPerLine ? `${w.slice(0, maxCharsPerLine - 1)}…` : w;
-      if (lines.length >= maxLines - 1) break;
+      // Final line: append what fits and truncate cleanly with ellipsis if words remain
+      const base = current || w;
+      const clipped =
+        base.length > maxCharsPerLine - 1 ? `${base.slice(0, maxCharsPerLine - 1).trimEnd()}…` : `${base.trimEnd()}…`;
+      lines.push(clipped);
+      return lines;
     }
   }
-  if (current && lines.length < maxLines) lines.push(current);
+
+  if (current) lines.push(current);
   return lines.slice(0, maxLines);
+}
+
+function hexLuminance(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return 0.5;
+  const n = parseInt(m[1], 16);
+  const chan = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+}
+
+function highContrastPillInk(hex) {
+  if (hexLuminance(hex) >= 0.28) return hex;
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#E2E8F0';
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c + (255 - c) * 0.48);
+  const r = mix((n >> 16) & 255);
+  const g = mix((n >> 8) & 255);
+  const b = mix(n & 255);
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
 const FONT_FILES = fs
@@ -102,15 +143,35 @@ function renderBespokePng(item, pack) {
   const h = hashStr(`${pack.id}:${item.name}`);
   const palette = CARD_THEMES[h % CARD_THEMES.length];
   const accent = pack.accentColor;
-  const name = item.name;
+  const pillInk = highContrastPillInk(accent);
+  const rawName = item.name.trim();
+  const isQuoted = rawName.startsWith('"') && (rawName.endsWith('"') || rawName.includes('" ('));
+  const displayName =
+    rawName.startsWith('"') && rawName.endsWith('"') ? rawName.slice(1, -1).trim() : rawName;
   const sub = (item.subtitle || pack.shortTitle).toUpperCase().slice(0, 22);
 
-  const fontSize = name.length <= 10 ? 22 : name.length <= 18 ? 19 : name.length <= 26 ? 16 : 14;
-  const maxChars = name.length <= 10 ? 11 : name.length <= 18 ? 13 : 15;
-  const lines = wrapLines(name, maxChars, 3);
+  let fontSize = 13.5;
+  let maxChars = 18;
+  let maxLines = 4;
+  if (displayName.length <= 10) {
+    fontSize = 22;
+    maxChars = 10;
+    maxLines = 2;
+  } else if (displayName.length <= 18) {
+    fontSize = 18.5;
+    maxChars = 13;
+    maxLines = 3;
+  } else if (displayName.length <= 28) {
+    fontSize = 15.5;
+    maxChars = 15;
+    maxLines = 3;
+  }
+
+  const lines = wrapLines(displayName, maxChars, maxLines);
   const lineHeight = Math.round(fontSize * 1.18);
   const totalTextH = lines.length * lineHeight;
-  const startY = Math.round(82 - totalTextH / 2 + fontSize * 0.78);
+  // Scrim-safe vertical center (y = 72) stays clear of bottom subtitle pill & ranking scrim
+  const startY = Math.round(72 - totalTextH / 2 + fontSize * 0.78);
 
   const cx = 132 - (h % 28);
   const cy = 28 + (h % 24);
@@ -131,15 +192,15 @@ function renderBespokePng(item, pack) {
   <rect width="160" height="160" fill="url(#glow)" />
   <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${accent}" stroke-opacity="0.18" stroke-width="2" />
   <rect x="0" y="0" width="160" height="5" fill="${accent}" />
-  <rect x="12" y="15" width="26" height="3" rx="1.5" fill="${accent}" fill-opacity="0.85" />
+  ${isQuoted ? `<text x="12" y="46" fill="${accent}" fill-opacity="0.28" font-family="Bricolage Grotesque" font-size="42" font-weight="800">&#x201C;</text>` : `<rect x="12" y="15" width="26" height="3" rx="1.5" fill="${accent}" fill-opacity="0.85" />`}
   ${lines
     .map(
       (line, idx) =>
         `<text x="80" y="${startY + idx * lineHeight}" text-anchor="middle" fill="#F5F7FB" font-family="Bricolage Grotesque" font-size="${fontSize}" font-weight="800">${escapeXml(line)}</text>`
     )
     .join('\n  ')}
-  <rect x="12" y="130" width="136" height="18" rx="4" fill="#0B0D12" fill-opacity="0.62" />
-  <text x="80" y="142" text-anchor="middle" fill="${accent}" font-family="IBM Plex Mono" font-size="8.5" font-weight="700">${escapeXml(sub)}</text>
+  <rect x="12" y="130" width="136" height="18" rx="4" fill="#0B0D12" fill-opacity="0.7" />
+  <text x="80" y="142" text-anchor="middle" fill="${pillInk}" font-family="IBM Plex Mono" font-size="8.5" font-weight="700">${escapeXml(sub)}</text>
 </svg>`;
 
   const resvg = new Resvg(svg, {
@@ -332,17 +393,63 @@ async function runPool(items, concurrency, worker) {
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  const forceAll = process.argv.includes('--force');
 
-  const allItems = [];
-  for (const pack of STARTER_PACKS) {
-    for (const item of pack.items) {
-      allItems.push({ pack, item });
+  // Preserve already-generated assets when running with --only-pack=<id>
+  const onlyPackArg = process.argv.find((a) => a.startsWith('--only-pack='));
+  const onlyPackId = onlyPackArg ? onlyPackArg.slice('--only-pack='.length) : null;
+  const existingCommonsByItemId = new Map();
+  if (!forceAll && fs.existsSync(ATTRIBUTION_PATH)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(ATTRIBUTION_PATH, 'utf8'));
+      for (const entry of prev.items || []) {
+        const shouldPreserve =
+          (onlyPackId && entry.packId !== onlyPackId) || entry.source === 'Wikimedia Commons';
+        if (shouldPreserve && entry.asset) {
+          const absPath = path.join(ROOT, 'frontend/public', entry.asset);
+          if (fs.existsSync(absPath)) {
+            existingCommonsByItemId.set(entry.itemId, entry);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed previous attribution file
     }
   }
 
-  console.log(`Checking Wikimedia Commons free licenses for ${allItems.length} starter pack items…`);
+  // Read existing fit modes from manifest so preserved Commons files retain their exact fit
+  const existingFitByItemId = new Map();
+  if (fs.existsSync(MANIFEST_PATH)) {
+    const manifestSrc = fs.readFileSync(MANIFEST_PATH, 'utf8');
+    const re = /"([^"]+)":\s*\{\s*url:\s*"([^"]+)",\s*fit:\s*"(cover|contain)"\s*\}/g;
+    let m;
+    while ((m = re.exec(manifestSrc)) !== null) {
+      existingFitByItemId.set(m[1], m[3]);
+    }
+  }
+
+  const allItems = [];
+  for (const pack of STARTER_PACKS) {
+    const usedSlugs = new Set();
+    pack.items.forEach((item, idx) => {
+      let fileSlug = slugifyFile(item.name);
+      if (usedSlugs.has(fileSlug)) {
+        fileSlug = `${fileSlug}-${idx + 1}`;
+      }
+      usedSlugs.add(fileSlug);
+      allItems.push({ pack, item, fileSlug });
+    });
+  }
+
+  const itemsNeedingWikiLookup = allItems.filter(
+    ({ pack, item }) => pack.artStyle !== 'editorial' && !existingCommonsByItemId.has(item.id)
+  );
+
+  console.log(
+    `Checking Wikimedia Commons free licenses for ${itemsNeedingWikiLookup.length} pack items (${existingCommonsByItemId.size} verified Commons tiles preserved)…`
+  );
   const verifiedMap = await fetchFreeWikimediaCandidateBatch(
-    allItems.map((e) => e.item.wikiTitle || e.item.name)
+    itemsNeedingWikiLookup.map((e) => e.item.wikiTitle || e.item.name)
   );
   console.log(`Verified ${verifiedMap.size} free-licensed Wikimedia Commons assets.`);
 
@@ -351,14 +458,28 @@ async function main() {
   let downloadedCount = 0;
   let bespokeCount = 0;
 
-  await runPool(allItems, 6, async ({ pack, item }) => {
+  await runPool(allItems, 6, async ({ pack, item, fileSlug }) => {
     const packDir = path.join(OUT_DIR, pack.id);
     fs.mkdirSync(packDir, { recursive: true });
-    const fileSlug = slugifyFile(item.name);
     const outFile = path.join(packDir, `${fileSlug}.webp`);
     const publicUrl = `/art/packs/${pack.id}/${fileSlug}.webp`;
+
+    // Reuse preserved tile if not regenerating this pack
+    const preserved =
+      (onlyPackId && pack.id !== onlyPackId) || pack.artStyle !== 'editorial'
+        ? existingCommonsByItemId.get(item.id)
+        : null;
+    if (preserved) {
+      const preservedFit = existingFitByItemId.get(item.id) || 'cover';
+      manifest[item.id] = { url: preserved.asset, fit: preservedFit };
+      attributions.push(preserved);
+      if (preserved.source === 'Wikimedia Commons') downloadedCount += 1;
+      else bespokeCount += 1;
+      return;
+    }
+
     const wikiKey = item.wikiTitle || item.name;
-    const candidate = verifiedMap.get(wikiKey);
+    const candidate = pack.artStyle === 'editorial' ? null : verifiedMap.get(wikiKey);
 
     let usedCommons = false;
     if (candidate) {

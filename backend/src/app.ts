@@ -1017,20 +1017,30 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       }
 
       const { identity, monetizationFlags } = await resolveContext(req);
-      const updatedStats = await store.recordSoloPackSubmission(pack.id, cleanPlacements);
+      const updatedStats = parsed.data.recordVote
+        ? await store.recordSoloPackSubmission(pack.id, cleanPlacements)
+        : ((await store.getPackCrowdStats(pack.id)) ?? {
+            packId: pack.id,
+            roomsCompleted: 0,
+            soloCompleted: 0,
+            updatedAt: Date.now(),
+            items: {},
+          });
       const comparison = computeSoloVsCrowd(pack, cleanPlacements, updatedStats);
 
-      logEvt(req, res, identity, monetizationFlags, {
-        event: 'solo.ballot_scored',
-        packId: pack.id,
-        roomTopic: pack.title,
-        placements: cleanPlacements,
-        meta: {
-          contrarianScore: comparison.contrarianScore,
-          exactTierMatchPct: comparison.exactTierMatchPct,
-          placedCount: comparison.placedCount,
-        },
-      });
+      if (parsed.data.recordVote) {
+        logEvt(req, res, identity, monetizationFlags, {
+          event: 'solo.ballot_scored',
+          packId: pack.id,
+          roomTopic: pack.title,
+          placements: cleanPlacements,
+          meta: {
+            contrarianScore: comparison.contrarianScore,
+            exactTierMatchPct: comparison.exactTierMatchPct,
+            placedCount: comparison.placedCount,
+          },
+        });
+      }
 
       res.json({ comparison, crowdStats: updatedStats });
     })

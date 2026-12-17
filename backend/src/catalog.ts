@@ -1,6 +1,5 @@
 import { validateItemImageUrl } from '../../shared/imageUrl.js';
 import { STARTER_PACKS } from '../../shared/packs.js';
-import { GROUP_SUGGESTIONS } from '../../shared/suggestions.js';
 import type { CatalogSuggestion } from '../../shared/types.js';
 import { LruCache } from './cache.js';
 
@@ -31,22 +30,6 @@ for (const pack of STARTER_PACKS) {
       wikiTitle,
       wikiLower: wikiTitle.toLowerCase(),
       staticImageUrl: item.imageUrl,
-    });
-  }
-}
-
-for (const sug of GROUP_SUGGESTIONS) {
-  for (const itemName of sug.items) {
-    const key = itemName.toLowerCase();
-    if (seenLocal.has(key)) continue;
-    seenLocal.add(key);
-    const wikiTitle = sug.wikiTitles?.[itemName] ?? itemName;
-    LOCAL_INDEX.push({
-      name: itemName,
-      lower: key,
-      subtitle: sug.category,
-      wikiTitle,
-      wikiLower: wikiTitle.toLowerCase(),
     });
   }
 }

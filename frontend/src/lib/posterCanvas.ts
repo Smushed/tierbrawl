@@ -361,31 +361,57 @@ export function buildRoomPosterInput(
 
 export function buildSoloPosterInput(
   comparison: SoloCrowdComparison,
-  placementOrder?: string[]
+  placementOrder?: string[],
+  options?: { tiers?: TierConfig[] }
 ): PosterInput {
+  const tiers = options?.tiers?.length === 6 ? options.tiers : DEFAULT_TIER_CONFIGS;
+  const tierLabelMap = new Map(tiers.map((t) => [t.key, t.label]));
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
   const idxMap = placementOrder ? new Map(placementOrder.map((id, i) => [id, i])) : null;
+
   for (const k of TIER_KEYS) {
-    const list = idxMap
-      ? [...comparison.playerTiers[k]].sort(
-          (a, b) => (idxMap.get(a.item.id) ?? 9999) - (idxMap.get(b.item.id) ?? 9999)
-        )
-      : comparison.playerTiers[k];
-    rows[k] = list.map((d) => ({
-      name: d.item.name,
-      imageUrl: d.item.imageUrl,
-      imageFit: d.item.imageFit,
-      scoreBadge: d.crowdTier !== k ? `CRWD:${d.crowdTier}` : '✓',
-      highlight: d.delta !== null && Math.abs(d.delta) >= 1.8 ? 'hot' : null,
+    const matchedEntries = comparison.playerTiers[k].map((d) => ({
+      id: d.item.id,
+      rowItem: {
+        name: d.item.name,
+        imageUrl: d.item.imageUrl,
+        imageFit: d.item.imageFit,
+        scoreBadge:
+          d.crowdTier !== k
+            ? `CRWD:${tierLabelMap.get(d.crowdTier) ?? d.crowdTier}`
+            : '✓',
+        highlight: d.delta !== null && Math.abs(d.delta) >= 1.8 ? ('hot' as const) : null,
+      },
     }));
+
+    const customEntries = (comparison.customItems ?? [])
+      .filter((entry) => entry.playerTier === k)
+      .map((entry) => ({
+        id: entry.item.id,
+        rowItem: {
+          name: entry.item.name,
+          imageUrl: entry.item.imageUrl,
+          imageFit: entry.item.imageFit,
+          scoreBadge: 'CUSTOM',
+          highlight: null,
+        },
+      }));
+
+    const combined = [...matchedEntries, ...customEntries];
+    if (idxMap) {
+      combined.sort((a, b) => (idxMap.get(a.id) ?? 9999) - (idxMap.get(b.id) ?? 9999));
+    }
+    rows[k] = combined.map((c) => c.rowItem);
   }
 
   const callouts: PosterInput['callouts'] = [];
   if (comparison.wildestTake) {
+    const pLbl = tierLabelMap.get(comparison.wildestTake.playerTier) ?? comparison.wildestTake.playerTier;
+    const cLbl = tierLabelMap.get(comparison.wildestTake.crowdTier) ?? comparison.wildestTake.crowdTier;
     callouts.push({
       tag: 'WILDEST TAKE VS. GLOBAL CROWD',
       headline: comparison.wildestTake.itemName,
-      detail: `You chose ${comparison.wildestTake.playerTier}-Tier vs Global Crowd ${comparison.wildestTake.crowdTier}-Tier (${comparison.wildestTake.crowdMean.toFixed(2)}).`,
+      detail: `You chose ${pLbl}-Tier vs Global Crowd ${cLbl}-Tier (${comparison.wildestTake.crowdMean.toFixed(2)}).`,
     });
   }
   callouts.push({
@@ -394,17 +420,23 @@ export function buildSoloPosterInput(
     detail: `${comparison.exactTierMatchPct}% exact match vs global Tier Brawl crowd averages.`,
   });
 
+  const isPartialCustom =
+    comparison.matchedItemCount !== undefined && comparison.matchedItemCount < comparison.totalItems;
+  const sharePath = comparison.packId === 'custom' ? '/solo/custom' : `/solo/${comparison.packId}`;
+
   return {
     mode: 'solo',
     title: `${comparison.packTitle}: Solo Verdict`,
-    subtitle: `${comparison.placedCount}/${comparison.totalItems} Ranked vs. Global Crowd`,
+    subtitle: isPartialCustom
+      ? `${comparison.placedCount} Crowd-Matched Ranked · ${comparison.matchedItemCount}/${comparison.totalItems} Matched`
+      : `${comparison.placedCount}/${comparison.totalItems} Ranked vs. Global Crowd`,
     badgeText: 'SOLO VS. CROWD',
     codeOrSlug: comparison.packId,
-    sharePath: `/solo/${comparison.packId}`,
-    tiers: DEFAULT_TIER_CONFIGS,
+    sharePath,
+    tiers,
     rows,
     callouts,
-    footerRight: `tierbrawl.com/solo/${comparison.packId}`,
+    footerRight: `tierbrawl.com${sharePath}`,
   };
 }
 
@@ -414,6 +446,11 @@ export function buildCustomSoloPosterInput(board: {
   items: TierItem[];
   placements: BallotPlacements;
   placementOrder?: string[];
+  badgeText?: string;
+  subtitle?: string;
+  codeOrSlug?: string;
+  sharePath?: string;
+  footerRight?: string;
 }): PosterInput {
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
   const ordered = sortByPlacementOrder(board.items, board.placementOrder);
@@ -427,17 +464,18 @@ export function buildCustomSoloPosterInput(board: {
     });
   }
   const placedCount = Object.keys(board.placements).length;
+  const sharePath = board.sharePath ?? '/create';
   return {
     mode: 'solo',
     title: board.title || 'My Tier Brawl Board',
-    subtitle: `${placedCount} Ranked Contenders · Custom Tier List`,
-    badgeText: 'CUSTOM TIER LIST',
-    codeOrSlug: 'custom',
-    sharePath: '/create',
+    subtitle: board.subtitle ?? `${placedCount} Ranked Contenders · Custom Tier List`,
+    badgeText: board.badgeText ?? 'CUSTOM TIER LIST',
+    codeOrSlug: board.codeOrSlug ?? 'custom',
+    sharePath,
     tiers: board.tiers,
     rows,
     callouts: [],
-    footerRight: 'tierbrawl.com/create',
+    footerRight: board.footerRight ?? `tierbrawl.com${sharePath}`,
   };
 }
 

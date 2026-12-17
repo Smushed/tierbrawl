@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowRight,
   Crosshair,
   Flame,
-  Lock,
-  RotateCcw,
+  Pencil,
   Share2,
+  Shuffle,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
+import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
   type BallotPlacements,
@@ -22,15 +23,26 @@ import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
 import { api } from '../lib/api';
 import { getCachedWikiImages, saveCachedWikiImages } from '../lib/draftStore';
+import { pickRandomPack } from '../lib/packHints';
+import { buildCustomSoloPosterInput } from '../lib/posterCanvas';
 import { useTileLabelMode } from '../lib/useTileLabelMode';
 
 export function SoloPage() {
-  const { packId = 'fast-food-chains' } = useParams<{ packId: string }>();
+  const { packId } = useParams<{ packId: string }>();
   const navigate = useNavigate();
 
   const pack = useMemo(
-    () => getStarterPack(packId) ?? STARTER_PACKS[0]!,
+    () => (packId ? getStarterPack(packId) : undefined) ?? getDailySpotlight().pack,
     [packId]
+  );
+
+  const packsByCategory = useMemo(
+    () =>
+      SUGGESTION_CATEGORIES.map((cat) => ({
+        category: cat,
+        packs: STARTER_PACKS.filter((p) => p.category === cat),
+      })).filter((g) => g.packs.length > 0),
+    []
   );
 
   const draftStorageKey = `tb_solo_draft_${pack.id}`;
@@ -67,6 +79,7 @@ export function SoloPage() {
     setComparison(null);
     setError(null);
     setViewMode('player');
+    setShareOpen(false);
 
     const initialMap: Record<string, string> = {};
     const namesToLookup: string[] = [];
@@ -134,11 +147,45 @@ export function SoloPage() {
     [imageMap, pack.items]
   );
 
+  const placedCount = Object.keys(placements).length;
+
+  const cleanPosterInput = useMemo(() => {
+    if (placedCount === 0) return null;
+    return buildCustomSoloPosterInput({
+      title: pack.title,
+      tiers: DEFAULT_TIER_CONFIGS,
+      items: tierItems,
+      placements,
+      placementOrder,
+      badgeText: 'SOLO TIER LIST',
+      subtitle: `${placedCount}/${pack.items.length} Ranked Contenders`,
+      codeOrSlug: pack.slug,
+      sharePath: `/solo/${pack.slug}`,
+      footerRight: `tierbrawl.com/solo/${pack.slug}`,
+    });
+  }, [pack.items.length, pack.slug, pack.title, placedCount, placementOrder, placements, tierItems]);
+
   const handleScore = async () => {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await api.scoreSoloPack(pack.id, placements);
+      const voteKey = `tb_solo_voted_${pack.id}`;
+      let alreadyVoted = false;
+      try {
+        alreadyVoted = window.sessionStorage.getItem(voteKey) === '1';
+      } catch {
+        alreadyVoted = false;
+      }
+
+      const res = await api.scoreSoloPack(pack.id, placements, !alreadyVoted);
+      if (!alreadyVoted) {
+        try {
+          window.sessionStorage.setItem(voteKey, '1');
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
       // Merge resolved thumbnails into comparison items for crisp poster export
       const hydrated: SoloCrowdComparison = {
         ...res.comparison,
@@ -173,10 +220,13 @@ export function SoloPage() {
     }
   };
 
-  const placedCount = Object.keys(placements).length;
+  const handleNextRandom = () => {
+    const next = pickRandomPack(STARTER_PACKS, pack.id);
+    if (next) navigate(`/solo/${next.slug}`);
+  };
 
   return (
-    <div className="container page-pad">
+    <div className="container page-pad solo-ranking-page">
       <div className="page-head-row">
         <div>
           <div className="warroom-badges">
@@ -190,7 +240,7 @@ export function SoloPage() {
 
         <div className="solo-head-controls">
           <label className="sr-only" htmlFor="solo-pack-switcher">
-            Switch Starter Pack
+            Switch Pack
           </label>
           <select
             id="solo-pack-switcher"
@@ -198,19 +248,33 @@ export function SoloPage() {
             value={pack.id}
             onChange={(e) => navigate(`/solo/${e.target.value}`)}
           >
-            {STARTER_PACKS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
+            {packsByCategory.map((group) => (
+              <optgroup key={group.category} label={group.category}>
+                {group.packs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} ({p.items.length})
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleNextRandom}
+            title="Play a random pack"
+          >
+            <Shuffle size={14} aria-hidden="true" />
+            <span>Random</span>
+          </button>
 
           {!comparison && (
             <Link
               to={`/create?pack=${encodeURIComponent(pack.id)}`}
               className="btn btn-ink btn-sm"
             >
-              <Lock size={14} aria-hidden="true" />
+              <Users size={14} aria-hidden="true" />
               <span>Host With Friends</span>
             </Link>
           )}
@@ -231,6 +295,7 @@ export function SoloPage() {
           placementOrder={placementOrder}
           onChangePlacements={setPlacements}
           onChangePlacementOrder={setPlacementOrder}
+          dockCompleteTitle="Ready for the crowd verdict?"
           dockPrimaryAction={
             <button
               type="button"
@@ -242,21 +307,40 @@ export function SoloPage() {
               <span>{submitting ? 'Scoring…' : 'Reveal Crowd Verdict'}</span>
             </button>
           }
-          actionSlot={
+          dockSecondaryAction={
             <button
               type="button"
-              className="btn btn-primary btn-sm"
-              disabled={submitting || placedCount < 1}
-              onClick={() => void handleScore()}
-              data-solo-submit
+              className="btn btn-on-ink btn-sm"
+              disabled={placedCount < 1}
+              onClick={() => setShareOpen(true)}
             >
-              <Trophy size={14} aria-hidden="true" />
-              <span>
-                {submitting
-                  ? 'Scoring vs. Crowd…'
-                  : `Reveal Crowd Verdict (${placedCount}/${pack.items.length} ranked)`}
-              </span>
+              <Share2 size={14} aria-hidden="true" />
+              <span>Export PNG</span>
             </button>
+          }
+          actionSlot={
+            <div className="solo-ranking-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={submitting || placedCount < 1}
+                onClick={() => void handleScore()}
+                data-solo-submit
+              >
+                <Trophy size={14} aria-hidden="true" />
+                <span>{submitting ? 'Scoring…' : 'Reveal Crowd Verdict'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={placedCount < 1}
+                onClick={() => setShareOpen(true)}
+                data-solo-export
+              >
+                <Share2 size={14} aria-hidden="true" />
+                <span>Export PNG</span>
+              </button>
+            </div>
           }
         />
       ) : (
@@ -276,7 +360,7 @@ export function SoloPage() {
                 <h2 className="reveal-title">{comparison.agreementSummary}</h2>
               </div>
 
-              <div className="reveal-hero-actions">
+              <div className="reveal-hero-actions solo-reveal-actions">
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
@@ -289,25 +373,24 @@ export function SoloPage() {
                   to={`/create?pack=${encodeURIComponent(pack.id)}`}
                   className="btn btn-secondary btn-sm"
                 >
+                  <Users size={14} aria-hidden="true" />
                   <span>Host With Squad</span>
-                  <ArrowRight size={14} aria-hidden="true" />
                 </Link>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setComparison(null);
-                    setPlacements({});
-                    setPlacementOrder([]);
-                    try {
-                      window.localStorage.removeItem(draftStorageKey);
-                    } catch {
-                      // Ignore
-                    }
-                  }}
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setComparison(null)}
                 >
-                  <RotateCcw size={14} aria-hidden="true" />
-                  <span>Re-Rank</span>
+                  <Pencil size={14} aria-hidden="true" />
+                  <span>Edit Picks</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleNextRandom}
+                >
+                  <Shuffle size={14} aria-hidden="true" />
+                  <span>Next Random</span>
                 </button>
               </div>
             </div>
@@ -428,15 +511,17 @@ export function SoloPage() {
           <div className="spacer-top">
             <AdSlot variant="leaderboard" placement="solo-result" />
           </div>
-
-          <ShareModal
-            open={shareOpen}
-            onClose={() => setShareOpen(false)}
-            soloComparison={comparison}
-            personalPlacementOrder={placementOrder}
-          />
         </div>
       )}
+
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        soloComparison={comparison}
+        soloCleanPosterInput={cleanPosterInput}
+        customPosterInput={comparison ? null : cleanPosterInput}
+        personalPlacementOrder={placementOrder}
+      />
     </div>
   );
 }

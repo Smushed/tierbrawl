@@ -292,7 +292,8 @@ export type SuggestionCategory =
   | 'Food & Drink'
   | 'Movies & TV'
   | 'Gaming & Music'
-  | 'Group Chat Chaos';
+  | 'Group Chat Chaos'
+  | 'Tech & Work';
 
 export interface PackItemSeed {
   id: string;
@@ -313,6 +314,8 @@ export interface StarterPack {
   category: SuggestionCategory;
   tagline: string;
   accentColor: string;
+  defaultTimerSeconds?: TimerPreset;
+  artStyle?: 'auto' | 'editorial';
   items: PackItemSeed[];
 }
 
@@ -349,11 +352,20 @@ export interface SoloItemDiff {
   delta: number | null;
 }
 
+export interface SoloCustomItemEntry {
+  item: TierItem;
+  playerTier: TierKey | null;
+}
+
 export interface SoloCrowdComparison {
   packId: string;
   packTitle: string;
   placedCount: number;
   totalItems: number;
+  /** Number of items on the board that matched Tier Brawl's global crowd catalog (set on custom boards). */
+  matchedItemCount?: number;
+  /** Unmatched custom items excluded from crowd math (set on custom boards). */
+  customItems?: SoloCustomItemEntry[];
   contrarianScore: number;
   exactTierMatchPct: number;
   maeVsCrowd: number;

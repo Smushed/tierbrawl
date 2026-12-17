@@ -1,23 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Flame, Shuffle, Users } from 'lucide-react';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
-import {
-  getDailySpotlight,
-  GROUP_SUGGESTIONS,
-  SUGGESTION_CATEGORIES,
-} from '../../../shared/suggestions';
+import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { RoomListItem, SuggestionCategory } from '../../../shared/types';
 import { AdSlot } from '../components/AdSlot';
 import { StarterPackCard } from '../components/StarterPackCard';
 import { api, sendTelemetry } from '../lib/api';
+import { getFeaturedHomePacks, pickRandomPack } from '../lib/packHints';
+
+const HOME_TABS: ReadonlyArray<SuggestionCategory | 'All'> = ['All', ...SUGGESTION_CATEGORIES];
 
 export function HomePage() {
   const navigate = useNavigate();
   const [joinCode, setJoinCode] = useState('');
   const [activeCategory, setActiveCategory] = useState<SuggestionCategory | 'All'>('All');
-  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const [publicRooms, setPublicRooms] = useState<RoomListItem[]>([]);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const spotlight = useMemo(() => getDailySpotlight(), []);
 
@@ -31,11 +30,14 @@ export function HomePage() {
     return byName;
   }, []);
 
-  // Show 6 distinct starter packs (2x3 grid) without duplicating today's Daily Debate spotlight
-  const featuredPacks = useMemo(
-    () => STARTER_PACKS.filter((p) => p.id !== spotlight.pack.id).slice(0, 6),
-    [spotlight.pack.id]
-  );
+  // All tab: 6 balanced cross-category flagship packs (excluding today's Daily Debate).
+  // Category tabs: all packs in that category so nothing is ever split or hidden.
+  const visiblePacks = useMemo(() => {
+    if (activeCategory === 'All') {
+      return getFeaturedHomePacks(STARTER_PACKS, spotlight.pack.id);
+    }
+    return STARTER_PACKS.filter((p) => p.category === activeCategory);
+  }, [activeCategory, spotlight.pack.id]);
 
   useEffect(() => {
     void api
@@ -44,16 +46,6 @@ export function HomePage() {
       .catch(() => {});
   }, []);
 
-  const filteredSuggestions = useMemo(() => {
-    if (activeCategory === 'All') return GROUP_SUGGESTIONS;
-    return GROUP_SUGGESTIONS.filter((s) => s.category === activeCategory);
-  }, [activeCategory]);
-
-  const visibleSuggestions = useMemo(() => {
-    if (activeCategory !== 'All' || showAllSuggestions) return filteredSuggestions;
-    return filteredSuggestions.slice(0, 10);
-  }, [activeCategory, filteredSuggestions, showAllSuggestions]);
-
   const handleCodeJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = joinCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -61,14 +53,36 @@ export function HomePage() {
     navigate(`/r/${clean}`);
   };
 
-  const handleRandomDebate = () => {
-    const allChoices = [
-      ...STARTER_PACKS.map((p) => `/create?pack=${encodeURIComponent(p.id)}`),
-      ...GROUP_SUGGESTIONS.map((s) => `/create?suggestion=${encodeURIComponent(s.id)}`),
-    ];
-    const pick = allChoices[Math.floor(Math.random() * allChoices.length)] ?? '/create';
-    sendTelemetry('home.surprise_us');
-    navigate(pick);
+  const handlePlayRandom = () => {
+    const pool =
+      activeCategory === 'All'
+        ? STARTER_PACKS
+        : STARTER_PACKS.filter((p) => p.category === activeCategory);
+    const pick = pickRandomPack(pool.length > 0 ? pool : STARTER_PACKS);
+    if (!pick) return;
+    sendTelemetry('home.surprise_us', { packId: pick.id });
+    navigate(`/solo/${pick.slug}`);
+  };
+
+  const selectCategoryTab = (cat: SuggestionCategory | 'All', idx: number, focus = false) => {
+    setActiveCategory(cat);
+    const btn = tabRefs.current[idx];
+    if (btn) {
+      if (focus) btn.focus();
+      btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % HOME_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + HOME_TABS.length) % HOME_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = HOME_TABS.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      selectCategoryTab(HOME_TABS[nextIdx]!, nextIdx, true);
+    }
   };
 
   return (
@@ -255,12 +269,13 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Full-Bleed Obsidian Band: Daily Debate */}
+      {/* Full-Bleed Obsidian Band: Daily Debate (rotates across all 30 packs) */}
       <section className="spotlight-band" aria-label="Daily debate spotlight">
         <div className="container spotlight-inner">
           <div className="spotlight-left">
             <span className="spotlight-kicker">
-              DAILY DEBATE · {spotlight.dateKey} · {spotlight.pack.items.length} ITEMS
+              DAILY DEBATE · {spotlight.dateKey} · {spotlight.pack.category.toUpperCase()} ·{' '}
+              {spotlight.pack.items.length} ITEMS
             </span>
             <h2 className="spotlight-title">{spotlight.pack.title}</h2>
             <div className="spotlight-sample-items">
@@ -297,22 +312,64 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Starter Packs (3-Col High-Signal Contender Hint Cards) */}
+      {/* Unified Packs Catalog (All 30 Curated Packs as Cards with Category Filters) */}
       <section className="home-section">
         <div className="container">
-          <div className="section-head-row">
-            <h2 className="section-title">Starter Packs</h2>
+          <div className="section-head-row packs-home-top">
+            <div className="section-title-group">
+              <h2 className="section-title">Packs</h2>
+              <button type="button" className="inline-shuffle-btn" onClick={handlePlayRandom}>
+                <Shuffle size={13} aria-hidden="true" />
+                <span>Play Random</span>
+              </button>
+            </div>
             <Link to="/packs" className="section-text-link">
               <span>All {STARTER_PACKS.length} packs</span>
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="packs-grid">
-            {featuredPacks.map((pack) => (
+          <div
+            className="category-tabs-rail"
+            role="tablist"
+            aria-label="Filter packs by category"
+          >
+            {HOME_TABS.map((cat, idx) => {
+              const isSelected = activeCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  tabIndex={isSelected ? 0 : -1}
+                  aria-selected={isSelected}
+                  className={`cat-tab ${isSelected ? 'is-active' : ''}`}
+                  onClick={() => selectCategoryTab(cat, idx)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="packs-grid" id="home-packs-grid">
+            {visiblePacks.map((pack) => (
               <StarterPackCard key={pack.id} pack={pack} />
             ))}
           </div>
+
+          {activeCategory === 'All' && (
+            <div className="section-more-row">
+              <Link to="/packs" className="section-text-link">
+                <span>Browse all {STARTER_PACKS.length} packs</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 
@@ -320,82 +377,6 @@ export function HomePage() {
       <section className="home-section home-section-tight">
         <div className="container">
           <AdSlot variant="leaderboard" placement="home-mid" />
-        </div>
-      </section>
-
-      {/* Borderless 2-Line Fight-Card Ledger: Debate Starters */}
-      <section className="home-section">
-        <div className="container">
-          <div className="section-head-row">
-            <div className="section-title-group">
-              <h2 className="section-title">Debate Starters</h2>
-              <button type="button" className="inline-shuffle-btn" onClick={handleRandomDebate}>
-                <Shuffle size={13} aria-hidden="true" />
-                <span>Random</span>
-              </button>
-            </div>
-            <div className="category-tabs" role="tablist" aria-label="Filter topics by category">
-              {(['All', ...SUGGESTION_CATEGORIES] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeCategory === cat}
-                  className={`cat-tab ${activeCategory === cat ? 'is-active' : ''}`}
-                  onClick={() => setActiveCategory(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="ledger-grid">
-            {visibleSuggestions.map((sug, idx) => (
-              <div key={sug.id} className="ledger-row ledger-row-split">
-                <Link
-                  to={`/create?suggestion=${encodeURIComponent(sug.id)}`}
-                  className="ledger-row-link"
-                >
-                  <span className="ledger-num">{String(idx + 1).padStart(2, '0')}</span>
-                  <div className="ledger-main">
-                    <span className="ledger-title">{sug.title}</span>
-                    <span className="ledger-preview">{sug.items.slice(0, 4).join(' · ')}</span>
-                  </div>
-                  <span className="ledger-meta">
-                    <span className="ledger-cat">{sug.category} ·</span>
-                    <span className="ledger-count">{sug.items.length} items</span>
-                    {sug.timerSeconds === 90 && <span className="ledger-speed">90s</span>}
-                  </span>
-                  <ArrowRight size={16} className="ledger-arrow" aria-hidden="true" />
-                </Link>
-                <Link
-                  to={`/solo/custom?suggestion=${encodeURIComponent(sug.id)}`}
-                  className="ledger-solo-pill"
-                  aria-label={`Play ${sug.title} solo`}
-                >
-                  Solo
-                </Link>
-              </div>
-            ))}
-          </div>
-
-          {activeCategory === 'All' && filteredSuggestions.length > 10 && (
-            <div className="section-more-row">
-              <button
-                type="button"
-                className="section-text-link"
-                onClick={() => setShowAllSuggestions((v) => !v)}
-              >
-                <span>
-                  {showAllSuggestions
-                    ? 'Show fewer'
-                    : `Show all ${filteredSuggestions.length} topics`}
-                </span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </button>
-            </div>
-          )}
         </div>
       </section>
 

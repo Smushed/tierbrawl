@@ -54,6 +54,10 @@ interface TierBoardRankingProps {
   actionSlot?: React.ReactNode;
   /** Optional mobile completion CTA rendered inside the bottom dock once all items are placed */
   dockPrimaryAction?: React.ReactNode;
+  /** Optional secondary mobile completion CTA (e.g. Export PNG alongside Reveal Crowd Verdict) */
+  dockSecondaryAction?: React.ReactNode;
+  /** Optional custom completion headline in the mobile dock */
+  dockCompleteTitle?: string;
 }
 
 interface HistorySnapshot {
@@ -301,6 +305,8 @@ export function TierBoardRanking({
   onChangePlacementOrder,
   actionSlot,
   dockPrimaryAction,
+  dockSecondaryAction,
+  dockCompleteTitle = 'Ready to lock in your board?',
 }: TierBoardRankingProps) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
@@ -913,12 +919,21 @@ export function TierBoardRanking({
         <div className="quick-tier-dock" role="region" aria-label="Quick 1-tap tier assignment bar">
           <div className="quick-dock-inner">
             {allPlaced && dockPrimaryAction && (!activeItem || placements[activeItem.id]) ? (
-              <div className="quick-dock-complete">
+              <div
+                className={`quick-dock-complete ${dockSecondaryAction ? 'has-dual-actions' : ''}`}
+              >
                 <div className="quick-dock-meta">
                   <span className="quick-dock-eyebrow">ALL {items.length} CONTENDERS RANKED</span>
-                  <strong className="quick-dock-title">Ready to lock in your board?</strong>
+                  <strong className="quick-dock-title">{dockCompleteTitle}</strong>
                 </div>
-                <div className="quick-dock-complete-cta">{dockPrimaryAction}</div>
+                {dockSecondaryAction ? (
+                  <div className="quick-dock-complete-actions">
+                    {dockPrimaryAction}
+                    {dockSecondaryAction}
+                  </div>
+                ) : (
+                  <div className="quick-dock-complete-cta">{dockPrimaryAction}</div>
+                )}
               </div>
             ) : activeItem ? (
               <>

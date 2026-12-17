@@ -8,7 +8,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import type { RoomPublicResponse, SoloCrowdComparison } from '../../../shared/types';
+import type { RoomPublicResponse, SoloCrowdComparison, TierConfig } from '../../../shared/types';
 import { sendTelemetry } from '../lib/api';
 import {
   buildRoomPosterInput,
@@ -35,6 +35,8 @@ interface ShareModalProps {
   onClose: () => void;
   room?: RoomPublicResponse | null;
   soloComparison?: SoloCrowdComparison | null;
+  soloCleanPosterInput?: PosterInput | null;
+  soloTiers?: TierConfig[];
   customPosterInput?: PosterInput | null;
   personalPlacementOrder?: string[];
   onRematch?: () => void;
@@ -46,6 +48,8 @@ export function ShareModal({
   onClose,
   room,
   soloComparison,
+  soloCleanPosterInput,
+  soloTiers,
   customPosterInput,
   personalPlacementOrder,
   onRematch,
@@ -56,7 +60,9 @@ export function ShareModal({
   const hasPersonalBallot = Boolean(
     room?.viewer.participantId && Object.keys(room.viewer.placements).length > 0
   );
+  const hasSoloModeSwitch = Boolean(!room && soloComparison && soloCleanPosterInput);
   const [posterMode, setPosterMode] = useState<'consensus' | 'personal'>('consensus');
+  const [soloPosterMode, setSoloPosterMode] = useState<'crowd' | 'clean'>('crowd');
   const [posterTheme, setPosterTheme] = useState<PosterTheme>('dark');
   const [posterFormat, setPosterFormat] = useState<PosterFormat>('feed');
   const [rendering, setRendering] = useState(false);
@@ -64,6 +70,13 @@ export function ShareModal({
   const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
   const [failedExternalCount, setFailedExternalCount] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string>('');
+
+  // Reset mode tabs cleanly whenever the modal opens so stale tabs never leak across sessions
+  useEffect(() => {
+    if (!open) return;
+    setPosterMode('consensus');
+    setSoloPosterMode('crowd');
+  }, [open]);
 
   const roomCode = room?.code ?? null;
   const roomRevealedAt = room?.revealedAt ?? null;
@@ -96,7 +109,12 @@ export function ShareModal({
             }
           );
         } else if (soloComparison) {
-          input = buildSoloPosterInput(soloComparison, personalPlacementOrder);
+          input =
+            soloPosterMode === 'clean' && soloCleanPosterInput
+              ? soloCleanPosterInput
+              : buildSoloPosterInput(soloComparison, personalPlacementOrder, {
+                  tiers: soloTiers,
+                });
         } else if (customPosterInput) {
           input = customPosterInput;
         } else {
@@ -136,14 +154,24 @@ export function ShareModal({
     roomCode,
     roomRevealedAt,
     roomVotesCast,
+    soloCleanPosterInput,
     soloComparison,
+    soloPosterMode,
+    soloTiers,
   ]);
+
+  const isCleanSoloActive = Boolean(
+    !room && ((soloComparison && soloPosterMode === 'clean' && soloCleanPosterInput) || !soloComparison)
+  );
+  const activeCleanInput = soloCleanPosterInput ?? customPosterInput ?? null;
 
   const shareUrl = room
     ? `${window.location.origin}/r/${room.code}`
-    : soloComparison
+    : soloComparison && soloComparison.packId !== 'custom'
       ? `${window.location.origin}/solo/${soloComparison.packId}`
-      : window.location.href;
+      : activeCleanInput?.sharePath && activeCleanInput.sharePath.startsWith('/solo/')
+        ? `${window.location.origin}${activeCleanInput.sharePath}`
+        : window.location.href;
 
   const summaryText =
     room && room.consensus
@@ -156,21 +184,23 @@ export function ShareModal({
           },
           shareUrl
         )
-      : soloComparison
+      : soloComparison && !isCleanSoloActive
         ? buildSoloDiscordSummary(soloComparison, shareUrl)
-        : `${customPosterInput?.title ?? 'Tier Brawl'}: ${shareUrl}`;
+        : `${activeCleanInput?.title ?? soloComparison?.packTitle ?? 'Tier Brawl'} (My Tier List): ${shareUrl}`;
 
   const headline = room
     ? `Tier Brawl Consensus: ${room.title}. See who dropped the wildest hot take`
-    : soloComparison
+    : soloComparison && !isCleanSoloActive
       ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (Tier Brawl)`
-      : `${customPosterInput?.title ?? 'My Tier List'} (Tier Brawl)`;
+      : `${activeCleanInput?.title ?? soloComparison?.packTitle ?? 'My Tier List'} (Tier Brawl)`;
 
   const socialUrls = buildSocialShareUrls(headline, shareUrl);
   const formatSuffix = posterFormat === 'story' ? '-story' : '';
+  const soloSlug = soloComparison?.packId ?? activeCleanInput?.codeOrSlug ?? 'custom';
+  const soloModeSuffix = soloComparison && isCleanSoloActive ? '-clean' : '';
   const filename = room
     ? `tierbrawl-${room.code.toLowerCase()}-${posterMode}${formatSuffix}.png`
-    : `tierbrawl-solo-${soloComparison?.packId ?? 'custom'}${formatSuffix}.png`;
+    : `tierbrawl-solo-${soloSlug}${soloModeSuffix}${formatSuffix}.png`;
 
   const flashStatus = (msg: string) => {
     setStatusMsg('');
@@ -268,6 +298,29 @@ export function ShareModal({
               onClick={() => setPosterMode('personal')}
             >
               My Ballot (&ldquo;Roast My Tiers&rdquo;)
+            </button>
+          </div>
+        )}
+
+        {hasSoloModeSwitch && (
+          <div className="segmented-tabs" role="tablist" aria-label="Solo poster export mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={soloPosterMode === 'crowd'}
+              className={`seg-tab ${soloPosterMode === 'crowd' ? 'is-active' : ''}`}
+              onClick={() => setSoloPosterMode('crowd')}
+            >
+              My Ballot vs. Crowd
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={soloPosterMode === 'clean'}
+              className={`seg-tab ${soloPosterMode === 'clean' ? 'is-active' : ''}`}
+              onClick={() => setSoloPosterMode('clean')}
+            >
+              Clean Ballot
             </button>
           </div>
         )}

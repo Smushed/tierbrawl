@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-14T04:58:59.346Z",
-  "totalItems": 316,
-  "wikimediaCommonsFreeCount": 234,
-  "bespokeEditorialCount": 82,
+  "generatedAt": "2026-12-17T03:34:16.576Z",
+  "totalItems": 634,
+  "wikimediaCommonsFreeCount": 376,
+  "bespokeEditorialCount": 258,
   "items": [
     {
       "itemId": "all-time-movies-alien-22",
@@ -230,6 +230,576 @@
       "asset": "/art/packs/all-time-movies/whiplash.webp",
       "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-2022-world-cup-final-4",
+      "packId": "all-time-sports-moments",
+      "name": "2022 World Cup Final",
+      "asset": "/art/packs/all-time-sports-moments/2022-world-cup-final.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Argentina 3-3 Francia - Copa Mundial 2022 - Montiel patea el penal de la victoria.jpg",
+      "license": "CC BY 3.0",
+      "author": "Sebas",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Argentina_3-3_Francia_-_Copa_Mundial_2022_-_Montiel_patea_el_penal_de_la_victoria.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-28-3-patriots-comeback-5",
+      "packId": "all-time-sports-moments",
+      "name": "28-3 Patriots Comeback",
+      "asset": "/art/packs/all-time-sports-moments/28-3-patriots-comeback.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-aguerooooo-93-20-13",
+      "packId": "all-time-sports-moments",
+      "name": "Aguerooooo 93:20",
+      "asset": "/art/packs/all-time-sports-moments/aguerooooo-93-20.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Agüero in 2018.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Кирилл Венедиктов",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ag%C3%BCero_in_2018.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-cubs-win-2016-game-7-7",
+      "packId": "all-time-sports-moments",
+      "name": "Cubs Win 2016 Game 7",
+      "asset": "/art/packs/all-time-sports-moments/cubs-win-2016-game-7.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:2016 World Series.svg",
+      "license": "Public domain",
+      "author": "Unknown author Unknown author",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2016_World_Series.svg"
+    },
+    {
+      "itemId": "all-time-sports-moments-david-tyree-helmet-catch-6",
+      "packId": "all-time-sports-moments",
+      "name": "David Tyree Helmet Catch",
+      "asset": "/art/packs/all-time-sports-moments/david-tyree-helmet-catch.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-kawhi-four-bounce-buzzer-beater-9",
+      "packId": "all-time-sports-moments",
+      "name": "Kawhi Four-Bounce Buzzer Beater",
+      "asset": "/art/packs/all-time-sports-moments/kawhi-four-bounce-buzzer-beater.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-kirk-gibson-pinch-hit-hr-16",
+      "packId": "all-time-sports-moments",
+      "name": "Kirk Gibson Pinch-Hit HR",
+      "asset": "/art/packs/all-time-sports-moments/kirk-gibson-pinch-hit-hr.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Gibsonwin3.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Mwinog2777",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gibsonwin3.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-lebron-blocked-by-james-2016-2",
+      "packId": "all-time-sports-moments",
+      "name": "LeBron \"Blocked by James\" (2016)",
+      "asset": "/art/packs/all-time-sports-moments/lebron-blocked-by-james-2016.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-leicester-city-2016-title-10",
+      "packId": "all-time-sports-moments",
+      "name": "Leicester City 2016 Title",
+      "asset": "/art/packs/all-time-sports-moments/leicester-city-2016-title.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:LCFC lift the Premier League Trophy (26943755296).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Peter Woodentop",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:LCFC_lift_the_Premier_League_Trophy_(26943755296).jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-malcolm-butler-goal-line-int-14",
+      "packId": "all-time-sports-moments",
+      "name": "Malcolm Butler Goal-Line INT",
+      "asset": "/art/packs/all-time-sports-moments/malcolm-butler-goal-line-int.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-michael-jordan-last-shot-1998-3",
+      "packId": "all-time-sports-moments",
+      "name": "Michael Jordan Last Shot (1998)",
+      "asset": "/art/packs/all-time-sports-moments/michael-jordan-last-shot-1998.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-minneapolis-miracle-15",
+      "packId": "all-time-sports-moments",
+      "name": "Minneapolis Miracle",
+      "asset": "/art/packs/all-time-sports-moments/minneapolis-miracle.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:US Bank Stadium - West Facade.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Darb02",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:US_Bank_Stadium_-_West_Facade.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-miracle-on-ice-1980-1",
+      "packId": "all-time-sports-moments",
+      "name": "Miracle on Ice (1980)",
+      "asset": "/art/packs/all-time-sports-moments/miracle-on-ice-1980.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:USA - Soviet Union 1980 match.jpg",
+      "license": "CC BY 2.0",
+      "author": "Henry Zbyszynski",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:USA_-_Soviet_Union_1980_match.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-philly-special-17",
+      "packId": "all-time-sports-moments",
+      "name": "Philly Special",
+      "asset": "/art/packs/all-time-sports-moments/philly-special.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:US Bank Stadium - West Facade.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Darb02",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:US_Bank_Stadium_-_West_Facade.jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-ray-allen-corner-three-2013-8",
+      "packId": "all-time-sports-moments",
+      "name": "Ray Allen Corner Three (2013)",
+      "asset": "/art/packs/all-time-sports-moments/ray-allen-corner-three-2013.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-tiger-woods-2019-masters-12",
+      "packId": "all-time-sports-moments",
+      "name": "Tiger Woods 2019 Masters",
+      "asset": "/art/packs/all-time-sports-moments/tiger-woods-2019-masters.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "all-time-sports-moments-usain-bolt-9-58s-world-record-11",
+      "packId": "all-time-sports-moments",
+      "name": "Usain Bolt 9.58s World Record",
+      "asset": "/art/packs/all-time-sports-moments/usain-bolt-9-58s-world-record.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:25th Laureus World Sports Awards - Red Carpet - Usain Bolt - 240422 190142 (cropped).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Barcex",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:25th_Laureus_World_Sports_Awards_-_Red_Carpet_-_Usain_Bolt_-_240422_190142_(cropped).jpg"
+    },
+    {
+      "itemId": "all-time-sports-moments-villanova-2016-buzzer-beater-18",
+      "packId": "all-time-sports-moments",
+      "name": "Villanova 2016 Buzzer Beater",
+      "asset": "/art/packs/all-time-sports-moments/villanova-2016-buzzer-beater.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:NCAA logo.svg",
+      "license": "Public domain",
+      "author": "NCAA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:NCAA_logo.svg"
+    },
+    {
+      "itemId": "breakfast-foods-acai-bowl-17",
+      "packId": "breakfast-foods",
+      "name": "Acai Bowl",
+      "asset": "/art/packs/breakfast-foods/acai-bowl.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Açaí.jpg",
+      "license": "CC BY 3.0 br",
+      "author": "Gervásio Baptista/ABr",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:A%C3%A7a%C3%AD.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-avocado-toast-16",
+      "packId": "breakfast-foods",
+      "name": "Avocado Toast",
+      "asset": "/art/packs/breakfast-foods/avocado-toast.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Avocado toast at Voyager Espresso (33134505776).jpg",
+      "license": "CC BY 2.0",
+      "author": "Bex Walton from London, England",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Avocado_toast_at_Voyager_Espresso_(33134505776).jpg"
+    },
+    {
+      "itemId": "breakfast-foods-bacon-egg-cheese-bagel-3",
+      "packId": "breakfast-foods",
+      "name": "Bacon Egg & Cheese Bagel",
+      "asset": "/art/packs/breakfast-foods/bacon-egg-cheese-bagel.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Bacon, egg, and cheese on bread.jpg",
+      "license": "CC BY 2.0",
+      "author": "jeffreyw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bacon,_egg,_and_cheese_on_bread.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-belgian-waffles-6",
+      "packId": "breakfast-foods",
+      "name": "Belgian Waffles",
+      "asset": "/art/packs/breakfast-foods/belgian-waffles.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Waffle with strawberries and confectioner's sugar.jpg",
+      "license": "CC BY 2.0",
+      "author": "Ralph Daily",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Waffle_with_strawberries_and_confectioner%27s_sugar.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-biscuits-gravy-11",
+      "packId": "breakfast-foods",
+      "name": "Biscuits & Gravy",
+      "asset": "/art/packs/breakfast-foods/biscuits-gravy.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Biscuits-and-gravy.jpg",
+      "license": "Public domain",
+      "author": "No machine-readable author provided. Kaszeta assumed (based on copyright claims).",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Biscuits-and-gravy.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-breakfast-burrito-1",
+      "packId": "breakfast-foods",
+      "name": "Breakfast Burrito",
+      "asset": "/art/packs/breakfast-foods/breakfast-burrito.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:New Mexican breakfast burrito.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Nurban",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:New_Mexican_breakfast_burrito.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-buttermilk-pancakes-10",
+      "packId": "breakfast-foods",
+      "name": "Buttermilk Pancakes",
+      "asset": "/art/packs/breakfast-foods/buttermilk-pancakes.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Foodiesfeed.com pouring-honey-on-pancakes-with-walnuts.jpg",
+      "license": "CC0",
+      "author": "Mae Mu",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Foodiesfeed.com_pouring-honey-on-pancakes-with-walnuts.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-chilaquiles-7",
+      "packId": "breakfast-foods",
+      "name": "Chilaquiles",
+      "asset": "/art/packs/breakfast-foods/chilaquiles.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Chilaquiles at the Grand Cantina, Windsor, Ontario, 2025-09-01 04.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Chris Woodrich",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chilaquiles_at_the_Grand_Cantina,_Windsor,_Ontario,_2025-09-01_04.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-cinnamon-rolls-8",
+      "packId": "breakfast-foods",
+      "name": "Cinnamon Rolls",
+      "asset": "/art/packs/breakfast-foods/cinnamon-rolls.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Cinnamon roll in Stockholm.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Kritzolina",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Cinnamon_roll_in_Stockholm.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-crispy-bacon-2",
+      "packId": "breakfast-foods",
+      "name": "Crispy Bacon",
+      "asset": "/art/packs/breakfast-foods/crispy-bacon.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Made20bacon.png",
+      "license": "Public domain",
+      "author": "Made20rder555",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Made20bacon.png"
+    },
+    {
+      "itemId": "breakfast-foods-croissant-13",
+      "packId": "breakfast-foods",
+      "name": "Croissant",
+      "asset": "/art/packs/breakfast-foods/croissant.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Croissant-Petr Kratochvil.jpg",
+      "license": "CC0",
+      "author": "Petr Kratochvil",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Croissant-Petr_Kratochvil.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-eggs-benedict-9",
+      "packId": "breakfast-foods",
+      "name": "Eggs Benedict",
+      "asset": "/art/packs/breakfast-foods/eggs-benedict.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Traditional Eggs Benedict.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Mark Miller",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Traditional_Eggs_Benedict.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-french-toast-5",
+      "packId": "breakfast-foods",
+      "name": "French Toast",
+      "asset": "/art/packs/breakfast-foods/french-toast.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:FrenchToast.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Jonathunder",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:FrenchToast.JPG"
+    },
+    {
+      "itemId": "breakfast-foods-hash-browns-4",
+      "packId": "breakfast-foods",
+      "name": "Hash Browns",
+      "asset": "/art/packs/breakfast-foods/hash-browns.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Mmm... sliders and deep fried hash browns (7958927842).jpg",
+      "license": "CC BY 2.0",
+      "author": "jeffreyw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mmm..._sliders_and_deep_fried_hash_browns_(7958927842).jpg"
+    },
+    {
+      "itemId": "breakfast-foods-oatmeal-18",
+      "packId": "breakfast-foods",
+      "name": "Oatmeal",
+      "asset": "/art/packs/breakfast-foods/oatmeal.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Oatmeal.jpg",
+      "license": "Copyrighted free use",
+      "author": "Bill Ebbesen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Oatmeal.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-omelette-14",
+      "packId": "breakfast-foods",
+      "name": "Omelette",
+      "asset": "/art/packs/breakfast-foods/omelette.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:FoodOmelete.jpg",
+      "license": "Public domain",
+      "author": "Renee Comet (photographer)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:FoodOmelete.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-sausage-links-15",
+      "packId": "breakfast-foods",
+      "name": "Sausage Links",
+      "asset": "/art/packs/breakfast-foods/sausage-links.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Breakfast Sausage.jpg",
+      "license": "CC BY 3.0",
+      "author": "Daniel Schwen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Breakfast_Sausage.jpg"
+    },
+    {
+      "itemId": "breakfast-foods-steak-eggs-12",
+      "packId": "breakfast-foods",
+      "name": "Steak & Eggs",
+      "asset": "/art/packs/breakfast-foods/steak-eggs.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Wagyu rump steak and eggs - Jones the Grocer, Chadstone.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Alpha from Melbourne, Australia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Wagyu_rump_steak_and_eggs_-_Jones_the_Grocer,_Chadstone.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-affogato-8",
+      "packId": "coffee-shop-orders",
+      "name": "Affogato",
+      "asset": "/art/packs/coffee-shop-orders/affogato.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Vinoteca, Smithfield, London (4485849609).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Ewan Munro from London, UK",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vinoteca,_Smithfield,_London_(4485849609).jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-americano-12",
+      "packId": "coffee-shop-orders",
+      "name": "Americano",
+      "asset": "/art/packs/coffee-shop-orders/americano.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Espresso Americano.jpeg",
+      "license": "Public domain",
+      "author": "User:Sameer.siddhanti",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Espresso_Americano.jpeg"
+    },
+    {
+      "itemId": "coffee-shop-orders-black-drip-coffee-16",
+      "packId": "coffee-shop-orders",
+      "name": "Black Drip Coffee",
+      "asset": "/art/packs/coffee-shop-orders/black-drip-coffee.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Latte and dark coffee.jpg",
+      "license": "CC BY 2.0",
+      "author": "Bex Walton",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Latte_and_dark_coffee.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-cappuccino-3",
+      "packId": "coffee-shop-orders",
+      "name": "Cappuccino",
+      "asset": "/art/packs/coffee-shop-orders/cappuccino.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Cappuccino in original.jpg",
+      "license": "CC BY 2.0",
+      "author": "Vee Satayamas",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Cappuccino_in_original.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-caramel-macchiato-10",
+      "packId": "coffee-shop-orders",
+      "name": "Caramel Macchiato",
+      "asset": "/art/packs/coffee-shop-orders/caramel-macchiato.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Latte macchiato with coffee beans.jpg",
+      "license": "CC BY-SA 2.5",
+      "author": "א (Aleph)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Latte_macchiato_with_coffee_beans.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-chai-latte-11",
+      "packId": "coffee-shop-orders",
+      "name": "Chai Latte",
+      "asset": "/art/packs/coffee-shop-orders/chai-latte.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Chai In Sakora.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Dadhichbittu007",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chai_In_Sakora.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-cold-brew-2",
+      "packId": "coffee-shop-orders",
+      "name": "Cold Brew",
+      "asset": "/art/packs/coffee-shop-orders/cold-brew.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Preparation of cold brew coffee 06.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Sage Ross",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Preparation_of_cold_brew_coffee_06.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-cortado-4",
+      "packId": "coffee-shop-orders",
+      "name": "Cortado",
+      "asset": "/art/packs/coffee-shop-orders/cortado.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:CaféCortado(Tallat).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Charles Haynes",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Caf%C3%A9Cortado(Tallat).jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-dirty-chai-14",
+      "packId": "coffee-shop-orders",
+      "name": "Dirty Chai",
+      "asset": "/art/packs/coffee-shop-orders/dirty-chai.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Chai In Sakora.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Dadhichbittu007",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chai_In_Sakora.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-espresso-double-shot-9",
+      "packId": "coffee-shop-orders",
+      "name": "Espresso Double Shot",
+      "asset": "/art/packs/coffee-shop-orders/espresso-double-shot.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Tazzina di caffè a Ventimiglia.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Lemone",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tazzina_di_caff%C3%A8_a_Ventimiglia.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-flat-white-5",
+      "packId": "coffee-shop-orders",
+      "name": "Flat White",
+      "asset": "/art/packs/coffee-shop-orders/flat-white.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Flat white coffee with pretty feather pattern.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "GeorgeMichaelFarewell",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Flat_white_coffee_with_pretty_feather_pattern.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-frappuccino-18",
+      "packId": "coffee-shop-orders",
+      "name": "Frappuccino",
+      "asset": "/art/packs/coffee-shop-orders/frappuccino.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Strawberry Delight Frappuccino.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "ja:User:Sanjo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Strawberry_Delight_Frappuccino.JPG"
+    },
+    {
+      "itemId": "coffee-shop-orders-iced-latte-1",
+      "packId": "coffee-shop-orders",
+      "name": "Iced Latte",
+      "asset": "/art/packs/coffee-shop-orders/iced-latte.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Caffe Latte at Pulse Cafe.jpg",
+      "license": "CC0",
+      "author": "B adger1",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Caffe_Latte_at_Pulse_Cafe.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-iced-matcha-latte-13",
+      "packId": "coffee-shop-orders",
+      "name": "Iced Matcha Latte",
+      "asset": "/art/packs/coffee-shop-orders/iced-matcha-latte.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Matcha Scoop.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Evanhoever",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Matcha_Scoop.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-mocha-15",
+      "packId": "coffee-shop-orders",
+      "name": "Mocha",
+      "asset": "/art/packs/coffee-shop-orders/mocha.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Mocha coffee.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Ernst Vikne",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mocha_coffee.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-nitro-cold-brew-6",
+      "packId": "coffee-shop-orders",
+      "name": "Nitro Cold Brew",
+      "asset": "/art/packs/coffee-shop-orders/nitro-cold-brew.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Preparation of cold brew coffee 06.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Sage Ross",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Preparation_of_cold_brew_coffee_06.jpg"
+    },
+    {
+      "itemId": "coffee-shop-orders-pour-over-7",
+      "packId": "coffee-shop-orders",
+      "name": "Pour Over",
+      "asset": "/art/packs/coffee-shop-orders/pour-over.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:TEDxAMS2011 044.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Vera de Kok",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:TEDxAMS2011_044.JPG"
+    },
+    {
+      "itemId": "coffee-shop-orders-pumpkin-spice-latte-17",
+      "packId": "coffee-shop-orders",
+      "name": "Pumpkin Spice Latte",
+      "asset": "/art/packs/coffee-shop-orders/pumpkin-spice-latte.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Pumpkin Spice (48986157673) cropped.png",
+      "license": "CC BY 2.0",
+      "author": "Theo Crazzolara",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pumpkin_Spice_(48986157673)_cropped.png"
     },
     {
       "itemId": "elite-snacks-beef-jerky-18",
@@ -797,6 +1367,134 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:LectroFan_white_noise_machine.jpg"
     },
     {
+      "itemId": "excuses-for-being-late-couldn-t-find-parking-4",
+      "packId": "excuses-for-being-late",
+      "name": "\"Couldn't find parking\"",
+      "asset": "/art/packs/excuses-for-being-late/couldn-t-find-parking.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-dog-threw-up-right-at-the-door-5",
+      "packId": "excuses-for-being-late",
+      "name": "\"Dog threw up right at the door\"",
+      "asset": "/art/packs/excuses-for-being-late/dog-threw-up-right-at-the-door.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-got-stuck-behind-a-school-bus-7",
+      "packId": "excuses-for-being-late",
+      "name": "\"Got stuck behind a school bus\"",
+      "asset": "/art/packs/excuses-for-being-late/got-stuck-behind-a-school-bus.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-gps-took-me-a-weird-route-8",
+      "packId": "excuses-for-being-late",
+      "name": "\"GPS took me a weird route\"",
+      "asset": "/art/packs/excuses-for-being-late/gps-took-me-a-weird-route.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-had-to-stop-for-gas-10",
+      "packId": "excuses-for-being-late",
+      "name": "\"Had to stop for gas\"",
+      "asset": "/art/packs/excuses-for-being-late/had-to-stop-for-gas.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-had-to-take-a-work-slack-9",
+      "packId": "excuses-for-being-late",
+      "name": "\"Had to take a work Slack\"",
+      "asset": "/art/packs/excuses-for-being-late/had-to-take-a-work-slack.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-i-m-5-mins-away-still-in-shower-16",
+      "packId": "excuses-for-being-late",
+      "name": "\"I'm 5 mins away\" (still in shower)",
+      "asset": "/art/packs/excuses-for-being-late/i-m-5-mins-away-still-in-shower.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-lost-my-keys-11",
+      "packId": "excuses-for-being-late",
+      "name": "\"Lost my keys\"",
+      "asset": "/art/packs/excuses-for-being-late/lost-my-keys.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-my-alarm-didn-t-go-off-13",
+      "packId": "excuses-for-being-late",
+      "name": "\"My alarm didn't go off\"",
+      "asset": "/art/packs/excuses-for-being-late/my-alarm-didn-t-go-off.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-no-excuse-i-just-lagged-6",
+      "packId": "excuses-for-being-late",
+      "name": "\"No excuse, I just lagged\"",
+      "asset": "/art/packs/excuses-for-being-late/no-excuse-i-just-lagged.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-outfit-crisis-15",
+      "packId": "excuses-for-being-late",
+      "name": "\"Outfit crisis\"",
+      "asset": "/art/packs/excuses-for-being-late/outfit-crisis.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-phone-died-didn-t-see-address-14",
+      "packId": "excuses-for-being-late",
+      "name": "\"Phone died, didn't see address\"",
+      "asset": "/art/packs/excuses-for-being-late/phone-died-didn-t-see-address.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-thought-it-started-at-7-30-12",
+      "packId": "excuses-for-being-late",
+      "name": "\"Thought it started at 7:30\"",
+      "asset": "/art/packs/excuses-for-being-late/thought-it-started-at-7-30.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-traffic-was-insane-1",
+      "packId": "excuses-for-being-late",
+      "name": "\"Traffic was insane\"",
+      "asset": "/art/packs/excuses-for-being-late/traffic-was-insane.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-train-subway-got-delayed-2",
+      "packId": "excuses-for-being-late",
+      "name": "\"Train / subway got delayed\"",
+      "asset": "/art/packs/excuses-for-being-late/train-subway-got-delayed.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "excuses-for-being-late-work-call-ran-over-3",
+      "packId": "excuses-for-being-late",
+      "name": "\"Work call ran over\"",
+      "asset": "/art/packs/excuses-for-being-late/work-call-ran-over.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "fast-food-chains-arby-s-22",
       "packId": "fast-food-chains",
       "name": "Arby's",
@@ -1331,6 +2029,684 @@
       "packId": "greatest-video-games",
       "name": "Zelda: Breath of the Wild",
       "asset": "/art/packs/greatest-video-games/zelda-breath-of-the-wild.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "ice-cream-flavors-birthday-cake-15",
+      "packId": "ice-cream-flavors",
+      "name": "Birthday Cake",
+      "asset": "/art/packs/ice-cream-flavors/birthday-cake.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Vanilla Ice Cream Cone at Camp Manitoulin.jpg",
+      "license": "CC BY 2.0",
+      "author": "Steven Depolo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vanilla_Ice_Cream_Cone_at_Camp_Manitoulin.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-butter-pecan-13",
+      "packId": "ice-cream-flavors",
+      "name": "Butter Pecan",
+      "asset": "/art/packs/ice-cream-flavors/butter-pecan.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Butter pecan caramel ice cream.jpg",
+      "license": "CC BY 2.0",
+      "author": "kochtopf",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Butter_pecan_caramel_ice_cream.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-chocolate-fudge-brownie-3",
+      "packId": "ice-cream-flavors",
+      "name": "Chocolate Fudge Brownie",
+      "asset": "/art/packs/ice-cream-flavors/chocolate-fudge-brownie.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Ice cream cone (cropped).jpg",
+      "license": "CC BY 1.0",
+      "author": "User:Managementboy",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ice_cream_cone_(cropped).jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-coffee-8",
+      "packId": "ice-cream-flavors",
+      "name": "Coffee",
+      "asset": "/art/packs/ice-cream-flavors/coffee.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Vegan Hazelnut Coffee Ice Cream (5013027435).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Veganbaking.net from USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vegan_Hazelnut_Coffee_Ice_Cream_(5013027435).jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-cookie-dough-2",
+      "packId": "ice-cream-flavors",
+      "name": "Cookie Dough",
+      "asset": "/art/packs/ice-cream-flavors/cookie-dough.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Chocolate chip cookie dough ice cream with orange spoon.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "pamramsey",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chocolate_chip_cookie_dough_ice_cream_with_orange_spoon.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-cookies-cream-1",
+      "packId": "ice-cream-flavors",
+      "name": "Cookies & Cream",
+      "asset": "/art/packs/ice-cream-flavors/cookies-cream.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Cookies and cream.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "BrokenSphere",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Cookies_and_cream.JPG"
+    },
+    {
+      "itemId": "ice-cream-flavors-cotton-candy-17",
+      "packId": "ice-cream-flavors",
+      "name": "Cotton Candy",
+      "asset": "/art/packs/ice-cream-flavors/cotton-candy.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Cotton candy Μαλλί της γριάς.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "FocalPoint",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Cotton_candy_%CE%9C%CE%B1%CE%BB%CE%BB%CE%AF_%CF%84%CE%B7%CF%82_%CE%B3%CF%81%CE%B9%CE%AC%CF%82.JPG"
+    },
+    {
+      "itemId": "ice-cream-flavors-mango-sorbet-14",
+      "packId": "ice-cream-flavors",
+      "name": "Mango Sorbet",
+      "asset": "/art/packs/ice-cream-flavors/mango-sorbet.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Strawberry sorbet zoomed.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "star5112",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Strawberry_sorbet_zoomed.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-mint-chocolate-chip-7",
+      "packId": "ice-cream-flavors",
+      "name": "Mint Chocolate Chip",
+      "asset": "/art/packs/ice-cream-flavors/mint-chocolate-chip.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:2020-04-27 18 23 07 A spoonful of Friendly's Mint Chocolate Chip Ice Cream in the Franklin Farm section of Oak Hill, Fairfax County, Virginia.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Famartin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2020-04-27_18_23_07_A_spoonful_of_Friendly%27s_Mint_Chocolate_Chip_Ice_Cream_in_the_Franklin_Farm_section_of_Oak_Hill,_Fairfax_County,_Virginia.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-moose-tracks-10",
+      "packId": "ice-cream-flavors",
+      "name": "Moose Tracks",
+      "asset": "/art/packs/ice-cream-flavors/moose-tracks.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "ice-cream-flavors-neapolitan-16",
+      "packId": "ice-cream-flavors",
+      "name": "Neapolitan",
+      "asset": "/art/packs/ice-cream-flavors/neapolitan.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Neapolitan.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "No machine-readable author provided. Pschemp assumed (based on copyright claims).",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Neapolitan.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-peanut-butter-cup-4",
+      "packId": "ice-cream-flavors",
+      "name": "Peanut Butter Cup",
+      "asset": "/art/packs/ice-cream-flavors/peanut-butter-cup.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Reese's logo.svg",
+      "license": "Public domain",
+      "author": "The Hershey Company",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Reese%27s_logo.svg"
+    },
+    {
+      "itemId": "ice-cream-flavors-pistachio-12",
+      "packId": "ice-cream-flavors",
+      "name": "Pistachio",
+      "asset": "/art/packs/ice-cream-flavors/pistachio.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Glace à la pistache-Lipari.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Ji-Elle",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Glace_%C3%A0_la_pistache-Lipari.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-rocky-road-9",
+      "packId": "ice-cream-flavors",
+      "name": "Rocky Road",
+      "asset": "/art/packs/ice-cream-flavors/rocky-road.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Rockyroadicecream.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "stu_spivack",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rockyroadicecream.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-rum-raisin-18",
+      "packId": "ice-cream-flavors",
+      "name": "Rum Raisin",
+      "asset": "/art/packs/ice-cream-flavors/rum-raisin.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:MOW PRIME Gold Rum Raisin - 2.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Kyu3",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:MOW_PRIME_Gold_Rum_Raisin_-_2.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-salted-caramel-6",
+      "packId": "ice-cream-flavors",
+      "name": "Salted Caramel",
+      "asset": "/art/packs/ice-cream-flavors/salted-caramel.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Caramel-2.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "No machine-readable author provided. Rainer Zenz assumed (based on copyright claims).",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Caramel-2.jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-strawberry-11",
+      "packId": "ice-cream-flavors",
+      "name": "Strawberry",
+      "asset": "/art/packs/ice-cream-flavors/strawberry.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Strawberry ice cream cone (5076899310).jpg",
+      "license": "CC BY 2.0",
+      "author": "TheCulinaryGeek from Chicago, USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Strawberry_ice_cream_cone_(5076899310).jpg"
+    },
+    {
+      "itemId": "ice-cream-flavors-vanilla-bean-5",
+      "packId": "ice-cream-flavors",
+      "name": "Vanilla Bean",
+      "asset": "/art/packs/ice-cream-flavors/vanilla-bean.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Vanilla Ice Cream Cone at Camp Manitoulin.jpg",
+      "license": "CC BY 2.0",
+      "author": "Steven Depolo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vanilla_Ice_Cream_Cone_at_Camp_Manitoulin.jpg"
+    },
+    {
+      "itemId": "mcu-films-ant-man-16",
+      "packId": "mcu-films",
+      "name": "Ant-Man",
+      "asset": "/art/packs/mcu-films/ant-man.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-avengers-endgame-2",
+      "packId": "mcu-films",
+      "name": "Avengers: Endgame",
+      "asset": "/art/packs/mcu-films/avengers-endgame.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-avengers-infinity-war-1",
+      "packId": "mcu-films",
+      "name": "Avengers: Infinity War",
+      "asset": "/art/packs/mcu-films/avengers-infinity-war.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-black-panther-11",
+      "packId": "mcu-films",
+      "name": "Black Panther",
+      "asset": "/art/packs/mcu-films/black-panther.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-captain-america-civil-war-8",
+      "packId": "mcu-films",
+      "name": "Captain America: Civil War",
+      "asset": "/art/packs/mcu-films/captain-america-civil-war.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-captain-america-winter-soldier-3",
+      "packId": "mcu-films",
+      "name": "Captain America: Winter Soldier",
+      "asset": "/art/packs/mcu-films/captain-america-winter-soldier.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-deadpool-wolverine-13",
+      "packId": "mcu-films",
+      "name": "Deadpool & Wolverine",
+      "asset": "/art/packs/mcu-films/deadpool-wolverine.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-doctor-strange-14",
+      "packId": "mcu-films",
+      "name": "Doctor Strange",
+      "asset": "/art/packs/mcu-films/doctor-strange.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-eternals-17",
+      "packId": "mcu-films",
+      "name": "Eternals",
+      "asset": "/art/packs/mcu-films/eternals.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-guardians-of-the-galaxy-4",
+      "packId": "mcu-films",
+      "name": "Guardians of the Galaxy",
+      "asset": "/art/packs/mcu-films/guardians-of-the-galaxy.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-guardians-of-the-galaxy-vol-3-10",
+      "packId": "mcu-films",
+      "name": "Guardians of the Galaxy Vol. 3",
+      "asset": "/art/packs/mcu-films/guardians-of-the-galaxy-vol-3.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-iron-man-5",
+      "packId": "mcu-films",
+      "name": "Iron Man",
+      "asset": "/art/packs/mcu-films/iron-man.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-shang-chi-15",
+      "packId": "mcu-films",
+      "name": "Shang-Chi",
+      "asset": "/art/packs/mcu-films/shang-chi.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-spider-man-homecoming-12",
+      "packId": "mcu-films",
+      "name": "Spider-Man: Homecoming",
+      "asset": "/art/packs/mcu-films/spider-man-homecoming.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-spider-man-no-way-home-7",
+      "packId": "mcu-films",
+      "name": "Spider-Man: No Way Home",
+      "asset": "/art/packs/mcu-films/spider-man-no-way-home.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-the-avengers-9",
+      "packId": "mcu-films",
+      "name": "The Avengers",
+      "asset": "/art/packs/mcu-films/the-avengers.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-thor-love-and-thunder-18",
+      "packId": "mcu-films",
+      "name": "Thor: Love and Thunder",
+      "asset": "/art/packs/mcu-films/thor-love-and-thunder.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mcu-films-thor-ragnarok-6",
+      "packId": "mcu-films",
+      "name": "Thor: Ragnarok",
+      "asset": "/art/packs/mcu-films/thor-ragnarok.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mlb-ballparks-angel-stadium-18",
+      "packId": "mlb-ballparks",
+      "name": "Angel Stadium",
+      "asset": "/art/packs/mlb-ballparks/angel-stadium.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Angelstadiummarch2019.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "CrispyCream27",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Angelstadiummarch2019.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-busch-stadium-10",
+      "packId": "mlb-ballparks",
+      "name": "Busch Stadium",
+      "asset": "/art/packs/mlb-ballparks/busch-stadium.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Busch Stadium 2022.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Lightmetro",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Busch_Stadium_2022.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-camden-yards-5",
+      "packId": "mlb-ballparks",
+      "name": "Camden Yards",
+      "asset": "/art/packs/mlb-ballparks/camden-yards.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:OrioleParkatCamdenYardsSummer2025.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Aspifi",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:OrioleParkatCamdenYardsSummer2025.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-citi-field-12",
+      "packId": "mlb-ballparks",
+      "name": "Citi Field",
+      "asset": "/art/packs/mlb-ballparks/citi-field.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Citi Field.svg",
+      "license": "Public domain",
+      "author": "Citi Field",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Citi_Field.svg"
+    },
+    {
+      "itemId": "mlb-ballparks-citizens-bank-park-13",
+      "packId": "mlb-ballparks",
+      "name": "Citizens Bank Park",
+      "asset": "/art/packs/mlb-ballparks/citizens-bank-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Citizens Bank Park 2021.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Chris6d",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Citizens_Bank_Park_2021.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-coors-field-9",
+      "packId": "mlb-ballparks",
+      "name": "Coors Field",
+      "asset": "/art/packs/mlb-ballparks/coors-field.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "mlb-ballparks-dodger-stadium-7",
+      "packId": "mlb-ballparks",
+      "name": "Dodger Stadium",
+      "asset": "/art/packs/mlb-ballparks/dodger-stadium.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Dodger Stadium and Chavez Ravine far view, Chicago Cubs at Los Angeles Dodgers, (April 12, 2025).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Spatms",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dodger_Stadium_and_Chavez_Ravine_far_view,_Chicago_Cubs_at_Los_Angeles_Dodgers,_(April_12,_2025).jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-fenway-park-4",
+      "packId": "mlb-ballparks",
+      "name": "Fenway Park",
+      "asset": "/art/packs/mlb-ballparks/fenway-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:131023-F-PR861-033 Hanscom participates in World Series pregame events.jpg",
+      "license": "Public domain",
+      "author": "Rick Berry",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:131023-F-PR861-033_Hanscom_participates_in_World_Series_pregame_events.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-kauffman-stadium-16",
+      "packId": "mlb-ballparks",
+      "name": "Kauffman Stadium",
+      "asset": "/art/packs/mlb-ballparks/kauffman-stadium.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Kauffman2017.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Chibears85",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kauffman2017.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-minute-maid-park-17",
+      "packId": "mlb-ballparks",
+      "name": "Minute Maid Park",
+      "asset": "/art/packs/mlb-ballparks/minute-maid-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Houston, Texas (2024) - 09.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Another Believer",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Houston,_Texas_(2024)_-_09.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-oracle-park-2",
+      "packId": "mlb-ballparks",
+      "name": "Oracle Park",
+      "asset": "/art/packs/mlb-ballparks/oracle-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Oracle Park 2021.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Chris6d",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Oracle_Park_2021.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-petco-park-6",
+      "packId": "mlb-ballparks",
+      "name": "Petco Park",
+      "asset": "/art/packs/mlb-ballparks/petco-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Petco Park Padres Game.jpg",
+      "license": "CC BY 4.0",
+      "author": "Mds08011",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Petco_Park_Padres_Game.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-pnc-park-1",
+      "packId": "mlb-ballparks",
+      "name": "PNC Park",
+      "asset": "/art/packs/mlb-ballparks/pnc-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Pittsburgh Pirates park (Unsplash).jpg",
+      "license": "CC0",
+      "author": "Joshua Peacock jcpeacock",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pittsburgh_Pirates_park_(Unsplash).jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-t-mobile-park-8",
+      "packId": "mlb-ballparks",
+      "name": "T-Mobile Park",
+      "asset": "/art/packs/mlb-ballparks/t-mobile-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:SafecoFieldTop.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "MyName ( Cacophony )",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:SafecoFieldTop.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-target-field-11",
+      "packId": "mlb-ballparks",
+      "name": "Target Field",
+      "asset": "/art/packs/mlb-ballparks/target-field.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Target Field, Minneapolis, Minnesota (43167053335).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Ken Lund from Reno, Nevada, USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Target_Field,_Minneapolis,_Minnesota_(43167053335).jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-truist-park-15",
+      "packId": "mlb-ballparks",
+      "name": "Truist Park",
+      "asset": "/art/packs/mlb-ballparks/truist-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Truist Park 2025.jpg",
+      "license": "CC0",
+      "author": "TarheelBornBred",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Truist_Park_2025.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-wrigley-field-3",
+      "packId": "mlb-ballparks",
+      "name": "Wrigley Field",
+      "asset": "/art/packs/mlb-ballparks/wrigley-field.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Wrigley Field in line with sign.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Sea Cow",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Wrigley_Field_in_line_with_sign.jpg"
+    },
+    {
+      "itemId": "mlb-ballparks-yankee-stadium-14",
+      "packId": "mlb-ballparks",
+      "name": "Yankee Stadium",
+      "asset": "/art/packs/mlb-ballparks/yankee-stadium.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Yankee Stadium overhead 2010.jpg",
+      "license": "CC BY 2.0",
+      "author": "vtravelled.com",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Yankee_Stadium_overhead_2010.jpg"
+    },
+    {
+      "itemId": "movie-villains-agent-smith-11",
+      "packId": "movie-villains",
+      "name": "Agent Smith",
+      "asset": "/art/packs/movie-villains/agent-smith.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-anton-chigurh-3",
+      "packId": "movie-villains",
+      "name": "Anton Chigurh",
+      "asset": "/art/packs/movie-villains/anton-chigurh.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-darth-vader-1",
+      "packId": "movie-villains",
+      "name": "Darth Vader",
+      "asset": "/art/packs/movie-villains/darth-vader.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-davy-jones-9",
+      "packId": "movie-villains",
+      "name": "Davy Jones",
+      "asset": "/art/packs/movie-villains/davy-jones.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-green-goblin-15",
+      "packId": "movie-villains",
+      "name": "Green Goblin",
+      "asset": "/art/packs/movie-villains/green-goblin.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-hal-9000-14",
+      "packId": "movie-villains",
+      "name": "HAL 9000",
+      "asset": "/art/packs/movie-villains/hal-9000.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-hannibal-lecter-5",
+      "packId": "movie-villains",
+      "name": "Hannibal Lecter",
+      "asset": "/art/packs/movie-villains/hannibal-lecter.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-hans-landa-4",
+      "packId": "movie-villains",
+      "name": "Hans Landa",
+      "asset": "/art/packs/movie-villains/hans-landa.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-heath-ledger-joker-2",
+      "packId": "movie-villains",
+      "name": "Heath Ledger Joker",
+      "asset": "/art/packs/movie-villains/heath-ledger-joker.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-homelander-12",
+      "packId": "movie-villains",
+      "name": "Homelander",
+      "asset": "/art/packs/movie-villains/homelander.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-killmonger-18",
+      "packId": "movie-villains",
+      "name": "Killmonger",
+      "asset": "/art/packs/movie-villains/killmonger.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-magneto-10",
+      "packId": "movie-villains",
+      "name": "Magneto",
+      "asset": "/art/packs/movie-villains/magneto.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-nurse-ratched-17",
+      "packId": "movie-villains",
+      "name": "Nurse Ratched",
+      "asset": "/art/packs/movie-villains/nurse-ratched.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-sauron-7",
+      "packId": "movie-villains",
+      "name": "Sauron",
+      "asset": "/art/packs/movie-villains/sauron.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-scar-8",
+      "packId": "movie-villains",
+      "name": "Scar",
+      "asset": "/art/packs/movie-villains/scar.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-t-1000-13",
+      "packId": "movie-villains",
+      "name": "T-1000",
+      "asset": "/art/packs/movie-villains/t-1000.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-thanos-6",
+      "packId": "movie-villains",
+      "name": "Thanos",
+      "asset": "/art/packs/movie-villains/thanos.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "movie-villains-voldemort-16",
+      "packId": "movie-villains",
+      "name": "Voldemort",
+      "asset": "/art/packs/movie-villains/voldemort.webp",
       "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
@@ -2190,6 +3566,510 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:1986_Jeno%27s_Pizza_-_12_-_Walter_Payton_(Walter_Payton_crop)_(cropped).jpg"
     },
     {
+      "itemId": "nfl-qbs-now-baker-mayfield-13",
+      "packId": "nfl-qbs-now",
+      "name": "Baker Mayfield",
+      "asset": "/art/packs/nfl-qbs-now/baker-mayfield.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Baker Mayfield (cropped).jpg",
+      "license": "CC BY 2.0",
+      "author": "Erik Drost",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Baker_Mayfield_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-brock-purdy-11",
+      "packId": "nfl-qbs-now",
+      "name": "Brock Purdy",
+      "asset": "/art/packs/nfl-qbs-now/brock-purdy.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Brock Purdy 2026.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Brock_Purdy_2026.jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-c-j-stroud-7",
+      "packId": "nfl-qbs-now",
+      "name": "C.J. Stroud",
+      "asset": "/art/packs/nfl-qbs-now/c-j-stroud.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:CJ Stroud NFL Combine (cropped).png",
+      "license": "CC BY 3.0",
+      "author": "Tennessee Titans",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:CJ_Stroud_NFL_Combine_(cropped).png"
+    },
+    {
+      "itemId": "nfl-qbs-now-caleb-williams-18",
+      "packId": "nfl-qbs-now",
+      "name": "Caleb Williams",
+      "asset": "/art/packs/nfl-qbs-now/caleb-williams.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Caleb Williams (54858668366) (cropped).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "All-Pro Reels from District of Columbia, USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Caleb_Williams_(54858668366)_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-dak-prescott-14",
+      "packId": "nfl-qbs-now",
+      "name": "Dak Prescott",
+      "asset": "/art/packs/nfl-qbs-now/dak-prescott.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Dak Prescott by Gage Skidmore.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gage Skidmore",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Dak_Prescott_by_Gage_Skidmore.jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-jalen-hurts-6",
+      "packId": "nfl-qbs-now",
+      "name": "Jalen Hurts",
+      "asset": "/art/packs/nfl-qbs-now/jalen-hurts.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Jalen Hurts 11-14-22 (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jalen_Hurts_11-14-22_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-jared-goff-9",
+      "packId": "nfl-qbs-now",
+      "name": "Jared Goff",
+      "asset": "/art/packs/nfl-qbs-now/jared-goff.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Jared Goff by Gage Skidmore.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Gage Skidmore",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Jared_Goff_by_Gage_Skidmore.jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-jayden-daniels-10",
+      "packId": "nfl-qbs-now",
+      "name": "Jayden Daniels",
+      "asset": "/art/packs/nfl-qbs-now/jayden-daniels.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:2026 Commanders vs Bengals - Jayden Daniel Post-Game Interview.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2026_Commanders_vs_Bengals_-_Jayden_Daniel_Post-Game_Interview.jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-joe-burrow-4",
+      "packId": "nfl-qbs-now",
+      "name": "Joe Burrow",
+      "asset": "/art/packs/nfl-qbs-now/joe-burrow.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Joe Burrow - Lordstown interview - 1 (cropped).png",
+      "license": "CC BY 3.0",
+      "author": "Lordstown Motors",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Joe_Burrow_-_Lordstown_interview_-_1_(cropped).png"
+    },
+    {
+      "itemId": "nfl-qbs-now-jordan-love-12",
+      "packId": "nfl-qbs-now",
+      "name": "Jordan Love",
+      "asset": "/art/packs/nfl-qbs-now/jordan-love.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:2025 Commanders at Packers 135 (cropped).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:2025_Commanders_at_Packers_135_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-josh-allen-2",
+      "packId": "nfl-qbs-now",
+      "name": "Josh Allen",
+      "asset": "/art/packs/nfl-qbs-now/josh-allen.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Josh Allen SEPT2021 (cropped2).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Josh_Allen_SEPT2021_(cropped2).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-justin-herbert-5",
+      "packId": "nfl-qbs-now",
+      "name": "Justin Herbert",
+      "asset": "/art/packs/nfl-qbs-now/justin-herbert.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Justin Herbert presnap against the Washington Commanders.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Justin_Herbert_presnap_against_the_Washington_Commanders.jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-kyler-murray-15",
+      "packId": "nfl-qbs-now",
+      "name": "Kyler Murray",
+      "asset": "/art/packs/nfl-qbs-now/kyler-murray.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Kyler Murray in huddle (50369475187) (cropped) (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kyler_Murray_in_huddle_(50369475187)_(cropped)_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-lamar-jackson-3",
+      "packId": "nfl-qbs-now",
+      "name": "Lamar Jackson",
+      "asset": "/art/packs/nfl-qbs-now/lamar-jackson.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:149th Preakness (53731145142) (cropped).jpg",
+      "license": "CC BY 2.0",
+      "author": "Maryland GovPics",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:149th_Preakness_(53731145142)_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-matthew-stafford-8",
+      "packId": "nfl-qbs-now",
+      "name": "Matthew Stafford",
+      "asset": "/art/packs/nfl-qbs-now/matthew-stafford.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Stafford 6 731 (cropped3).jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Sewageboy",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Stafford_6_731_(cropped3).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-patrick-mahomes-1",
+      "packId": "nfl-qbs-now",
+      "name": "Patrick Mahomes",
+      "asset": "/art/packs/nfl-qbs-now/patrick-mahomes.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Patrick Mahomes (51615475056).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels from District of Columbia, USA",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Patrick_Mahomes_(51615475056).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-trevor-lawrence-17",
+      "packId": "nfl-qbs-now",
+      "name": "Trevor Lawrence",
+      "asset": "/art/packs/nfl-qbs-now/trevor-lawrence.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Trevor Lawrence (52377887812) (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "All-Pro Reels",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Trevor_Lawrence_(52377887812)_(cropped).jpg"
+    },
+    {
+      "itemId": "nfl-qbs-now-tua-tagovailoa-16",
+      "packId": "nfl-qbs-now",
+      "name": "Tua Tagovailoa",
+      "asset": "/art/packs/nfl-qbs-now/tua-tagovailoa.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Tua Tagovailoa Miami Dolphins at New Orleans Saints 2021 (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "CCS Pictures",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tua_Tagovailoa_Miami_Dolphins_at_New_Orleans_Saints_2021_(cropped).jpg"
+    },
+    {
+      "itemId": "nintendo-franchises-animal-crossing-7",
+      "packId": "nintendo-franchises",
+      "name": "Animal Crossing",
+      "asset": "/art/packs/nintendo-franchises/animal-crossing.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-donkey-kong-8",
+      "packId": "nintendo-franchises",
+      "name": "Donkey Kong",
+      "asset": "/art/packs/nintendo-franchises/donkey-kong.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Donkey Kong 2024 logo.png",
+      "license": "Public domain",
+      "author": "Nintendo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Donkey_Kong_2024_logo.png"
+    },
+    {
+      "itemId": "nintendo-franchises-earthbound-mother-16",
+      "packId": "nintendo-franchises",
+      "name": "EarthBound / Mother",
+      "asset": "/art/packs/nintendo-franchises/earthbound-mother.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-f-zero-18",
+      "packId": "nintendo-franchises",
+      "name": "F-Zero",
+      "asset": "/art/packs/nintendo-franchises/f-zero.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-fire-emblem-10",
+      "packId": "nintendo-franchises",
+      "name": "Fire Emblem",
+      "asset": "/art/packs/nintendo-franchises/fire-emblem.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-kirby-9",
+      "packId": "nintendo-franchises",
+      "name": "Kirby",
+      "asset": "/art/packs/nintendo-franchises/kirby.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Kirby blue and yellow logo.png",
+      "license": "Public domain",
+      "author": "PAL and Nintendo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kirby_blue_and_yellow_logo.png"
+    },
+    {
+      "itemId": "nintendo-franchises-luigi-s-mansion-14",
+      "packId": "nintendo-franchises",
+      "name": "Luigi's Mansion",
+      "asset": "/art/packs/nintendo-franchises/luigi-s-mansion.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-mario-kart-4",
+      "packId": "nintendo-franchises",
+      "name": "Mario Kart",
+      "asset": "/art/packs/nintendo-franchises/mario-kart.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-mario-party-12",
+      "packId": "nintendo-franchises",
+      "name": "Mario Party",
+      "asset": "/art/packs/nintendo-franchises/mario-party.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Logo Mario Party.svg",
+      "license": "Public domain",
+      "author": "Nintendo - Japanese multinational video game and consumer electronics company Vectorization: Mrmw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Logo_Mario_Party.svg"
+    },
+    {
+      "itemId": "nintendo-franchises-metroid-6",
+      "packId": "nintendo-franchises",
+      "name": "Metroid",
+      "asset": "/art/packs/nintendo-franchises/metroid.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-pikmin-11",
+      "packId": "nintendo-franchises",
+      "name": "Pikmin",
+      "asset": "/art/packs/nintendo-franchises/pikmin.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-pok-mon-5",
+      "packId": "nintendo-franchises",
+      "name": "Pokémon",
+      "asset": "/art/packs/nintendo-franchises/pok-mon.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "nintendo-franchises-splatoon-15",
+      "packId": "nintendo-franchises",
+      "name": "Splatoon",
+      "asset": "/art/packs/nintendo-franchises/splatoon.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Splatoon monochrome logo.svg",
+      "license": "Public domain",
+      "author": "Nintendo Co., Ltd.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Splatoon_monochrome_logo.svg"
+    },
+    {
+      "itemId": "nintendo-franchises-star-fox-17",
+      "packId": "nintendo-franchises",
+      "name": "Star Fox",
+      "asset": "/art/packs/nintendo-franchises/star-fox.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-super-mario-2",
+      "packId": "nintendo-franchises",
+      "name": "Super Mario",
+      "asset": "/art/packs/nintendo-franchises/super-mario.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-super-smash-bros-3",
+      "packId": "nintendo-franchises",
+      "name": "Super Smash Bros.",
+      "asset": "/art/packs/nintendo-franchises/super-smash-bros.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "nintendo-franchises-the-legend-of-zelda-1",
+      "packId": "nintendo-franchises",
+      "name": "The Legend of Zelda",
+      "asset": "/art/packs/nintendo-franchises/the-legend-of-zelda.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Zelda 2017.svg",
+      "license": "Public domain",
+      "author": "Nintendo",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zelda_2017.svg"
+    },
+    {
+      "itemId": "nintendo-franchises-xenoblade-chronicles-13",
+      "packId": "nintendo-franchises",
+      "name": "Xenoblade Chronicles",
+      "asset": "/art/packs/nintendo-franchises/xenoblade-chronicles.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-a-bug-s-life-15",
+      "packId": "pixar-movies",
+      "name": "A Bug's Life",
+      "asset": "/art/packs/pixar-movies/a-bug-s-life.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-brave-17",
+      "packId": "pixar-movies",
+      "name": "Brave",
+      "asset": "/art/packs/pixar-movies/brave.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-cars-13",
+      "packId": "pixar-movies",
+      "name": "Cars",
+      "asset": "/art/packs/pixar-movies/cars.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-cars-2-18",
+      "packId": "pixar-movies",
+      "name": "Cars 2",
+      "asset": "/art/packs/pixar-movies/cars-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-coco-8",
+      "packId": "pixar-movies",
+      "name": "Coco",
+      "asset": "/art/packs/pixar-movies/coco.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-finding-dory-16",
+      "packId": "pixar-movies",
+      "name": "Finding Dory",
+      "asset": "/art/packs/pixar-movies/finding-dory.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-finding-nemo-5",
+      "packId": "pixar-movies",
+      "name": "Finding Nemo",
+      "asset": "/art/packs/pixar-movies/finding-nemo.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-inside-out-10",
+      "packId": "pixar-movies",
+      "name": "Inside Out",
+      "asset": "/art/packs/pixar-movies/inside-out.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-luca-14",
+      "packId": "pixar-movies",
+      "name": "Luca",
+      "asset": "/art/packs/pixar-movies/luca.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-monsters-inc-6",
+      "packId": "pixar-movies",
+      "name": "Monsters, Inc.",
+      "asset": "/art/packs/pixar-movies/monsters-inc.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-ratatouille-2",
+      "packId": "pixar-movies",
+      "name": "Ratatouille",
+      "asset": "/art/packs/pixar-movies/ratatouille.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-soul-12",
+      "packId": "pixar-movies",
+      "name": "Soul",
+      "asset": "/art/packs/pixar-movies/soul.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-the-incredibles-1",
+      "packId": "pixar-movies",
+      "name": "The Incredibles",
+      "asset": "/art/packs/pixar-movies/the-incredibles.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-toy-story-2-11",
+      "packId": "pixar-movies",
+      "name": "Toy Story 2",
+      "asset": "/art/packs/pixar-movies/toy-story-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-toy-story-3",
+      "packId": "pixar-movies",
+      "name": "Toy Story",
+      "asset": "/art/packs/pixar-movies/toy-story.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-toy-story-3-7",
+      "packId": "pixar-movies",
+      "name": "Toy Story 3",
+      "asset": "/art/packs/pixar-movies/toy-story-3.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-up-9",
+      "packId": "pixar-movies",
+      "name": "Up",
+      "asset": "/art/packs/pixar-movies/up.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "pixar-movies-wall-e-4",
+      "packId": "pixar-movies",
+      "name": "WALL-E",
+      "asset": "/art/packs/pixar-movies/wall-e.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "pizza-toppings-anchovies-25",
       "packId": "pizza-toppings",
       "name": "Anchovies",
@@ -2465,6 +4345,134 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Spinacia_oleracea_Spinazie_bloeiend.jpg"
     },
     {
+      "itemId": "product-roadmap-triage-ai-copilot-quick-actions-16",
+      "packId": "product-roadmap-triage",
+      "name": "AI Copilot Quick Actions",
+      "asset": "/art/packs/product-roadmap-triage/ai-copilot-quick-actions.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-api-rate-limiting-abuse-controls-3",
+      "packId": "product-roadmap-triage",
+      "name": "API Rate-Limiting & Abuse Controls",
+      "asset": "/art/packs/product-roadmap-triage/api-rate-limiting-abuse-controls.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-automated-e2e-ci-pipeline-4",
+      "packId": "product-roadmap-triage",
+      "name": "Automated E2E CI Pipeline",
+      "asset": "/art/packs/product-roadmap-triage/automated-e2e-ci-pipeline.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-csv-webhook-data-exports-13",
+      "packId": "product-roadmap-triage",
+      "name": "CSV / Webhook Data Exports",
+      "asset": "/art/packs/product-roadmap-triage/csv-webhook-data-exports.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-custom-role-permissions-rbac-11",
+      "packId": "product-roadmap-triage",
+      "name": "Custom Role Permissions (RBAC)",
+      "asset": "/art/packs/product-roadmap-triage/custom-role-permissions-rbac.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-dark-mode-polish-accessibility-14",
+      "packId": "product-roadmap-triage",
+      "name": "Dark Mode Polish & Accessibility",
+      "asset": "/art/packs/product-roadmap-triage/dark-mode-polish-accessibility.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-legacy-tech-debt-paydown-10",
+      "packId": "product-roadmap-triage",
+      "name": "Legacy Tech Debt Paydown",
+      "asset": "/art/packs/product-roadmap-triage/legacy-tech-debt-paydown.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-mobile-performance-core-web-vitals-2",
+      "packId": "product-roadmap-triage",
+      "name": "Mobile Performance & Core Web Vitals",
+      "asset": "/art/packs/product-roadmap-triage/mobile-performance-core-web-vitals.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-multi-region-read-replicas-12",
+      "packId": "product-roadmap-triage",
+      "name": "Multi-Region Read Replicas",
+      "asset": "/art/packs/product-roadmap-triage/multi-region-read-replicas.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-onboarding-funnel-redesign-5",
+      "packId": "product-roadmap-triage",
+      "name": "Onboarding Funnel Redesign",
+      "asset": "/art/packs/product-roadmap-triage/onboarding-funnel-redesign.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-public-status-page-alerts-15",
+      "packId": "product-roadmap-triage",
+      "name": "Public Status Page & Alerts",
+      "asset": "/art/packs/product-roadmap-triage/public-status-page-alerts.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-real-time-collaborative-sync-7",
+      "packId": "product-roadmap-triage",
+      "name": "Real-Time Collaborative Sync",
+      "asset": "/art/packs/product-roadmap-triage/real-time-collaborative-sync.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-search-relevance-overhaul-9",
+      "packId": "product-roadmap-triage",
+      "name": "Search Relevance Overhaul",
+      "asset": "/art/packs/product-roadmap-triage/search-relevance-overhaul.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-self-serve-billing-portal-6",
+      "packId": "product-roadmap-triage",
+      "name": "Self-Serve Billing Portal",
+      "asset": "/art/packs/product-roadmap-triage/self-serve-billing-portal.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-soc-2-audit-readiness-8",
+      "packId": "product-roadmap-triage",
+      "name": "SOC 2 Audit Readiness",
+      "asset": "/art/packs/product-roadmap-triage/soc-2-audit-readiness.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "product-roadmap-triage-zero-downtime-auth-migration-1",
+      "packId": "product-roadmap-triage",
+      "name": "Zero-Downtime Auth Migration",
+      "asset": "/art/packs/product-roadmap-triage/zero-downtime-auth-migration.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "programming-languages-assembly-24",
       "packId": "programming-languages",
       "name": "Assembly",
@@ -2720,6 +4728,501 @@
       "license": "CC BY-SA 4.0",
       "author": "KeyboardRage",
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Zig_logo_2020.svg"
+    },
+    {
+      "itemId": "regional-sandwiches-b-nh-m-3",
+      "packId": "regional-sandwiches",
+      "name": "Bánh Mì",
+      "asset": "/art/packs/regional-sandwiches/b-nh-m.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Bánh mì thịt nướng.png",
+      "license": "CC BY-SA 3.0",
+      "author": "nsaum75 ¡שיחת! ‎",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:B%C3%A1nh_m%C3%AC_th%E1%BB%8Bt_n%C6%B0%E1%BB%9Bng.png"
+    },
+    {
+      "itemId": "regional-sandwiches-blt-9",
+      "packId": "regional-sandwiches",
+      "name": "BLT",
+      "asset": "/art/packs/regional-sandwiches/blt.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Mmm... BLT for me! (5487341380).jpg",
+      "license": "CC BY 2.0",
+      "author": "jeffreyw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mmm..._BLT_for_me!_(5487341380).jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-caprese-panini-15",
+      "packId": "regional-sandwiches",
+      "name": "Caprese Panini",
+      "asset": "/art/packs/regional-sandwiches/caprese-panini.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Caprese-1 (tigher crop).jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Rainer Zenz",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Caprese-1_(tigher_crop).jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-club-sandwich-12",
+      "packId": "regional-sandwiches",
+      "name": "Club Sandwich",
+      "asset": "/art/packs/regional-sandwiches/club-sandwich.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Club sandwich at Café Picnic.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "JIP",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Club_sandwich_at_Caf%C3%A9_Picnic.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-cubano-4",
+      "packId": "regional-sandwiches",
+      "name": "Cubano",
+      "asset": "/art/packs/regional-sandwiches/cubano.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Tampa Cuban sandwich.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Zeng8r",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tampa_Cuban_sandwich.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-french-dip-10",
+      "packId": "regional-sandwiches",
+      "name": "French Dip",
+      "asset": "/art/packs/regional-sandwiches/french-dip.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Roast Beef Dip lunch.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Vranak",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Roast_Beef_Dip_lunch.JPG"
+    },
+    {
+      "itemId": "regional-sandwiches-fried-chicken-sandwich-5",
+      "packId": "regional-sandwiches",
+      "name": "Fried Chicken Sandwich",
+      "asset": "/art/packs/regional-sandwiches/fried-chicken-sandwich.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Chicken salad sandwich 01.jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Lara604",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chicken_salad_sandwich_01.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-grilled-cheese-tomato-soup-6",
+      "packId": "regional-sandwiches",
+      "name": "Grilled Cheese + Tomato Soup",
+      "asset": "/art/packs/regional-sandwiches/grilled-cheese-tomato-soup.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Classic Grilled Cheese Sandwich (25791331763) (cropped).jpg",
+      "license": "CC BY-SA 2.0",
+      "author": "Willis Lam",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Classic_Grilled_Cheese_Sandwich_(25791331763)_(cropped).jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-italian-sub-2",
+      "packId": "regional-sandwiches",
+      "name": "Italian Sub",
+      "asset": "/art/packs/regional-sandwiches/italian-sub.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Submarine sandwich with toppings and dijon mustard.jpg",
+      "license": "CC BY 2.0",
+      "author": "jeffreyw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Submarine_sandwich_with_toppings_and_dijon_mustard.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-lobster-roll-11",
+      "packId": "regional-sandwiches",
+      "name": "Lobster Roll",
+      "asset": "/art/packs/regional-sandwiches/lobster-roll.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Lobster Roll.png",
+      "license": "CC BY-SA 4.0",
+      "author": "Maguy23",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Lobster_Roll.png"
+    },
+    {
+      "itemId": "regional-sandwiches-meatball-sub-13",
+      "packId": "regional-sandwiches",
+      "name": "Meatball Sub",
+      "asset": "/art/packs/regional-sandwiches/meatball-sub.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Mmm...meatball sub (5183008075).jpg",
+      "license": "CC BY 2.0",
+      "author": "jeffreyw",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mmm...meatball_sub_(5183008075).jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-muffuletta-16",
+      "packId": "regional-sandwiches",
+      "name": "Muffuletta",
+      "asset": "/art/packs/regional-sandwiches/muffuletta.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Centralcollage.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "Original uploader was Perlow at en.wikipedia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Centralcollage.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-pastrami-on-rye-8",
+      "packId": "regional-sandwiches",
+      "name": "Pastrami on Rye",
+      "asset": "/art/packs/regional-sandwiches/pastrami-on-rye.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Pastrami-Sandwich.JPG",
+      "license": "CC BY 3.0",
+      "author": "Erika39",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pastrami-Sandwich.JPG"
+    },
+    {
+      "itemId": "regional-sandwiches-pb-j-17",
+      "packId": "regional-sandwiches",
+      "name": "PB&J",
+      "asset": "/art/packs/regional-sandwiches/pb-j.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Peanut-Butter-Jelly-Sandwich.jpg",
+      "license": "Public domain",
+      "author": "Evan-Amos",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Peanut-Butter-Jelly-Sandwich.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-philly-cheesesteak-1",
+      "packId": "regional-sandwiches",
+      "name": "Philly Cheesesteak",
+      "asset": "/art/packs/regional-sandwiches/philly-cheesesteak.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:PatsCheesesteak.jpg",
+      "license": "CC BY-SA 3.0",
+      "author": "http://upload.wikimedia.org/wikipedia/en/f/f1/PatsCheesesteak.jpg",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:PatsCheesesteak.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-pulled-pork-sandwich-14",
+      "packId": "regional-sandwiches",
+      "name": "Pulled Pork Sandwich",
+      "asset": "/art/packs/regional-sandwiches/pulled-pork-sandwich.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Pulled pork while pulling.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Thogru",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pulled_pork_while_pulling.JPG"
+    },
+    {
+      "itemId": "regional-sandwiches-reuben-7",
+      "packId": "regional-sandwiches",
+      "name": "Reuben",
+      "asset": "/art/packs/regional-sandwiches/reuben.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Katz's Deli - Lunch.jpg",
+      "license": "CC BY 2.0",
+      "author": "Ernesto Andrade",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Katz%27s_Deli_-_Lunch.jpg"
+    },
+    {
+      "itemId": "regional-sandwiches-tuna-melt-18",
+      "packId": "regional-sandwiches",
+      "name": "Tuna Melt",
+      "asset": "/art/packs/regional-sandwiches/tuna-melt.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Tuna fish sandwiches for the National School Lunch Program.jpg",
+      "license": "Public domain",
+      "author": "U.S. Department of Agriculture",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tuna_fish_sandwiches_for_the_National_School_Lunch_Program.jpg"
+    },
+    {
+      "itemId": "road-trip-anthems-africa-toto-7",
+      "packId": "road-trip-anthems",
+      "name": "Africa (Toto)",
+      "asset": "/art/packs/road-trip-anthems/africa-toto.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-all-star-16",
+      "packId": "road-trip-anthems",
+      "name": "All Star",
+      "asset": "/art/packs/road-trip-anthems/all-star.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-bohemian-rhapsody-2",
+      "packId": "road-trip-anthems",
+      "name": "Bohemian Rhapsody",
+      "asset": "/art/packs/road-trip-anthems/bohemian-rhapsody.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-country-roads-10",
+      "packId": "road-trip-anthems",
+      "name": "Country Roads",
+      "asset": "/art/packs/road-trip-anthems/country-roads.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:John Denver with Fat City take me home country roads 1971 A-side US vinyl.jpg",
+      "license": "Public domain",
+      "author": "RCA Records",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:John_Denver_with_Fat_City_take_me_home_country_roads_1971_A-side_US_vinyl.jpg"
+    },
+    {
+      "itemId": "road-trip-anthems-don-t-stop-believin-9",
+      "packId": "road-trip-anthems",
+      "name": "Don't Stop Believin'",
+      "asset": "/art/packs/road-trip-anthems/don-t-stop-believin.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-dreams-fleetwood-mac-4",
+      "packId": "road-trip-anthems",
+      "name": "Dreams (Fleetwood Mac)",
+      "asset": "/art/packs/road-trip-anthems/dreams-fleetwood-mac.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-hey-ya-6",
+      "packId": "road-trip-anthems",
+      "name": "Hey Ya!",
+      "asset": "/art/packs/road-trip-anthems/hey-ya.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-i-want-it-that-way-8",
+      "packId": "road-trip-anthems",
+      "name": "I Want It That Way",
+      "asset": "/art/packs/road-trip-anthems/i-want-it-that-way.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-livin-on-a-prayer-11",
+      "packId": "road-trip-anthems",
+      "name": "Livin' on a Prayer",
+      "asset": "/art/packs/road-trip-anthems/livin-on-a-prayer.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-mr-brightside-1",
+      "packId": "road-trip-anthems",
+      "name": "Mr. Brightside",
+      "asset": "/art/packs/road-trip-anthems/mr-brightside.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-party-in-the-u-s-a-15",
+      "packId": "road-trip-anthems",
+      "name": "Party in the U.S.A.",
+      "asset": "/art/packs/road-trip-anthems/party-in-the-u-s-a.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-september-earth-wind-fire-3",
+      "packId": "road-trip-anthems",
+      "name": "September (Earth, Wind & Fire)",
+      "asset": "/art/packs/road-trip-anthems/september-earth-wind-fire.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-shut-up-and-dance-17",
+      "packId": "road-trip-anthems",
+      "name": "Shut Up and Dance",
+      "asset": "/art/packs/road-trip-anthems/shut-up-and-dance.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-since-u-been-gone-13",
+      "packId": "road-trip-anthems",
+      "name": "Since U Been Gone",
+      "asset": "/art/packs/road-trip-anthems/since-u-been-gone.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-sweet-caroline-14",
+      "packId": "road-trip-anthems",
+      "name": "Sweet Caroline",
+      "asset": "/art/packs/road-trip-anthems/sweet-caroline.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-take-on-me-5",
+      "packId": "road-trip-anthems",
+      "name": "Take On Me",
+      "asset": "/art/packs/road-trip-anthems/take-on-me.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-wonderwall-18",
+      "packId": "road-trip-anthems",
+      "name": "Wonderwall",
+      "asset": "/art/packs/road-trip-anthems/wonderwall.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "road-trip-anthems-yeah-usher-12",
+      "packId": "road-trip-anthems",
+      "name": "Yeah! (Usher)",
+      "asset": "/art/packs/road-trip-anthems/yeah-usher.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-abed-nadir-13",
+      "packId": "sitcom-characters",
+      "name": "Abed Nadir",
+      "asset": "/art/packs/sitcom-characters/abed-nadir.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-barney-stinson-18",
+      "packId": "sitcom-characters",
+      "name": "Barney Stinson",
+      "asset": "/art/packs/sitcom-characters/barney-stinson.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-chandler-bing-16",
+      "packId": "sitcom-characters",
+      "name": "Chandler Bing",
+      "asset": "/art/packs/sitcom-characters/chandler-bing.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-charlie-kelly-5",
+      "packId": "sitcom-characters",
+      "name": "Charlie Kelly",
+      "asset": "/art/packs/sitcom-characters/charlie-kelly.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-cosmo-kramer-6",
+      "packId": "sitcom-characters",
+      "name": "Cosmo Kramer",
+      "asset": "/art/packs/sitcom-characters/cosmo-kramer.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-creed-bratton-15",
+      "packId": "sitcom-characters",
+      "name": "Creed Bratton",
+      "asset": "/art/packs/sitcom-characters/creed-bratton.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-dennis-reynolds-10",
+      "packId": "sitcom-characters",
+      "name": "Dennis Reynolds",
+      "asset": "/art/packs/sitcom-characters/dennis-reynolds.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-dwight-schrute-4",
+      "packId": "sitcom-characters",
+      "name": "Dwight Schrute",
+      "asset": "/art/packs/sitcom-characters/dwight-schrute.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-george-costanza-3",
+      "packId": "sitcom-characters",
+      "name": "George Costanza",
+      "asset": "/art/packs/sitcom-characters/george-costanza.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-gob-bluth-9",
+      "packId": "sitcom-characters",
+      "name": "GOB Bluth",
+      "asset": "/art/packs/sitcom-characters/gob-bluth.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-jake-peralta-14",
+      "packId": "sitcom-characters",
+      "name": "Jake Peralta",
+      "asset": "/art/packs/sitcom-characters/jake-peralta.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-larry-david-8",
+      "packId": "sitcom-characters",
+      "name": "Larry David",
+      "asset": "/art/packs/sitcom-characters/larry-david.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Larry David at the 2009 Tribeca Film Festival 2.jpg",
+      "license": "Public domain",
+      "author": "David Shankbone",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Larry_David_at_the_2009_Tribeca_Film_Festival_2.jpg"
+    },
+    {
+      "itemId": "sitcom-characters-leslie-knope-17",
+      "packId": "sitcom-characters",
+      "name": "Leslie Knope",
+      "asset": "/art/packs/sitcom-characters/leslie-knope.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-michael-scott-1",
+      "packId": "sitcom-characters",
+      "name": "Michael Scott",
+      "asset": "/art/packs/sitcom-characters/michael-scott.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-phil-dunphy-11",
+      "packId": "sitcom-characters",
+      "name": "Phil Dunphy",
+      "asset": "/art/packs/sitcom-characters/phil-dunphy.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Modern Family Cast.jpg",
+      "license": "CC BY 2.0",
+      "author": "Jenn Deering Davis",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Modern_Family_Cast.jpg"
+    },
+    {
+      "itemId": "sitcom-characters-raymond-holt-7",
+      "packId": "sitcom-characters",
+      "name": "Raymond Holt",
+      "asset": "/art/packs/sitcom-characters/raymond-holt.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-ron-swanson-2",
+      "packId": "sitcom-characters",
+      "name": "Ron Swanson",
+      "asset": "/art/packs/sitcom-characters/ron-swanson.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sitcom-characters-troy-barnes-12",
+      "packId": "sitcom-characters",
+      "name": "Troy Barnes",
+      "asset": "/art/packs/sitcom-characters/troy-barnes.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "sodas-and-drinks-arnold-palmer-7",
@@ -2994,6 +5497,345 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ilex_paraguariensis_-_K%C3%B6hler%E2%80%93s_Medizinal-Pflanzen-074.jpg"
     },
     {
+      "itemId": "sports-video-games-backyard-baseball-9",
+      "packId": "sports-video-games",
+      "name": "Backyard Baseball",
+      "asset": "/art/packs/sports-video-games/backyard-baseball.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Backyard Baseball logo.png",
+      "license": "Public domain",
+      "author": "Playground Productions",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Backyard_Baseball_logo.png"
+    },
+    {
+      "itemId": "sports-video-games-blitz-the-league-18",
+      "packId": "sports-video-games",
+      "name": "Blitz: The League",
+      "asset": "/art/packs/sports-video-games/blitz-the-league.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-fifa-ea-fc-15",
+      "packId": "sports-video-games",
+      "name": "FIFA / EA FC",
+      "asset": "/art/packs/sports-video-games/fifa-ea-fc.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Easports fifa logo.svg",
+      "license": "Public domain",
+      "author": "Unknown author Unknown author",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Easports_fifa_logo.svg"
+    },
+    {
+      "itemId": "sports-video-games-football-manager-17",
+      "packId": "sports-video-games",
+      "name": "Football Manager",
+      "asset": "/art/packs/sports-video-games/football-manager.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-gran-turismo-14",
+      "packId": "sports-video-games",
+      "name": "Gran Turismo",
+      "asset": "/art/packs/sports-video-games/gran-turismo.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Gran Turismo stylised series logo (black).svg",
+      "license": "Public domain",
+      "author": "™/® Sony Interactive Entertainment, Inc./Polyphony Digital",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Gran_Turismo_stylised_series_logo_(black).svg"
+    },
+    {
+      "itemId": "sports-video-games-madden-nfl-04-12",
+      "packId": "sports-video-games",
+      "name": "Madden NFL 04",
+      "asset": "/art/packs/sports-video-games/madden-nfl-04.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-mario-golf-16",
+      "packId": "sports-video-games",
+      "name": "Mario Golf",
+      "asset": "/art/packs/sports-video-games/mario-golf.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-mario-strikers-11",
+      "packId": "sports-video-games",
+      "name": "Mario Strikers",
+      "asset": "/art/packs/sports-video-games/mario-strikers.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-mlb-the-show-13",
+      "packId": "sports-video-games",
+      "name": "MLB The Show",
+      "asset": "/art/packs/sports-video-games/mlb-the-show.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:MLB The Show Logo (No Year).png",
+      "license": "Public domain",
+      "author": "MLB The Show",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:MLB_The_Show_Logo_(No_Year).png"
+    },
+    {
+      "itemId": "sports-video-games-nba-2k11-7",
+      "packId": "sports-video-games",
+      "name": "NBA 2K11",
+      "asset": "/art/packs/sports-video-games/nba-2k11.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-nba-jam-10",
+      "packId": "sports-video-games",
+      "name": "NBA Jam",
+      "asset": "/art/packs/sports-video-games/nba-jam.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-nba-street-vol-2-2",
+      "packId": "sports-video-games",
+      "name": "NBA Street Vol. 2",
+      "asset": "/art/packs/sports-video-games/nba-street-vol-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-ncaa-football-14-3",
+      "packId": "sports-video-games",
+      "name": "NCAA Football 14",
+      "asset": "/art/packs/sports-video-games/ncaa-football-14.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-nfl-street-2-1",
+      "packId": "sports-video-games",
+      "name": "NFL Street 2",
+      "asset": "/art/packs/sports-video-games/nfl-street-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-rocket-league-5",
+      "packId": "sports-video-games",
+      "name": "Rocket League",
+      "asset": "/art/packs/sports-video-games/rocket-league.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Rocket League coverart.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "jjdhd Beirnrj Psyonix Studios",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rocket_League_coverart.jpg"
+    },
+    {
+      "itemId": "sports-video-games-ssx-tricky-8",
+      "packId": "sports-video-games",
+      "name": "SSX Tricky",
+      "asset": "/art/packs/sports-video-games/ssx-tricky.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-tony-hawk-pro-skater-2-6",
+      "packId": "sports-video-games",
+      "name": "Tony Hawk Pro Skater 2",
+      "asset": "/art/packs/sports-video-games/tony-hawk-pro-skater-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "sports-video-games-wii-sports-4",
+      "packId": "sports-video-games",
+      "name": "Wii Sports",
+      "asset": "/art/packs/sports-video-games/wii-sports.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-bulbasaur-4",
+      "packId": "starter-pokemon",
+      "name": "Bulbasaur",
+      "asset": "/art/packs/starter-pokemon/bulbasaur.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-charmander-1",
+      "packId": "starter-pokemon",
+      "name": "Charmander",
+      "asset": "/art/packs/starter-pokemon/charmander.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-chikorita-18",
+      "packId": "starter-pokemon",
+      "name": "Chikorita",
+      "asset": "/art/packs/starter-pokemon/chikorita.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-chimchar-11",
+      "packId": "starter-pokemon",
+      "name": "Chimchar",
+      "asset": "/art/packs/starter-pokemon/chimchar.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-cyndaquil-5",
+      "packId": "starter-pokemon",
+      "name": "Cyndaquil",
+      "asset": "/art/packs/starter-pokemon/cyndaquil.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-froakie-8",
+      "packId": "starter-pokemon",
+      "name": "Froakie",
+      "asset": "/art/packs/starter-pokemon/froakie.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-fuecoco-14",
+      "packId": "starter-pokemon",
+      "name": "Fuecoco",
+      "asset": "/art/packs/starter-pokemon/fuecoco.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-litten-15",
+      "packId": "starter-pokemon",
+      "name": "Litten",
+      "asset": "/art/packs/starter-pokemon/litten.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-mudkip-3",
+      "packId": "starter-pokemon",
+      "name": "Mudkip",
+      "asset": "/art/packs/starter-pokemon/mudkip.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-oshawott-17",
+      "packId": "starter-pokemon",
+      "name": "Oshawott",
+      "asset": "/art/packs/starter-pokemon/oshawott.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-piplup-10",
+      "packId": "starter-pokemon",
+      "name": "Piplup",
+      "asset": "/art/packs/starter-pokemon/piplup.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-rowlet-13",
+      "packId": "starter-pokemon",
+      "name": "Rowlet",
+      "asset": "/art/packs/starter-pokemon/rowlet.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-sprigatito-16",
+      "packId": "starter-pokemon",
+      "name": "Sprigatito",
+      "asset": "/art/packs/starter-pokemon/sprigatito.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-squirtle-2",
+      "packId": "starter-pokemon",
+      "name": "Squirtle",
+      "asset": "/art/packs/starter-pokemon/squirtle.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "starter-pokemon-torchic-6",
+      "packId": "starter-pokemon",
+      "name": "Torchic",
+      "asset": "/art/packs/starter-pokemon/torchic.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-totodile-9",
+      "packId": "starter-pokemon",
+      "name": "Totodile",
+      "asset": "/art/packs/starter-pokemon/totodile.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-treecko-7",
+      "packId": "starter-pokemon",
+      "name": "Treecko",
+      "asset": "/art/packs/starter-pokemon/treecko.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
+      "itemId": "starter-pokemon-turtwig-12",
+      "packId": "starter-pokemon",
+      "name": "Turtwig",
+      "asset": "/art/packs/starter-pokemon/turtwig.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:International Pokémon logo.svg",
+      "license": "Public domain",
+      "author": "Pokémon , Nintendo / Creatures Inc. / GAME FREAK Inc.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:International_Pok%C3%A9mon_logo.svg"
+    },
+    {
       "itemId": "tv-shows-prestige-always-sunny-in-philadelphia-15",
       "packId": "tv-shows-prestige",
       "name": "Always Sunny in Philadelphia",
@@ -3231,6 +6073,134 @@
       "packId": "tv-shows-prestige",
       "name": "Twin Peaks",
       "asset": "/art/packs/tv-shows-prestige/twin-peaks.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-autocorrect-ruins-a-serious-text-13",
+      "packId": "worst-inconveniences",
+      "name": "Autocorrect ruins a serious text",
+      "asset": "/art/packs/worst-inconveniences/autocorrect-ruins-a-serious-text.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-bit-the-inside-of-your-cheek-twice-2",
+      "packId": "worst-inconveniences",
+      "name": "Bit the inside of your cheek twice",
+      "asset": "/art/packs/worst-inconveniences/bit-the-inside-of-your-cheek-twice.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-cold-butter-tearing-soft-bread-14",
+      "packId": "worst-inconveniences",
+      "name": "Cold butter tearing soft bread",
+      "asset": "/art/packs/worst-inconveniences/cold-butter-tearing-soft-bread.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-forgot-headphones-at-the-gym-5",
+      "packId": "worst-inconveniences",
+      "name": "Forgot headphones at the gym",
+      "asset": "/art/packs/worst-inconveniences/forgot-headphones-at-the-gym.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-hiccups-that-won-t-stop-12",
+      "packId": "worst-inconveniences",
+      "name": "Hiccups that won't stop",
+      "asset": "/art/packs/worst-inconveniences/hiccups-that-won-t-stop.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-hitting-every-red-light-in-a-row-10",
+      "packId": "worst-inconveniences",
+      "name": "Hitting every red light in a row",
+      "asset": "/art/packs/worst-inconveniences/hitting-every-red-light-in-a-row.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-ice-cubes-avalanche-into-your-face-16",
+      "packId": "worst-inconveniences",
+      "name": "Ice cubes avalanche into your face",
+      "asset": "/art/packs/worst-inconveniences/ice-cubes-avalanche-into-your-face.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-phone-charger-only-works-at-one-angle-6",
+      "packId": "worst-inconveniences",
+      "name": "Phone charger only works at one angle",
+      "asset": "/art/packs/worst-inconveniences/phone-charger-only-works-at-one-angle.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-popcorn-kernel-stuck-in-teeth-11",
+      "packId": "worst-inconveniences",
+      "name": "Popcorn kernel stuck in teeth",
+      "asset": "/art/packs/worst-inconveniences/popcorn-kernel-stuck-in-teeth.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-restaurant-forgot-your-sauce-8",
+      "packId": "worst-inconveniences",
+      "name": "Restaurant forgot your sauce",
+      "asset": "/art/packs/worst-inconveniences/restaurant-forgot-your-sauce.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-sleeve-slides-down-while-washing-hands-9",
+      "packId": "worst-inconveniences",
+      "name": "Sleeve slides down while washing hands",
+      "asset": "/art/packs/worst-inconveniences/sleeve-slides-down-while-washing-hands.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-slow-walker-taking-up-whole-sidewalk-7",
+      "packId": "worst-inconveniences",
+      "name": "Slow walker taking up whole sidewalk",
+      "asset": "/art/packs/worst-inconveniences/slow-walker-taking-up-whole-sidewalk.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-stepping-in-water-with-fresh-socks-1",
+      "packId": "worst-inconveniences",
+      "name": "Stepping in water with fresh socks",
+      "asset": "/art/packs/worst-inconveniences/stepping-in-water-with-fresh-socks.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-stubbed-pinky-toe-on-furniture-3",
+      "packId": "worst-inconveniences",
+      "name": "Stubbed pinky toe on furniture",
+      "asset": "/art/packs/worst-inconveniences/stubbed-pinky-toe-on-furniture.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-usb-a-takes-3-tries-to-plug-in-15",
+      "packId": "worst-inconveniences",
+      "name": "USB-A takes 3 tries to plug in",
+      "asset": "/art/packs/worst-inconveniences/usb-a-takes-3-tries-to-plug-in.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "worst-inconveniences-website-resets-form-after-password-error-4",
+      "packId": "worst-inconveniences",
+      "name": "Website resets form after password error",
+      "asset": "/art/packs/worst-inconveniences/website-resets-form-after-password-error.webp",
       "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     }

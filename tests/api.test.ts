@@ -1025,3 +1025,63 @@ test('Privacy (Sec-GPC), log secret redaction, and DELETE /api/me full anonymiza
     await srv.close();
   }
 });
+
+test('Unified 30-pack API, promoted pack solo crowd scoring, recordVote deduplication, OG, and sitemap', async () => {
+  const srv = await startTestServer();
+  try {
+    // 1. GET /api/packs returns all 30 packs + backwards-compatible suggestions
+    const packsRes = await fetch(`${srv.baseUrl}/api/packs`);
+    assert.equal(packsRes.status, 200);
+    const packsJson = (await packsRes.json()) as { packs: any[]; suggestions: any[] };
+    assert.equal(packsJson.packs.length, 30);
+    assert.ok(packsJson.suggestions.length >= 18);
+
+    // 2. Promoted pack GET /api/packs/pixar-movies returns full pack payload
+    const pixarRes = await fetch(`${srv.baseUrl}/api/packs/pixar-movies`);
+    assert.equal(pixarRes.status, 200);
+    const pixarJson = (await pixarRes.json()) as { pack: any; crowdStats: any };
+    assert.equal(pixarJson.pack.id, 'pixar-movies');
+    assert.equal(pixarJson.pack.items.length, 18);
+    const firstPixarId = pixarJson.pack.items[0].id as string;
+
+    // 3. POST /api/solo/pixar-movies/score records vote when recordVote is true (default)
+    const score1 = await fetch(`${srv.baseUrl}/api/solo/pixar-movies/score`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({ placements: { [firstPixarId]: 'F' } }),
+    });
+    assert.equal(score1.status, 200);
+    const score1Json = (await score1.json()) as { comparison: any; crowdStats: any };
+    assert.equal(score1Json.comparison.packId, 'pixar-movies');
+    assert.equal(score1Json.comparison.placedCount, 1);
+    assert.equal(score1Json.crowdStats.soloCompleted, 1);
+    assert.equal(score1Json.crowdStats.items[firstPixarId]?.voteCount, 1);
+
+    // 4. Re-scoring with recordVote: false returns updated comparison WITHOUT double-counting
+    const score2 = await fetch(`${srv.baseUrl}/api/solo/pixar-movies/score`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({ placements: { [firstPixarId]: 'S' }, recordVote: false }),
+    });
+    assert.equal(score2.status, 200);
+    const score2Json = (await score2.json()) as { comparison: any; crowdStats: any };
+    assert.equal(score2Json.comparison.exactTierMatchPct, 100);
+    assert.equal(score2Json.crowdStats.soloCompleted, 1);
+    assert.equal(score2Json.crowdStats.items[firstPixarId]?.voteCount, 1);
+
+    // 5. OG PNG/SVG & sitemap include promoted packs
+    const ogPng = await fetch(`${srv.baseUrl}/api/og/pack/pixar-movies.png`);
+    assert.equal(ogPng.status, 200);
+    assert.equal(ogPng.headers.get('content-type'), 'image/png');
+
+    const ogSvg = await fetch(`${srv.baseUrl}/api/og/pack/pixar-movies.svg`);
+    assert.equal(ogSvg.status, 200);
+    assert.match(await ogSvg.text(), /Pixar Movies Ranked/);
+
+    const sitemap = await fetch(`${srv.baseUrl}/sitemap.xml`);
+    assert.equal(sitemap.status, 200);
+    assert.match(await sitemap.text(), /\/solo\/pixar-movies/);
+  } finally {
+    await srv.close();
+  }
+});

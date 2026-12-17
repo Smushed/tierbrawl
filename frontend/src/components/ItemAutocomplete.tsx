@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { STARTER_PACKS } from '../../../shared/packs';
-import { GROUP_SUGGESTIONS } from '../../../shared/suggestions';
 import type { CatalogSuggestion, ImageFitMode } from '../../../shared/types';
 import { api } from '../lib/api';
 
@@ -39,14 +38,6 @@ const LOCAL_ENTRIES: LocalEntry[] = (() => {
         imageUrl: it.imageUrl,
         imageFit: it.imageFit,
       });
-    }
-  }
-  for (const s of GROUP_SUGGESTIONS) {
-    for (const name of s.items) {
-      const lower = name.toLowerCase();
-      if (seen.has(lower)) continue;
-      seen.add(lower);
-      list.push({ name, lower, subtitle: s.category });
     }
   }
   return list;

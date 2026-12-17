@@ -25,12 +25,13 @@ import {
   MAX_ROOM_INLINE_IMAGES,
 } from '../../../shared/imageUrl';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
-import { getSuggestionById, GROUP_SUGGESTIONS } from '../../../shared/suggestions';
+import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
   TIER_COLOR_SWATCHES,
   TIMER_PRESETS,
   type ImageFitMode,
+  type StarterPack,
   type TierConfig,
   type TierItem,
   type TierKey,
@@ -54,6 +55,7 @@ import {
   isSupportedImageFile,
   smartTitleFromFilename,
 } from '../lib/imageCompression';
+import { pickRandomPack } from '../lib/packHints';
 
 interface DraftItem {
   localId: string;
@@ -84,6 +86,18 @@ function hashName(name: string): number {
   return Math.abs(h);
 }
 
+function isUnmodifiedPack(
+  pack: StarterPack | undefined,
+  items: readonly DraftItem[],
+  tiersModified: boolean
+): boolean {
+  if (!pack || tiersModified || items.length !== pack.items.length) return false;
+  return pack.items.every((seed, idx) => {
+    const it = items[idx];
+    return Boolean(it && it.id === seed.id && it.name.trim() === seed.name);
+  });
+}
+
 export function CreateRoomPage() {
   const { user, isAuthenticated, openAuthModal } = useAuth();
   const [searchParams] = useSearchParams();
@@ -94,6 +108,7 @@ export function CreateRoomPage() {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('Food & Drink');
   const [packId, setPackId] = useState<string | null>('fast-food-chains');
+  const [sourcePackId, setSourcePackId] = useState<string | null>('fast-food-chains');
   const [clonedFromCode, setClonedFromCode] = useState<string | null>(null);
   const [guestHostName, setGuestHostName] = useState('');
   const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(180);
@@ -218,6 +233,15 @@ export function CreateRoomPage() {
       });
   }, []);
 
+  const packsByCategory = useMemo(
+    () =>
+      SUGGESTION_CATEGORIES.map((cat) => ({
+        category: cat,
+        packs: STARTER_PACKS.filter((p) => p.category === cat),
+      })).filter((g) => g.packs.length > 0),
+    []
+  );
+
   const loadPack = useCallback(
     (id: string) => {
       const pack = getStarterPack(id);
@@ -235,7 +259,9 @@ export function CreateRoomPage() {
       setDescription(pack.tagline);
       setCategory(pack.category);
       setPackId(pack.id);
+      setSourcePackId(pack.id);
       setClonedFromCode(null);
+      setTimerSeconds(pack.defaultTimerSeconds ?? 180);
       setItems(nextItems);
       setError(null);
       setStatusMsg(`Loaded ${pack.items.length} contenders from "${pack.title}".`);
@@ -246,37 +272,13 @@ export function CreateRoomPage() {
     [autoPhotos, hydrateMissingPhotos]
   );
 
-  const loadSuggestion = useCallback(
-    (id: string) => {
-      const sug = getSuggestionById(id);
-      if (!sug) return;
-      const nextItems: DraftItem[] = sug.items.map((name, idx) => ({
-        localId: `sug-${idx}-${name}`,
-        name,
-      }));
-      setTemplateValue(`sug:${sug.id}`);
-      setTitle(sug.title);
-      setDescription(sug.tagline);
-      setCategory(sug.category);
-      setPackId(null);
-      setClonedFromCode(null);
-      setTimerSeconds(sug.timerSeconds);
-      setItems(nextItems);
-      setError(null);
-      setStatusMsg(`Loaded ${sug.items.length} items from "${sug.title}".`);
-      if (autoPhotos) {
-        hydrateMissingPhotos(nextItems, true);
-      }
-    },
-    [autoPhotos, hydrateMissingPhotos]
-  );
-
-  const loadBlankCanvas = useCallback(() => {
+  const loadBlankCanvas = useCallback((initialTitle = '') => {
     setTemplateValue('custom');
-    setTitle('');
+    setTitle(initialTitle.trim().slice(0, 90));
     setDescription('');
     setCategory('Custom');
     setPackId(null);
+    setSourcePackId(null);
     setClonedFromCode(null);
     setItems([]);
     setError(null);
@@ -290,20 +292,16 @@ export function CreateRoomPage() {
     }
     if (value.startsWith('pack:')) {
       loadPack(value.slice(5));
-      return;
-    }
-    if (value.startsWith('sug:')) {
-      loadSuggestion(value.slice(4));
     }
   };
 
-  // Load initial draft, custom blank canvas, pack, suggestion, or cloned room
+  // Load initial draft, custom blank canvas, pack (or legacy ?suggestion=), or cloned room
   useEffect(() => {
     let cancelled = false;
-    const paramPack = searchParams.get('pack');
-    const paramSug = searchParams.get('suggestion');
+    const paramPack = searchParams.get('pack') || searchParams.get('suggestion');
     const paramClone = searchParams.get('clone');
     const paramCustom = searchParams.get('custom');
+    const paramTitle = searchParams.get('title') || '';
     const hasPendingLaunch =
       typeof window !== 'undefined' && window.sessionStorage.getItem(PENDING_LAUNCH_KEY) === '1';
 
@@ -316,6 +314,7 @@ export function CreateRoomPage() {
           setDescription(draft.description);
           setCategory(draft.category);
           setPackId(draft.packId);
+          setSourcePackId(draft.packId);
           setTemplateValue(draft.packId ? `pack:${draft.packId}` : 'custom');
           setClonedFromCode(draft.clonedFromCode);
           setTimerSeconds(draft.timerSeconds);
@@ -338,6 +337,7 @@ export function CreateRoomPage() {
           setDescription(room.description);
           setCategory(room.category);
           setPackId(room.packId);
+          setSourcePackId(room.packId);
           setTemplateValue(room.packId ? `pack:${room.packId}` : 'custom');
           setClonedFromCode(room.code);
           setTiers(structuredClone(room.tiers));
@@ -366,13 +366,7 @@ export function CreateRoomPage() {
       }
 
       if (paramCustom === '1') {
-        loadBlankCanvas();
-        setDraftReady(true);
-        return;
-      }
-
-      if (paramSug && getSuggestionById(paramSug)) {
-        loadSuggestion(paramSug);
+        loadBlankCanvas(paramTitle);
         setDraftReady(true);
         return;
       }
@@ -390,6 +384,7 @@ export function CreateRoomPage() {
         setDescription(savedDraft.description);
         setCategory(savedDraft.category);
         setPackId(savedDraft.packId);
+        setSourcePackId(savedDraft.packId);
         setTemplateValue(savedDraft.packId ? `pack:${savedDraft.packId}` : 'custom');
         setClonedFromCode(savedDraft.clonedFromCode);
         setTimerSeconds(savedDraft.timerSeconds);
@@ -411,7 +406,7 @@ export function CreateRoomPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadBlankCanvas, loadPack, loadSuggestion, searchParams]);
+  }, [loadBlankCanvas, loadPack, searchParams]);
 
   // Debounced auto-save draft to IndexedDB (survives browser reloads & OAuth redirects)
   useEffect(() => {
@@ -694,14 +689,8 @@ export function CreateRoomPage() {
   };
 
   const handleSurpriseTopic = () => {
-    const usePack = Math.random() < 0.5;
-    if (usePack) {
-      const pick = STARTER_PACKS[Math.floor(Math.random() * STARTER_PACKS.length)]!;
-      loadPack(pick.id);
-    } else {
-      const pick = GROUP_SUGGESTIONS[Math.floor(Math.random() * GROUP_SUGGESTIONS.length)]!;
-      loadSuggestion(pick.id);
-    }
+    const pick = pickRandomPack(STARTER_PACKS, sourcePackId);
+    if (pick) loadPack(pick.id);
   };
 
   const launchRoomNow = useCallback(async () => {
@@ -746,11 +735,17 @@ export function CreateRoomPage() {
         ...(it.imageFit ? { imageFit: it.imageFit } : {}),
       }));
 
+      const resolvedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
+      const effectivePackId =
+        sourcePackId && isUnmodifiedPack(resolvedPack, items, tiersModified)
+          ? sourcePackId
+          : null;
+
       const { room } = await api.createRoom({
         title: title.trim() || 'Custom Tier Brawl',
         description: description.trim(),
         category: category.trim() || 'Custom',
-        packId,
+        packId: effectivePackId,
         isPublic: isAuthenticated ? isPublic : false,
         // Signed-in hosts always use their account username; guests can optionally type a display name
         hostDisplayName: isAuthenticated
@@ -807,8 +802,10 @@ export function CreateRoomPage() {
     navigate,
     openAuthModal,
     packId,
+    sourcePackId,
     startTimerImmediately,
     tiers,
+    tiersModified,
     timerSeconds,
     title,
   ]);
@@ -835,9 +832,15 @@ export function CreateRoomPage() {
       setError('Add at least 4 contenders to rank this board solo.');
       return;
     }
+    const matchedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
+    if (matchedPack && isUnmodifiedPack(matchedPack, items, tiersModified)) {
+      navigate(`/solo/${matchedPack.slug}`);
+      return;
+    }
     await saveCustomSoloBoard({
       title: title.trim() || 'Custom Tier List',
       category: category.trim() || 'Custom',
+      sourcePackId,
       tiers,
       items,
     });
@@ -940,6 +943,7 @@ export function CreateRoomPage() {
                   onClick={() => {
                     setItems([]);
                     setPackId(null);
+                    setSourcePackId(null);
                     setTemplateValue('custom');
                   }}
                 >
@@ -1145,7 +1149,9 @@ export function CreateRoomPage() {
                       onChange={(e) => {
                         const val = e.target.value;
                         setItems((prev) =>
-                          prev.map((row, i) => (i === idx ? { ...row, name: val } : row))
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, id: undefined, name: val } : row
+                          )
                         );
                         setPackId(null);
                       }}
@@ -1211,7 +1217,7 @@ export function CreateRoomPage() {
               )}
             </div>
 
-            {/* Single Unified Template Picker (merges Starter Packs + Debate Starters + Custom) */}
+            {/* Unified Categorized Template Picker (All 30 Packs + Blank Custom) */}
             <label className="field">
               <span>Template</span>
               <select
@@ -1219,20 +1225,15 @@ export function CreateRoomPage() {
                 onChange={(e) => handleUnifiedTemplateChange(e.target.value)}
               >
                 <option value="custom">Start Blank / Custom</option>
-                <optgroup label="Starter Packs (with crowd stats)">
-                  {STARTER_PACKS.map((p) => (
-                    <option key={p.id} value={`pack:${p.id}`}>
-                      {p.title} ({p.items.length} items)
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Debate Starters">
-                  {GROUP_SUGGESTIONS.map((s) => (
-                    <option key={s.id} value={`sug:${s.id}`}>
-                      [{s.category}] {s.title}
-                    </option>
-                  ))}
-                </optgroup>
+                {packsByCategory.map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.packs.map((p) => (
+                      <option key={p.id} value={`pack:${p.id}`}>
+                        {p.title} ({p.items.length} items)
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </label>
 

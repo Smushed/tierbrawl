@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, FolderKanban, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import { getDailySpotlight } from '../../../shared/suggestions';
 import { useAuth } from '../lib/authContext';
 import { useTheme } from '../lib/themeContext';
 import { BrandIcon } from './BrandIcon';
@@ -13,6 +14,7 @@ export function Header() {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const isRoomRoute = location.pathname.startsWith('/r/');
+  const dailySoloHref = useMemo(() => `/solo/${getDailySpotlight().pack.slug}`, []);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +41,7 @@ export function Header() {
               Packs
             </Link>
             <Link
-              to="/solo/fast-food-chains"
+              to={dailySoloHref}
               className={`nav-link ${location.pathname.startsWith('/solo') ? 'is-active' : ''}`}
             >
               Solo

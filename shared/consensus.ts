@@ -1,3 +1,4 @@
+import { STARTER_PACKS } from './packs.js';
 import {
   DEFAULT_TIER_CONFIGS,
   TIER_KEYS,
@@ -8,8 +9,10 @@ import {
   type ItemConsensus,
   type ItemPlayerVote,
   type PackCrowdStatsDoc,
+  type PackItemSeed,
   type ParticipantConsensusStats,
   type SoloCrowdComparison,
+  type SoloCustomItemEntry,
   type SoloItemDiff,
   type StarterPack,
   type SuperlativeAward,
@@ -514,7 +517,8 @@ export function computeSoloVsCrowd(
       id: seed.id,
       name: seed.name,
       subtitle: seed.subtitle,
-      imageUrl: imageMap?.[seed.id],
+      imageUrl: imageMap?.[seed.id] ?? seed.imageUrl,
+      imageFit: seed.imageFit,
     };
 
     const diff: SoloItemDiff = {
@@ -558,21 +562,7 @@ export function computeSoloVsCrowd(
   const exactTierMatchPct = placedCount > 0 ? Math.round((exactMatches / placedCount) * 100) : 0;
   const contrarianScore = Math.min(100, Math.round((maeVsCrowd / 2.2) * 100));
 
-  let agreementLabel = 'CONSENSUS ARCHITECT';
-  let agreementSummary = 'Your ballot tracks tightly with global Tier Brawl crowd averages.';
-  if (contrarianScore >= 72) {
-    agreementLabel = 'PURE CHAOS AGENT';
-    agreementSummary = 'You woke up and chose maximum group-chat violence against the crowd.';
-  } else if (contrarianScore >= 52) {
-    agreementLabel = 'CERTIFIED MENACE';
-    agreementSummary = 'Multiple nuclear hot takes. Expect immediate Discord outrage.';
-  } else if (contrarianScore >= 32) {
-    agreementLabel = 'SPICY ANALYST';
-    agreementSummary = 'Mostly sound fundamentals with a few bold hills you are ready to die on.';
-  } else if (contrarianScore >= 16) {
-    agreementLabel = 'RESPECTABLE BALLOT';
-    agreementSummary = 'Balanced, defensible tiers that keep the war room civil.';
-  }
+  const agreement = describeSoloAgreement(contrarianScore);
 
   return {
     packId: pack.id,
@@ -582,8 +572,224 @@ export function computeSoloVsCrowd(
     contrarianScore,
     exactTierMatchPct,
     maeVsCrowd,
-    agreementLabel,
-    agreementSummary,
+    agreementLabel: agreement.label,
+    agreementSummary: agreement.summary,
+    wildestTake,
+    crowdTiers,
+    playerTiers,
+    diffs,
+  };
+}
+
+function describeSoloAgreement(contrarianScore: number): { label: string; summary: string } {
+  if (contrarianScore >= 72) {
+    return {
+      label: 'PURE CHAOS AGENT',
+      summary: 'You woke up and chose maximum group-chat violence against the crowd.',
+    };
+  }
+  if (contrarianScore >= 52) {
+    return {
+      label: 'CERTIFIED MENACE',
+      summary: 'Multiple nuclear hot takes. Expect immediate Discord outrage.',
+    };
+  }
+  if (contrarianScore >= 32) {
+    return {
+      label: 'SPICY ANALYST',
+      summary: 'Mostly sound fundamentals with a few bold hills you are ready to die on.',
+    };
+  }
+  if (contrarianScore >= 16) {
+    return {
+      label: 'RESPECTABLE BALLOT',
+      summary: 'Balanced, defensible tiers that keep the war room civil.',
+    };
+  }
+  return {
+    label: 'CONSENSUS ARCHITECT',
+    summary: 'Your ballot tracks tightly with global Tier Brawl crowd averages.',
+  };
+}
+
+export interface CatalogItemMatch {
+  item: TierItem;
+  packId: string;
+  seed: PackItemSeed;
+}
+
+export interface CustomCatalogMatchResult {
+  matched: CatalogItemMatch[];
+  unmatched: TierItem[];
+  matchedPackIds: string[];
+}
+
+export function matchCustomBoardToCatalog(
+  items: readonly TierItem[],
+  packs: readonly StarterPack[] = STARTER_PACKS,
+  sourcePackId?: string | null
+): CustomCatalogMatchResult {
+  const byId = new Map<string, { packId: string; seed: PackItemSeed }>();
+  const byName = new Map<string, { packId: string; seed: PackItemSeed }>();
+  const sourceById = new Map<string, { packId: string; seed: PackItemSeed }>();
+  const sourceByName = new Map<string, { packId: string; seed: PackItemSeed }>();
+
+  for (const pack of packs) {
+    const isSource = Boolean(sourcePackId && pack.id === sourcePackId);
+    for (const seed of pack.items) {
+      const entry = { packId: pack.id, seed };
+      if (!byId.has(seed.id)) byId.set(seed.id, entry);
+      const normName = seed.name.trim().toLowerCase();
+      if (normName && !byName.has(normName)) byName.set(normName, entry);
+      if (isSource) {
+        sourceById.set(seed.id, entry);
+        if (normName && !sourceByName.has(normName)) sourceByName.set(normName, entry);
+      }
+    }
+  }
+
+  const matched: CatalogItemMatch[] = [];
+  const unmatched: TierItem[] = [];
+  const packIdSet = new Set<string>();
+
+  for (const item of items) {
+    const normName = item.name.trim().toLowerCase();
+    const hit =
+      sourceById.get(item.id) ??
+      byId.get(item.id) ??
+      (normName ? sourceByName.get(normName) : undefined) ??
+      (normName ? byName.get(normName) : undefined);
+
+    if (hit) {
+      matched.push({ item, packId: hit.packId, seed: hit.seed });
+      packIdSet.add(hit.packId);
+    } else {
+      unmatched.push(item);
+    }
+  }
+
+  return {
+    matched,
+    unmatched,
+    matchedPackIds: Array.from(packIdSet),
+  };
+}
+
+export function computeCustomSoloVsCrowd(
+  board: {
+    title: string;
+    items: readonly TierItem[];
+    sourcePackId?: string | null;
+  },
+  placements: BallotPlacements,
+  liveStatsByPackId: Record<string, PackCrowdStatsDoc | null | undefined> = {},
+  packs: readonly StarterPack[] = STARTER_PACKS
+): SoloCrowdComparison {
+  const { matched, unmatched } = matchCustomBoardToCatalog(
+    board.items,
+    packs,
+    board.sourcePackId
+  );
+
+  const crowdTiers: Record<TierKey, SoloItemDiff[]> = {
+    S: [],
+    A: [],
+    B: [],
+    C: [],
+    D: [],
+    F: [],
+  };
+  const playerTiers: Record<TierKey, SoloItemDiff[]> = {
+    S: [],
+    A: [],
+    B: [],
+    C: [],
+    D: [],
+    F: [],
+  };
+
+  let placedCount = 0;
+  let exactMatches = 0;
+  let absDeltaSum = 0;
+  let wildestTake: SoloCrowdComparison['wildestTake'] = null;
+
+  const diffs: SoloItemDiff[] = matched.map(({ item, packId, seed }) => {
+    const liveAgg = liveStatsByPackId[packId]?.items?.[seed.id];
+    const crowd = computePackCrowdMean(seed.seedMean, seed.seedVotes, liveAgg);
+    const playerTier = placements[item.id] ?? null;
+    const playerScore = playerTier ? TIER_WEIGHTS[playerTier] : null;
+    const delta = playerScore !== null ? round2(playerScore - crowd.mean) : null;
+
+    const hydratedItem: TierItem = {
+      ...item,
+      subtitle: item.subtitle ?? seed.subtitle,
+      imageUrl: item.imageUrl ?? seed.imageUrl,
+      imageFit: item.imageFit ?? seed.imageFit,
+    };
+
+    const diff: SoloItemDiff = {
+      item: hydratedItem,
+      playerTier,
+      playerScore,
+      crowdTier: crowd.tier,
+      crowdMean: crowd.mean,
+      crowdVotes: crowd.votes,
+      delta,
+    };
+
+    crowdTiers[crowd.tier].push(diff);
+    if (playerTier && playerScore !== null && delta !== null) {
+      playerTiers[playerTier].push(diff);
+      placedCount += 1;
+      if (playerTier === crowd.tier) exactMatches += 1;
+      const absDelta = Math.abs(delta);
+      absDeltaSum += absDelta;
+      if (!wildestTake || absDelta > wildestTake.delta + 1e-9) {
+        wildestTake = {
+          itemId: item.id,
+          itemName: item.name,
+          playerTier,
+          crowdTier: crowd.tier,
+          crowdMean: crowd.mean,
+          delta: round2(absDelta),
+        };
+      }
+    }
+
+    return diff;
+  });
+
+  for (const key of TIER_KEYS) {
+    crowdTiers[key].sort(
+      (a, b) => b.crowdMean - a.crowdMean || a.item.name.localeCompare(b.item.name)
+    );
+    playerTiers[key].sort(
+      (a, b) => b.crowdMean - a.crowdMean || a.item.name.localeCompare(b.item.name)
+    );
+  }
+
+  const customItems: SoloCustomItemEntry[] = unmatched.map((item) => ({
+    item,
+    playerTier: placements[item.id] ?? null,
+  }));
+
+  const maeVsCrowd = placedCount > 0 ? round2(absDeltaSum / placedCount) : 0;
+  const exactTierMatchPct = placedCount > 0 ? Math.round((exactMatches / placedCount) * 100) : 0;
+  const contrarianScore = Math.min(100, Math.round((maeVsCrowd / 2.2) * 100));
+  const agreement = describeSoloAgreement(contrarianScore);
+
+  return {
+    packId: board.sourcePackId ?? 'custom',
+    packTitle: board.title || 'Custom Tier List',
+    placedCount,
+    totalItems: board.items.length,
+    matchedItemCount: matched.length,
+    customItems,
+    contrarianScore,
+    exactTierMatchPct,
+    maeVsCrowd,
+    agreementLabel: agreement.label,
+    agreementSummary: agreement.summary,
     wildestTake,
     crowdTiers,
     playerTiers,

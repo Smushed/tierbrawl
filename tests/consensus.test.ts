@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeConsensusReport, computeSoloVsCrowd } from '../shared/consensus.js';
+import {
+  computeConsensusReport,
+  computeCustomSoloVsCrowd,
+  computeSoloVsCrowd,
+  matchCustomBoardToCatalog,
+} from '../shared/consensus.js';
+import { PACK_ART_MANIFEST } from '../shared/packArtManifest.js';
+import { getStarterPack, STARTER_PACKS } from '../shared/packs.js';
+import {
+  getDailySpotlight,
+  GROUP_SUGGESTIONS,
+  SUGGESTION_CATEGORIES,
+} from '../shared/suggestions.js';
 import { DEFAULT_TIER_CONFIGS, type StarterPack, type TierItem } from '../shared/types.js';
 
 const SAMPLE_ITEMS: TierItem[] = [
@@ -171,4 +183,122 @@ test('computeSoloVsCrowd blends seed + live crowd stats and detects wildest defi
   assert.equal(comp.wildestTake?.itemId, 'top-pick');
   assert.equal(comp.wildestTake?.playerTier, 'F');
   assert.equal(comp.wildestTake?.crowdTier, 'S');
+});
+
+test('Unified 30-pack catalog integrity, original IDs, art manifest coverage, and Daily Spotlight', () => {
+  assert.equal(STARTER_PACKS.length, 30);
+  assert.equal(SUGGESTION_CATEGORIES.length, 6);
+  assert.ok(SUGGESTION_CATEGORIES.includes('Tech & Work'));
+  assert.equal(GROUP_SUGGESTIONS.length, 18);
+
+  const original12Ids = [
+    'fast-food-chains',
+    'all-time-movies',
+    'greatest-video-games',
+    'nba-legends',
+    'nfl-all-time-icons',
+    'elite-snacks',
+    'tv-shows-prestige',
+    'sodas-and-drinks',
+    'music-icons-2000s-2020s',
+    'pizza-toppings',
+    'programming-languages',
+    'everyday-luxuries',
+  ];
+  for (const id of original12Ids) {
+    assert.ok(getStarterPack(id), `Original pack ${id} must remain intact`);
+  }
+  const ff = getStarterPack('fast-food-chains')!;
+  assert.equal(ff.items[0]?.id, 'fast-food-chains-in-n-out-burger-1');
+  assert.equal(ff.items[26]?.id, 'fast-food-chains-subway-27');
+  assert.equal(getStarterPack('programming-languages')?.category, 'Tech & Work');
+  assert.equal(getStarterPack('product-roadmap-triage')?.category, 'Tech & Work');
+
+  const packIds = new Set<string>();
+  const itemIds = new Set<string>();
+  const validCategories = new Set<string>(SUGGESTION_CATEGORIES);
+  for (const pack of STARTER_PACKS) {
+    assert.equal(packIds.has(pack.id), false, `Duplicate pack id: ${pack.id}`);
+    packIds.add(pack.id);
+    assert.equal(pack.slug, pack.id);
+    assert.ok(validCategories.has(pack.category), `Invalid category ${pack.category}`);
+    assert.match(pack.accentColor, /^#[0-9A-Fa-f]{6}$/);
+    assert.ok(pack.items.length >= 16, `${pack.id} must have >=16 items`);
+    for (const item of pack.items) {
+      assert.equal(itemIds.has(item.id), false, `Duplicate item id: ${item.id}`);
+      itemIds.add(item.id);
+      assert.ok(item.seedMean >= 0 && item.seedMean <= 5);
+      assert.ok(item.seedVotes > 0);
+      assert.ok(PACK_ART_MANIFEST[item.id], `Missing PACK_ART_MANIFEST entry for ${item.id}`);
+      assert.ok(item.imageUrl, `Missing imageUrl for ${item.id}`);
+    }
+  }
+
+  // Daily spotlight rotates across both original and promoted packs over a 90-day window
+  const seenSpotlightIds = new Set<string>();
+  for (let day = 0; day < 90; day += 1) {
+    const d = new Date(Date.UTC(2026, 0, 1 + day));
+    const spot = getDailySpotlight(d);
+    assert.ok(getStarterPack(spot.pack.id));
+    seenSpotlightIds.add(spot.pack.id);
+  }
+  assert.ok(seenSpotlightIds.size >= 20, 'Daily spotlight should rotate broadly across all 30 packs');
+});
+
+test('computeCustomSoloVsCrowd matches catalog items by id/name, blends live stats, and isolates custom items', () => {
+  const pixar = getStarterPack('pixar-movies')!;
+  const incredibles = pixar.items[0]!;
+  const cars2 = pixar.items[pixar.items.length - 1]!;
+
+  const customBoardItems: TierItem[] = [
+    { id: incredibles.id, name: incredibles.name }, // exact ID match
+    { id: 'local-2', name: '  cars 2 ' }, // case-insensitive trimmed name match
+    { id: 'local-custom', name: 'My Friend Dave Home Movie' }, // unmatched custom item
+  ];
+
+  const match = matchCustomBoardToCatalog(customBoardItems, STARTER_PACKS, 'pixar-movies');
+  assert.equal(match.matched.length, 2);
+  assert.equal(match.unmatched.length, 1);
+  assert.equal(match.unmatched[0]?.id, 'local-custom');
+  assert.deepEqual(match.matchedPackIds, ['pixar-movies']);
+
+  const comp = computeCustomSoloVsCrowd(
+    {
+      title: 'Pixar + Dave',
+      items: customBoardItems,
+      sourcePackId: 'pixar-movies',
+    },
+    {
+      [incredibles.id]: 'F', // wildly defiant vs S-Tier crowd
+      'local-2': 'D',
+      'local-custom': 'S', // excluded from crowd math!
+    },
+    {
+      'pixar-movies': {
+        packId: 'pixar-movies',
+        roomsCompleted: 0,
+        soloCompleted: 1,
+        updatedAt: 1,
+        items: {
+          [cars2.id]: { scoreSum: 0, voteCount: 40 }, // pulls Cars 2 down into D/F
+        },
+      },
+    }
+  );
+
+  assert.equal(comp.matchedItemCount, 2);
+  assert.equal(comp.placedCount, 2); // excludes unmatched custom item from scored count
+  assert.equal(comp.totalItems, 3);
+  assert.equal(comp.customItems?.length, 1);
+  assert.equal(comp.customItems?.[0]?.playerTier, 'S');
+  assert.equal(comp.wildestTake?.itemId, incredibles.id);
+  assert.equal(comp.wildestTake?.playerTier, 'F');
+
+  // 100% original board produces 0 matches cleanly
+  const zeroMatch = matchCustomBoardToCatalog([
+    { id: 'z1', name: 'Completely Unique Alpha' },
+    { id: 'z2', name: 'Completely Unique Beta' },
+  ]);
+  assert.equal(zeroMatch.matched.length, 0);
+  assert.equal(zeroMatch.unmatched.length, 2);
 });

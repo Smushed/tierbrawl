@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { getDailySpotlight } from '../../../shared/suggestions';
 import { useAuth } from '../lib/authContext';
 
 interface AdSlotProps {
@@ -17,6 +18,7 @@ declare global {
 export function AdSlot({ variant, placement }: AdSlotProps) {
   const { config, loading, privacy } = useAuth();
   const pushedRef = useRef(false);
+  const dailySoloHref = useMemo(() => `/solo/${getDailySpotlight().pack.slug}`, []);
 
   const clientId = config?.adsense.clientId ?? null;
   const slotId =
@@ -81,7 +83,7 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
             </strong>
           </div>
           <Link
-            to={showCustomBuilder ? '/create?custom=1' : '/solo/fast-food-chains'}
+            to={showCustomBuilder ? '/create?custom=1' : dailySoloHref}
             className="btn btn-primary btn-sm house-sponsor-cta"
           >
             <span>{showCustomBuilder ? 'Build Custom Board' : 'Play Solo'}</span>

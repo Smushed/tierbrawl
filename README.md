@@ -5,7 +5,7 @@
 Tier Brawl is a fast, competitive multiplayer tier-list war room where a group ranks 15–30 items simultaneously in complete secrecy and reveals their mathematically averaged consensus board, broadcast superlatives, ballot comparison matrix, and shareable 1200px PNG posters.
 
 ## Key Features
-- **30-Second Multiplayer Setup**: Signed-in hosts pick from 12 curated Starter Packs (25–28 items each), 18 Ready-to-Rank Group Chat Suggestions, or build a custom list via Smart Autocomplete (local index + Wikimedia thumbnails), bulk paste, and client-side `112×112` WebP image crop/upload.
+- **30-Second Multiplayer Setup**: Hosts pick from 30 curated Packs (16–28 items each, all with first-party artwork and live global crowd stats) or build a custom list via Smart Autocomplete (local index + Wikimedia thumbnails), bulk paste, and client-side `160×160` WebP image crop/upload.
 - **Zero-Signup Guest Join**: Friends click the 6-character invite link (`/r/:code`), enter a nickname, and start ranking immediately via an HMAC-signed `__session` cookie. Signing in later seamlessly claims their ballots and fan votes with zero double-voting.
 - **True Blind Simultaneous Ranking**: Opponent placements are strictly redacted on the server until reveal. Features desktop drag-and-drop, keyboard shortcuts (`S`–`F`), and a rapid **1-tap mobile tier bar** engineered for zero horizontal overflow on `390px` phones.
 - **Consensus Reveal & Superlatives**: Weighted mean (`S=5`..`F=0`), exact tie-breaking, controversy/unanimous badges, 6 broadcast awards (*Biggest Hater*, *Biggest Glazer*, *Wildest Hot Take*, *Room Hive-Mind*, *Most Polarizing*, *Unanimous Lock*), Ballot Comparison Matrix, live chirps (`VALID`, `CRIMINAL`, `BASED`, `RIGGED`), and Public Fan Poll.

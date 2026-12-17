@@ -145,6 +145,7 @@ export async function clearCreateDraft(): Promise<void> {
 export interface CustomSoloBoardDraft {
   title: string;
   category: string;
+  sourcePackId?: string | null;
   tiers: TierConfig[];
   items: StoredDraftItem[];
   updatedAt: number;

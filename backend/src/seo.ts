@@ -139,9 +139,9 @@ export function buildPageMeta(
 
   if (cleanPath === '/packs') {
     return {
-      title: 'Curated Tier-List Packs & Group Chat Topics | Tier Brawl',
+      title: 'Curated Tier-List Packs | Tier Brawl',
       description:
-        'Browse 12+ starter packs and 18+ ready-to-rank multiplayer debate boards across sports, fast food, movies, video games, snacks, and group chat chaos.',
+        'Browse 30 curated tier-list packs across sports, food & drink, movies & TV, gaming & music, group chat chaos, and tech & work. Play solo vs. the global crowd or host a live room.',
       canonicalUrl: `${origin}/packs`,
       ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
@@ -149,7 +149,7 @@ export function buildPageMeta(
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
-        name: 'Tier Brawl Starter Packs',
+        name: 'Tier Brawl Packs',
         url: `${origin}/packs`,
       },
     };

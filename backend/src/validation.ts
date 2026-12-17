@@ -116,6 +116,7 @@ export const fanVoteSchema = z.object({
 
 export const soloSubmitSchema = z.object({
   placements: z.record(z.string().min(1).max(80), tierKeySchema),
+  recordVote: z.boolean().optional().default(true),
 });
 
 export const privacyUpdateSchema = z.object({

@@ -197,10 +197,10 @@ export const api = {
     apiFetch<{ pack: StarterPack; crowdStats: PackCrowdStatsDoc | null }>(
       `/api/packs/${encodeURIComponent(packId)}`
     ),
-  scoreSoloPack: (packId: string, placements: BallotPlacements) =>
+  scoreSoloPack: (packId: string, placements: BallotPlacements, recordVote = true) =>
     apiFetch<{ comparison: SoloCrowdComparison; crowdStats: PackCrowdStatsDoc }>(
       `/api/solo/${encodeURIComponent(packId)}/score`,
-      { method: 'POST', body: { placements } }
+      { method: 'POST', body: { placements, recordVote } }
     ),
 
   suggestCatalog: (q: string) =>
