@@ -1,16 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  FolderKanban,
-  Lock,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Shield,
-  Trash2,
-  Users,
-} from 'lucide-react';
+import { FolderKanban, Lock, Shield, Trash2, Users } from 'lucide-react';
 import type { RoomListItem } from '../../../shared/types';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/authContext';
@@ -102,8 +92,7 @@ export function MyBoardsPage() {
             <span>Privacy</span>
           </Link>
           <Link to="/create" className="btn btn-primary btn-sm">
-            <Plus size={15} aria-hidden="true" />
-            <span>New Room</span>
+            New Room
           </Link>
         </div>
       </div>
@@ -129,7 +118,9 @@ export function MyBoardsPage() {
           {boards.map((board) => (
             <article key={board.code} className="board-summary-card">
               <div className="board-summary-top">
-                <span className={`pill ${board.phase === 'revealed' ? 'pill-ink' : 'pill-signal'}`}>
+                <span
+                  className={`board-status-tag ${board.phase === 'revealed' ? 'is-revealed' : 'is-live'}`}
+                >
                   {board.phase === 'revealed' ? 'REVEALED' : 'BLIND LIVE'}
                 </span>
                 <span className="mono-dim">
@@ -147,8 +138,7 @@ export function MyBoardsPage() {
               </div>
               <div className="board-card-actions">
                 <Link to={`/r/${board.code}`} className="btn btn-ink btn-xs">
-                  <span>Open</span>
-                  <ArrowRight size={13} aria-hidden="true" />
+                  Open
                 </Link>
                 <button
                   type="button"
@@ -156,15 +146,13 @@ export function MyBoardsPage() {
                   disabled={busyCode === board.code}
                   onClick={() => void handleRematch(board.code)}
                 >
-                  <RotateCcw size={12} aria-hidden="true" />
-                  <span>Rematch</span>
+                  Rematch
                 </button>
                 <Link
                   to={`/create?clone=${encodeURIComponent(board.code)}`}
                   className="btn btn-ghost btn-xs"
                 >
-                  <Pencil size={12} aria-hidden="true" />
-                  <span>Edit &amp; Clone</span>
+                  Edit &amp; Clone
                 </Link>
                 {board.isHost && (
                   <button

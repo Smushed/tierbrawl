@@ -381,6 +381,10 @@ function buildContentSecurityPolicy(config: AppConfig, extraScriptSrc: string[] 
     'https://*.firebaseapp.com',
     'https://upload.wikimedia.org',
     'https://thumb.wikimedia.org',
+    ...(config.imageSearch?.pexelsApiKey ? ['https://images.pexels.com'] : []),
+    ...(config.imageSearch?.openverseClientId && config.imageSearch?.openverseClientSecret
+      ? ['https://api.openverse.org']
+      : []),
     ...(ads
       ? [
           'https://pagead2.googlesyndication.com',
@@ -1080,13 +1084,23 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     catalogLimiter,
     asyncHandler(async (req, res) => {
       const q = String(req.query.q ?? '').trim().slice(0, 80);
+      const rawKind = String(req.query.kind ?? 'all').trim().toLowerCase();
+      const kind = rawKind === 'photo' || rawKind === 'logo' ? rawKind : 'all';
+      const rawPage = Number.parseInt(String(req.query.page ?? '1'), 10);
+      const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(4, rawPage)) : 1;
       if (q.length < 2) {
-        res.json({ images: [] });
+        res.json({ images: [], page, hasMore: false, total: 0 });
         return;
       }
-      const images = await searchCatalogImages(q);
-      res.setHeader('Cache-Control', 'public, max-age=300');
-      res.json({ images });
+      const result = await searchCatalogImages(q, {
+        kind,
+        page,
+        pexelsApiKey: config.imageSearch?.pexelsApiKey ?? null,
+        openverseClientId: config.imageSearch?.openverseClientId ?? null,
+        openverseClientSecret: config.imageSearch?.openverseClientSecret ?? null,
+      });
+      res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600');
+      res.json(result);
     })
   );
 
@@ -1184,6 +1198,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           ...(it.subtitle?.trim() ? { subtitle: it.subtitle.trim() } : {}),
           ...(it.imageUrl?.trim() ? { imageUrl: it.imageUrl.trim() } : {}),
           ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+          ...(it.hideLabel ? { hideLabel: true } : {}),
         };
       });
 

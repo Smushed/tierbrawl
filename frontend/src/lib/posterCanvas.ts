@@ -11,6 +11,7 @@ import {
   type TierKey,
 } from '../../../shared/types';
 import { MAX_INLINE_IMAGE_BYTES } from '../../../shared/imageUrl';
+import { isEditorialPack } from './packHints';
 
 export type PosterTheme = 'dark' | 'light';
 export type PosterFormat = 'feed' | 'story';
@@ -19,6 +20,8 @@ export interface PosterRowItem {
   name: string;
   imageUrl?: string;
   imageFit?: ImageFitMode;
+  hideLabel?: boolean;
+  editorialArt?: boolean;
   scoreBadge?: string;
   highlight?: 'hot' | 'lock' | null;
 }
@@ -34,19 +37,20 @@ export interface PosterInput {
   rows: Record<TierKey, PosterRowItem[]>;
   callouts: Array<{ tag: string; headline: string; detail: string }>;
   footerRight: string;
+  editorialArt?: boolean;
   theme?: PosterTheme;
   format?: PosterFormat;
 }
 
 const JEWEL_SWATCHES = [
-  { bg: '#261829', accent: '#E879F9' },
-  { bg: '#162336', accent: '#60A5FA' },
-  { bg: '#142923', accent: '#34D399' },
-  { bg: '#2B1B17', accent: '#FB923C' },
-  { bg: '#2B161E', accent: '#FB7185' },
-  { bg: '#18252E', accent: '#38BDF8' },
-  { bg: '#272214', accent: '#FBBF24' },
-  { bg: '#1E202E', accent: '#A78BFA' },
+  { bg: '#221820', accent: '#EE342C' },
+  { bg: '#1B1C24', accent: '#60A5FA' },
+  { bg: '#16211E', accent: '#34D399' },
+  { bg: '#251B16', accent: '#FF7A1A' },
+  { bg: '#24181C', accent: '#FB7185' },
+  { bg: '#182026', accent: '#38BDF8' },
+  { bg: '#241F14', accent: '#FFB800' },
+  { bg: '#1E1C26', accent: '#A78BFA' },
 ];
 
 function hashJewel(name: string): { bg: string; accent: string } {
@@ -79,7 +83,7 @@ function drawBrandIcon(
   x: number,
   y: number,
   size: number,
-  radius = 6
+  radius = 2
 ): void {
   ctx.save();
   roundRect(ctx, x, y, size, size, radius);
@@ -87,16 +91,16 @@ function drawBrandIcon(
   ctx.translate(x, y);
   ctx.scale(size / 128, size / 128);
 
-  ctx.fillStyle = '#090B10';
+  ctx.fillStyle = '#101012';
   ctx.fillRect(0, 0, 128, 128);
 
-  ctx.fillStyle = '#FF3B5C';
+  ctx.fillStyle = '#EE342C';
   ctx.fillRect(13, 16, 28, 28);
 
-  ctx.fillStyle = '#D9FF3F';
+  ctx.fillStyle = '#FFB800';
   ctx.fillRect(13, 50, 28, 28);
 
-  ctx.fillStyle = '#F5F7FB';
+  ctx.fillStyle = '#F5F5F0';
   ctx.fillRect(13, 84, 28, 28);
 
   const trapezoids: Array<[number, number, number, number]> = [
@@ -104,6 +108,7 @@ function drawBrandIcon(
     [50, 78, 98, 84],
     [84, 112, 81, 67],
   ];
+  ctx.fillStyle = '#F5F5F0';
   for (const [y0, y1, rxTop, rxBot] of trapezoids) {
     ctx.beginPath();
     ctx.moveTo(47, y0);
@@ -206,32 +211,45 @@ async function loadCanvasImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawFittedImage(
+function drawFittedImageRect(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   x: number,
   y: number,
-  size: number,
+  w: number,
+  h: number,
   fit: ImageFitMode = 'cover'
 ): void {
   const iw = img.naturalWidth || img.width || 1;
   const ih = img.naturalHeight || img.height || 1;
   if (fit === 'contain') {
-    ctx.fillStyle = '#F4F5F7';
-    ctx.fillRect(x, y, size, size);
-    const pad = Math.round(size * 0.09);
-    const box = size - pad * 2;
-    const scale = Math.min(box / iw, box / ih);
+    ctx.fillStyle = '#F5F5F0';
+    ctx.fillRect(x, y, w, h);
+    const padX = Math.round(w * 0.08);
+    const padY = Math.round(h * 0.08);
+    const boxW = Math.max(1, w - padX * 2);
+    const boxH = Math.max(1, h - padY * 2);
+    const scale = Math.min(boxW / iw, boxH / ih);
     const dw = iw * scale;
     const dh = ih * scale;
-    ctx.drawImage(img, x + (size - dw) / 2, y + (size - dh) / 2, dw, dh);
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
     return;
   }
-  // Portrait-aware cover crop (50% horizontal, 22% vertical bias)
-  const cropSide = Math.min(iw, ih);
-  const sx = (iw - cropSide) / 2;
-  const sy = Math.max(0, Math.min(ih - cropSide, (ih - cropSide) * 0.22));
-  ctx.drawImage(img, sx, sy, cropSide, cropSide, x, y, size, size);
+  // Portrait-aware cover crop for target aspect ratio (50% horizontal, 22% vertical bias)
+  const targetAspect = w / h;
+  const srcAspect = iw / ih;
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+  if (srcAspect > targetAspect) {
+    sw = ih * targetAspect;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / targetAspect;
+    sy = Math.max(0, Math.min(ih - sh, (ih - sh) * 0.22));
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
 function sortByPlacementOrder<T extends { id: string }>(items: T[], order?: string[]): T[] {
@@ -245,6 +263,8 @@ export function buildRoomPosterInput(
   room: {
     code: string;
     title: string;
+    packId?: string | null;
+    editorialArt?: boolean;
     tiers: TierConfig[];
     items: TierItem[];
     consensus: ConsensusReport;
@@ -257,6 +277,7 @@ export function buildRoomPosterInput(
   }
 ): PosterInput {
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const editorialArt = room.editorialArt ?? isEditorialPack(room.packId);
 
   if (mode === 'consensus') {
     for (const k of TIER_KEYS) {
@@ -264,13 +285,15 @@ export function buildRoomPosterInput(
         name: entry.item.name,
         imageUrl: entry.item.imageUrl,
         imageFit: entry.item.imageFit,
+        hideLabel: entry.item.hideLabel,
+        editorialArt,
         scoreBadge: entry.mean !== null ? entry.mean.toFixed(1) : undefined,
         highlight:
           entry.badge === 'WARZONE' ? 'hot' : entry.badge === 'UNANIMOUS' ? 'lock' : null,
       }));
     }
 
-    // Prioritize Wildest Hot Take first for the hero spotlight banner!
+    // Prioritize Wildest Hot Take first for the hero spotlight banner
     const sortedAwards: SuperlativeAward[] = [...room.consensus.superlatives].sort((a, b) => {
       if (a.id === 'wildestHotTake') return -1;
       if (b.id === 'wildestHotTake') return 1;
@@ -292,6 +315,7 @@ export function buildRoomPosterInput(
         detail: a.callout,
       })),
       footerRight: `tierbrawl.com/r/${room.code}`,
+      editorialArt,
     };
   }
 
@@ -314,6 +338,8 @@ export function buildRoomPosterInput(
       name: item.name,
       imageUrl: item.imageUrl,
       imageFit: item.imageFit,
+      hideLabel: item.hideLabel,
+      editorialArt,
       scoreBadge: diffStr,
       highlight:
         consensusItem?.consensusTier &&
@@ -356,18 +382,20 @@ export function buildRoomPosterInput(
     rows,
     callouts,
     footerRight: `tierbrawl.com/r/${room.code}`,
+    editorialArt,
   };
 }
 
 export function buildSoloPosterInput(
   comparison: SoloCrowdComparison,
   placementOrder?: string[],
-  options?: { tiers?: TierConfig[] }
+  options?: { tiers?: TierConfig[]; editorialArt?: boolean }
 ): PosterInput {
   const tiers = options?.tiers?.length === 6 ? options.tiers : DEFAULT_TIER_CONFIGS;
   const tierLabelMap = new Map(tiers.map((t) => [t.key, t.label]));
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
   const idxMap = placementOrder ? new Map(placementOrder.map((id, i) => [id, i])) : null;
+  const editorialArt = options?.editorialArt ?? isEditorialPack(comparison.packId);
 
   for (const k of TIER_KEYS) {
     const matchedEntries = comparison.playerTiers[k].map((d) => ({
@@ -376,6 +404,8 @@ export function buildSoloPosterInput(
         name: d.item.name,
         imageUrl: d.item.imageUrl,
         imageFit: d.item.imageFit,
+        hideLabel: d.item.hideLabel,
+        editorialArt,
         scoreBadge:
           d.crowdTier !== k
             ? `CRWD:${tierLabelMap.get(d.crowdTier) ?? d.crowdTier}`
@@ -392,6 +422,8 @@ export function buildSoloPosterInput(
           name: entry.item.name,
           imageUrl: entry.item.imageUrl,
           imageFit: entry.item.imageFit,
+          hideLabel: entry.item.hideLabel,
+          editorialArt,
           scoreBadge: 'CUSTOM',
           highlight: null,
         },
@@ -437,6 +469,7 @@ export function buildSoloPosterInput(
     rows,
     callouts,
     footerRight: `tierbrawl.com${sharePath}`,
+    editorialArt,
   };
 }
 
@@ -449,10 +482,13 @@ export function buildCustomSoloPosterInput(board: {
   badgeText?: string;
   subtitle?: string;
   codeOrSlug?: string;
+  packId?: string | null;
+  editorialArt?: boolean;
   sharePath?: string;
   footerRight?: string;
 }): PosterInput {
   const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const editorialArt = board.editorialArt ?? isEditorialPack(board.packId ?? board.codeOrSlug);
   const ordered = sortByPlacementOrder(board.items, board.placementOrder);
   for (const item of ordered) {
     const tier = board.placements[item.id];
@@ -461,6 +497,8 @@ export function buildCustomSoloPosterInput(board: {
       name: item.name,
       imageUrl: item.imageUrl,
       imageFit: item.imageFit,
+      hideLabel: item.hideLabel,
+      editorialArt,
     });
   }
   const placedCount = Object.keys(board.placements).length;
@@ -476,6 +514,7 @@ export function buildCustomSoloPosterInput(board: {
     rows,
     callouts: [],
     footerRight: board.footerRight ?? `tierbrawl.com${sharePath}`,
+    editorialArt,
   };
 }
 
@@ -489,42 +528,42 @@ function getPosterColors(theme: PosterTheme) {
       rowBorder: '#D8DBD3',
       tileBg: '#FFFFFF',
       tileBorder: '#D8DBD3',
-      title: '#1B1F27',
+      title: '#101012',
       sub: '#4A5260',
       muted: '#5D6574',
-      badgeBg: '#1B1F27',
+      badgeBg: '#EE342C',
       badgeFg: '#FFFFFF',
-      badgeHotBg: '#C93B2B',
+      badgeHotBg: '#EE342C',
       badgeHotFg: '#FFFFFF',
       spotlightBg: '#FDECE9',
-      spotlightBorder: '#C93B2B',
-      spotlightTag: '#A92B1D',
+      spotlightBorder: '#EE342C',
+      spotlightTag: '#B81E17',
       calloutBg: '#F6F7F4',
       calloutBorder: '#D8DBD3',
-      ctaInk: '#1B1F27',
+      ctaInk: '#101012',
     };
   }
   return {
-    bleed: '#0B0D12',
-    card: '#12151E',
-    cardBorder: '#262D3D',
-    rowBg: '#141822',
-    rowBorder: '#262D3D',
-    tileBg: '#191E2B',
-    tileBorder: '#2D3548',
-    title: '#F2F4F8',
-    sub: '#B5BDCE',
-    muted: '#8B96AC',
-    badgeBg: '#D9FF3F',
-    badgeFg: '#0B0D12',
-    badgeHotBg: '#FF3B5C',
+    bleed: '#101012',
+    card: '#17171B',
+    cardBorder: '#2C2C34',
+    rowBg: '#141418',
+    rowBorder: '#000000',
+    tileBg: '#1E1E24',
+    tileBorder: '#2C2C34',
+    title: '#F5F5F0',
+    sub: '#B8B8C2',
+    muted: '#8A8A96',
+    badgeBg: '#FFB800',
+    badgeFg: '#0A0A0C',
+    badgeHotBg: '#EE342C',
     badgeHotFg: '#FFFFFF',
-    spotlightBg: '#2A151B',
-    spotlightBorder: '#FF3B5C',
-    spotlightTag: '#FF7B8E',
-    calloutBg: '#191E2B',
-    calloutBorder: '#2D3548',
-    ctaInk: '#D9FF3F',
+    spotlightBg: '#231316',
+    spotlightBorder: '#EE342C',
+    spotlightTag: '#FF6B63',
+    calloutBg: '#141418',
+    calloutBorder: '#2C2C34',
+    ctaInk: '#FFB800',
   };
 }
 
@@ -535,40 +574,56 @@ function drawSquarePosterTile(
   x: number,
   y: number,
   size: number,
-  theme: PosterTheme
+  theme: PosterTheme,
+  editorialArt = false
 ): void {
-  const radius = 8;
+  const radius = 2;
+  const suppressLabel = Boolean(item.hideLabel || editorialArt || item.editorialArt);
+
   ctx.save();
   roundRect(ctx, x, y, size, size, radius);
   ctx.clip();
 
   if (img) {
-    drawFittedImage(ctx, img, x, y, size, item.imageFit ?? 'cover');
-    // Sleek bottom gradient scrim for legible caption
-    const grad = ctx.createLinearGradient(0, y + size * 0.42, 0, y + size);
-    grad.addColorStop(0, 'rgba(9, 11, 16, 0)');
-    grad.addColorStop(0.55, 'rgba(9, 11, 16, 0.62)');
-    grad.addColorStop(1, 'rgba(9, 11, 16, 0.94)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y + size * 0.42, size, size * 0.58);
+    if (suppressLabel) {
+      // Image-only or editorial art: crisp artwork with zero dark scrim and zero overlaid text
+      drawFittedImageRect(ctx, img, x, y, size, size, item.imageFit ?? 'cover');
+    } else {
+      // Below-art solid nameplate strip: artwork cleanly framed above #0A0A0C bar
+      const plateH = size >= 130 ? 34 : 22;
+      const artH = size - plateH;
+      drawFittedImageRect(ctx, img, x, y, size, artH, item.imageFit ?? 'cover');
 
-    ctx.fillStyle = '#F5F7FB';
-    ctx.font = `700 ${size >= 130 ? 15 : 11.5}px "DM Sans", system-ui, sans-serif`;
-    const lines = wrapLines(ctx, item.name, size - 12, 2);
-    const lineH = size >= 130 ? 18 : 13;
-    const baseY = y + size - 7 - (lines.length - 1) * lineH;
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, x + 6, baseY + idx * lineH);
-    });
+      ctx.fillStyle = '#0A0A0C';
+      ctx.fillRect(x, y + artH, size, plateH);
+      ctx.fillStyle = '#2C2C34';
+      ctx.fillRect(x, y + artH, size, 1);
+
+      ctx.fillStyle = '#F5F5F0';
+      if (size >= 130) {
+        ctx.font = '700 13px "DM Sans", system-ui, sans-serif';
+        const lines = wrapLines(ctx, item.name, size - 12, 2);
+        const lineH = 14;
+        const startY =
+          lines.length === 1 ? y + artH + Math.round(plateH / 2) + 5 : y + artH + 14;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, x + 6, startY + idx * lineH);
+        });
+      } else {
+        ctx.font = '700 10.5px "DM Sans", system-ui, sans-serif';
+        const fitted = fitText(ctx, item.name, size - 10);
+        ctx.fillText(fitted, x + 5, y + artH + 15);
+      }
+    }
   } else {
-    // Rich dark-jewel typographic poster square (zero broken black monograms!)
+    // Crisp dark typographic poster tile
     const jewel = hashJewel(item.name);
-    ctx.fillStyle = theme === 'light' ? '#1E222D' : jewel.bg;
+    ctx.fillStyle = theme === 'light' ? '#1E1E24' : jewel.bg;
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = jewel.accent;
-    ctx.fillRect(x, y, size, 4);
+    ctx.fillRect(x, y, size, 3);
 
-    ctx.fillStyle = '#F5F7FB';
+    ctx.fillStyle = '#F5F5F0';
     const fontSize =
       size >= 130
         ? item.name.length <= 12
@@ -590,51 +645,51 @@ function drawSquarePosterTile(
     ctx.textAlign = 'left';
   }
 
-  // Corner score/status micro-pills
+  // Corner score/status micro-stamps
   if (item.highlight === 'hot') {
-    roundRect(ctx, x + 5, y + 5, 34, 17, 4);
-    ctx.fillStyle = '#FF3B5C';
+    roundRect(ctx, x + 4, y + 4, 32, 16, 2);
+    ctx.fillStyle = '#EE342C';
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 9.5px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('WAR', x + 22, y + 17);
+    ctx.fillText('WAR', x + 20, y + 15);
     ctx.textAlign = 'left';
   } else if (item.highlight === 'lock') {
-    roundRect(ctx, x + 5, y + 5, 18, 17, 4);
-    ctx.fillStyle = '#F5C518';
+    roundRect(ctx, x + 4, y + 4, 18, 16, 2);
+    ctx.fillStyle = '#FFB800';
     ctx.fill();
-    ctx.fillStyle = '#0B0D12';
+    ctx.fillStyle = '#0A0A0C';
     ctx.font = '700 10px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('★', x + 14, y + 17);
+    ctx.fillText('★', x + 13, y + 15);
     ctx.textAlign = 'left';
   }
 
   if (item.scoreBadge) {
     ctx.font = '700 10px "IBM Plex Mono", monospace';
-    const badgeW = Math.min(size - 14, ctx.measureText(item.scoreBadge).width + 10);
-    roundRect(ctx, x + size - badgeW - 5, y + 5, badgeW, 17, 4);
-    ctx.fillStyle = item.highlight === 'hot' ? 'rgba(217, 45, 66, 0.92)' : 'rgba(9, 11, 16, 0.84)';
+    const badgeW = Math.min(size - 12, ctx.measureText(item.scoreBadge).width + 10);
+    roundRect(ctx, x + size - badgeW - 4, y + 4, badgeW, 16, 2);
+    ctx.fillStyle = item.highlight === 'hot' ? 'rgba(238, 52, 44, 0.94)' : 'rgba(10, 10, 12, 0.88)';
     ctx.fill();
-    ctx.fillStyle = '#F5F7FB';
+    ctx.fillStyle = '#F5F5F0';
     ctx.textAlign = 'center';
-    ctx.fillText(item.scoreBadge, x + size - badgeW / 2 - 5, y + 17);
+    ctx.fillText(item.scoreBadge, x + size - badgeW / 2 - 4, y + 15);
     ctx.textAlign = 'left';
   }
 
   ctx.restore();
 
-  // Crisp outer frame
+  // Crisp 2px outer frame
   roundRect(ctx, x, y, size, size, radius);
   ctx.strokeStyle =
     item.highlight === 'hot'
-      ? '#FF3B5C'
+      ? '#EE342C'
       : item.highlight === 'lock'
-        ? '#F5C518'
+        ? '#FFB800'
         : theme === 'light'
-          ? 'rgba(18, 19, 22, 0.16)'
-          : 'rgba(242, 244, 248, 0.16)';
+          ? 'rgba(16, 16, 18, 0.16)'
+          : '#2C2C34';
   ctx.lineWidth = item.highlight ? 2.5 : 1.25;
   ctx.stroke();
 }
@@ -651,23 +706,24 @@ function drawLandscapeTextTile(
   const c = getPosterColors(theme);
   const jewel = hashJewel(item.name);
 
-  roundRect(ctx, x, y, w, h, 8);
+  roundRect(ctx, x, y, w, h, 2);
   ctx.fillStyle = c.tileBg;
   ctx.fill();
   ctx.strokeStyle =
     item.highlight === 'hot'
-      ? '#FF3B5C'
+      ? '#EE342C'
       : item.highlight === 'lock'
-        ? '#F5C518'
+        ? '#FFB800'
         : c.tileBorder;
   ctx.lineWidth = item.highlight ? 2 : 1.25;
   ctx.stroke();
 
   ctx.save();
-  roundRect(ctx, x, y, w, h, 8);
+  roundRect(ctx, x, y, w, h, 2);
   ctx.clip();
-  ctx.fillStyle = item.highlight === 'hot' ? '#FF3B5C' : item.highlight === 'lock' ? '#F5C518' : jewel.accent;
-  ctx.fillRect(x, y, w, 3.5);
+  ctx.fillStyle =
+    item.highlight === 'hot' ? '#EE342C' : item.highlight === 'lock' ? '#FFB800' : jewel.accent;
+  ctx.fillRect(x, y, w, 3);
   ctx.restore();
 
   ctx.fillStyle = c.title;
@@ -686,7 +742,7 @@ function drawLandscapeTextTile(
       .filter(Boolean)
       .join(' · ');
     ctx.fillStyle =
-      item.highlight === 'hot' ? '#FF7B8E' : item.highlight === 'lock' ? '#F5C518' : c.muted;
+      item.highlight === 'hot' ? '#FF6B63' : item.highlight === 'lock' ? '#FFB800' : c.muted;
     ctx.font = '700 11px "IBM Plex Mono", monospace';
     ctx.fillText(fitText(ctx, label, w - 20), x + 10, y + h - 10);
   }
@@ -698,6 +754,7 @@ async function renderStoryPoster(
   failedExternalImageCount: number
 ): Promise<{ canvas: HTMLCanvasElement; blob: Blob; dataUrl: string; failedExternalImageCount: number }> {
   const theme = input.theme ?? 'dark';
+  const editorialArt = Boolean(input.editorialArt);
   const c = getPosterColors(theme);
   const width = 1080;
   const height = 1920;
@@ -710,35 +767,35 @@ async function renderStoryPoster(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // Obsidian Story Bleed + Card
+  // Arcade Cabinet Carbon Bleed + Surface Card
   ctx.fillStyle = c.bleed;
   ctx.fillRect(0, 0, width, height);
 
-  roundRect(ctx, 28, 28, width - 56, height - 56, 20);
+  roundRect(ctx, 28, 28, width - 56, height - 56, 4);
   ctx.fillStyle = c.card;
   ctx.fill();
   ctx.strokeStyle = c.cardBorder;
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Top 3-color Brand Spectrum Bar
+  // Top 3-color Arcade Spectrum Rail (#EE342C -> #FF7A1A -> #FFB800)
   ctx.save();
-  roundRect(ctx, 28, 28, width - 56, height - 56, 20);
+  roundRect(ctx, 28, 28, width - 56, height - 56, 4);
   ctx.clip();
   const segW = (width - 56) / 3;
-  ctx.fillStyle = '#FF3B5C';
+  ctx.fillStyle = '#EE342C';
   ctx.fillRect(28, 28, segW, 8);
-  ctx.fillStyle = '#F5C518';
+  ctx.fillStyle = '#FF7A1A';
   ctx.fillRect(28 + segW, 28, segW, 8);
-  ctx.fillStyle = '#D9FF3F';
+  ctx.fillStyle = '#FFB800';
   ctx.fillRect(28 + segW * 2, 28, segW + 2, 8);
   ctx.restore();
 
   // Header Brand + Badge
-  drawBrandIcon(ctx, padX, 74, 48, 8);
+  drawBrandIcon(ctx, padX, 74, 48, 2);
   ctx.font = '700 18px "IBM Plex Mono", monospace';
   const badgeW = Math.min(380, ctx.measureText(input.badgeText).width + 38);
-  roundRect(ctx, padX + 64, 78, badgeW, 40, 8);
+  roundRect(ctx, padX + 64, 78, badgeW, 40, 2);
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
   ctx.fill();
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
@@ -782,16 +839,16 @@ async function renderStoryPoster(
 
   for (const sec of showcaseSections) {
     const boxH = 264;
-    roundRect(ctx, padX, curY, innerW, boxH, 14);
+    roundRect(ctx, padX, curY, innerW, boxH, 2);
     ctx.fillStyle = c.rowBg;
     ctx.fill();
     ctx.strokeStyle = c.rowBorder;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Tier pill header
+    // Tier stamp header
     const pillColor = sec.cfg.color === '#262930' ? '#475063' : sec.cfg.color;
-    roundRect(ctx, padX + 20, curY + 20, 260, 38, 8);
+    roundRect(ctx, padX + 20, curY + 20, 260, 38, 2);
     ctx.fillStyle = pillColor;
     ctx.fill();
     ctx.fillStyle = sec.cfg.textColor;
@@ -809,14 +866,14 @@ async function renderStoryPoster(
         const tx = padX + 20 + idx * (tileSize + gap);
         const ty = curY + 76;
         const img = it.imageUrl ? (imageMap.get(it.imageUrl) ?? null) : null;
-        drawSquarePosterTile(ctx, it, img, tx, ty, tileSize, theme);
+        drawSquarePosterTile(ctx, it, img, tx, ty, tileSize, theme, editorialArt);
       });
     }
 
     curY += boxH + 28;
   }
 
-  // Remaining compact board mini-summary (A/B/C/D)
+  // Remaining compact board mini-summary
   const miniTiers = input.tiers.filter((t) => input.rows[t.key].length > 0).slice(0, 6);
   if (miniTiers.length > 0) {
     ctx.fillStyle = c.muted;
@@ -825,10 +882,14 @@ async function renderStoryPoster(
     curY += 32;
     for (const cfg of miniTiers) {
       const rowH = 54;
-      roundRect(ctx, padX, curY, innerW, rowH, 8);
+      roundRect(ctx, padX, curY, innerW, rowH, 2);
       ctx.fillStyle = c.rowBg;
       ctx.fill();
-      roundRect(ctx, padX, curY, 64, rowH, 8);
+      ctx.strokeStyle = c.rowBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      roundRect(ctx, padX, curY, 64, rowH, 2);
       ctx.fillStyle = cfg.color === '#262930' ? '#475063' : cfg.color;
       ctx.fill();
       ctx.fillStyle = cfg.textColor;
@@ -846,12 +907,12 @@ async function renderStoryPoster(
     curY += 16;
   }
 
-  // Giant Spotlight Wildest Hot Take Card
+  // Spotlight Wildest Hot Take Card
   const heroCallout = input.callouts[0];
   if (heroCallout) {
     const cardH = 228;
     const cardY = Math.min(curY + 8, height - 390);
-    roundRect(ctx, padX, cardY, innerW, cardH, 16);
+    roundRect(ctx, padX, cardY, innerW, cardH, 2);
     ctx.fillStyle = c.spotlightBg;
     ctx.fill();
     ctx.strokeStyle = c.spotlightBorder;
@@ -860,7 +921,7 @@ async function renderStoryPoster(
 
     ctx.fillStyle = c.spotlightTag;
     ctx.font = '700 20px "IBM Plex Mono", monospace';
-    ctx.fillText(fitText(ctx, `🔥 ${heroCallout.tag}`, innerW - 56), padX + 28, cardY + 48);
+    ctx.fillText(fitText(ctx, heroCallout.tag, innerW - 56), padX + 28, cardY + 48);
 
     ctx.fillStyle = c.title;
     ctx.font = '800 44px "Bricolage Grotesque", sans-serif';
@@ -907,6 +968,7 @@ export async function renderPosterCanvas(
 
   const theme = input.theme ?? 'dark';
   const format = input.format ?? 'feed';
+  const editorialArt = Boolean(input.editorialArt);
 
   // Preload thumbnails safely (tracking CORS-blocked external URLs)
   const uniqueUrls = new Set<string>();
@@ -945,7 +1007,7 @@ export async function renderPosterCanvas(
   const tileGap = 10;
   const colsPerRow = Math.max(1, Math.floor((tilesAreaW + tileGap) / (tileW + tileGap)));
 
-  // Smart empty-row compaction (50px height for empty rows keeps feed aspect crisp!)
+  // Smart empty-row compaction
   const rowHeights: Record<TierKey, number> = { S: 50, A: 50, B: 50, C: 50, D: 50, F: 50 };
   let totalBoardHeight = 0;
   for (const k of TIER_KEYS) {
@@ -975,35 +1037,35 @@ export async function renderPosterCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // Outer Bleed & Studio Card
+  // Outer Bleed & Arcade Cabinet Surface Card
   ctx.fillStyle = c.bleed;
   ctx.fillRect(0, 0, width, height);
 
-  roundRect(ctx, 20, 20, width - 40, height - 40, 14);
+  roundRect(ctx, 20, 20, width - 40, height - 40, 4);
   ctx.fillStyle = c.card;
   ctx.fill();
   ctx.strokeStyle = c.cardBorder;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Top 3-Color Tier Brawl Spectrum Rail (#FF3B5C -> #F5C518 -> #D9FF3F)
+  // Top 3-Color Arcade Spectrum Rail (#EE342C -> #FF7A1A -> #FFB800)
   ctx.save();
-  roundRect(ctx, 20, 20, width - 40, height - 40, 14);
+  roundRect(ctx, 20, 20, width - 40, height - 40, 4);
   ctx.clip();
   const railSeg = (width - 40) / 3;
-  ctx.fillStyle = '#FF3B5C';
+  ctx.fillStyle = '#EE342C';
   ctx.fillRect(20, 20, railSeg, 5);
-  ctx.fillStyle = '#F5C518';
+  ctx.fillStyle = '#FF7A1A';
   ctx.fillRect(20 + railSeg, 20, railSeg, 5);
-  ctx.fillStyle = '#D9FF3F';
+  ctx.fillStyle = '#FFB800';
   ctx.fillRect(20 + railSeg * 2, 20, railSeg + 2, 5);
   ctx.restore();
 
-  // Header Brand Icon + Badge Pill
-  drawBrandIcon(ctx, padX, 46, 36, 6);
+  // Header Brand Icon + Badge Stamp
+  drawBrandIcon(ctx, padX, 46, 36, 2);
   ctx.font = '700 14px "IBM Plex Mono", monospace';
   const badgeW = Math.min(340, ctx.measureText(input.badgeText).width + 30);
-  roundRect(ctx, padX + 48, 48, badgeW, 32, 6);
+  roundRect(ctx, padX + 48, 48, badgeW, 32, 2);
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
   ctx.fill();
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
@@ -1035,19 +1097,19 @@ export async function renderPosterCanvas(
     const items = input.rows[k];
     const isEmpty = items.length === 0;
 
-    // Row container
-    roundRect(ctx, padX, curY, boardWidth, h, 8);
+    // Row container with crisp black trench border
+    roundRect(ctx, padX, curY, boardWidth, h, 2);
     ctx.fillStyle = c.rowBg;
     ctx.fill();
     ctx.strokeStyle = c.rowBorder;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Left Tier Stamp (lift legacy F #262930 on dark!)
+    // Left Tier Stamp (lift legacy F #262930 on dark)
     const stampFill = theme === 'dark' && cfg.color === '#262930' ? '#475063' : cfg.color;
     ctx.save();
     if (isEmpty) ctx.globalAlpha = 0.5;
-    roundRect(ctx, padX, curY, labelW, h, 8);
+    roundRect(ctx, padX, curY, labelW, h, 2);
     ctx.fillStyle = stampFill;
     ctx.fill();
 
@@ -1077,7 +1139,7 @@ export async function renderPosterCanvas(
         const img = item.imageUrl ? (imageMap.get(item.imageUrl) ?? null) : null;
 
         if (useVisualSquareGrid) {
-          drawSquarePosterTile(ctx, item, img, tx, ty, tileW, theme);
+          drawSquarePosterTile(ctx, item, img, tx, ty, tileW, theme, editorialArt);
         } else {
           drawLandscapeTextTile(ctx, item, tx, ty, tileW, tileH, theme);
         }
@@ -1090,7 +1152,7 @@ export async function renderPosterCanvas(
   // Spotlight Callout (#1 Wildest Hot Take) + Secondary Awards
   if (spotlightCallout) {
     curY += 10;
-    roundRect(ctx, padX, curY, boardWidth, spotlightH, 10);
+    roundRect(ctx, padX, curY, boardWidth, spotlightH, 2);
     ctx.fillStyle = c.spotlightBg;
     ctx.fill();
     ctx.strokeStyle = c.spotlightBorder;
@@ -1098,7 +1160,7 @@ export async function renderPosterCanvas(
     ctx.stroke();
 
     ctx.save();
-    roundRect(ctx, padX, curY, boardWidth, spotlightH, 10);
+    roundRect(ctx, padX, curY, boardWidth, spotlightH, 2);
     ctx.clip();
     ctx.fillStyle = c.spotlightBorder;
     ctx.fillRect(padX, curY, 6, spotlightH);
@@ -1106,7 +1168,7 @@ export async function renderPosterCanvas(
 
     ctx.fillStyle = c.spotlightTag;
     ctx.font = '700 13px "IBM Plex Mono", monospace';
-    ctx.fillText(fitText(ctx, `🔥 ${spotlightCallout.tag}`, boardWidth - 44), padX + 22, curY + 28);
+    ctx.fillText(fitText(ctx, spotlightCallout.tag, boardWidth - 44), padX + 22, curY + 28);
 
     ctx.fillStyle = c.title;
     ctx.font = '800 24px "Bricolage Grotesque", sans-serif';
@@ -1125,7 +1187,7 @@ export async function renderPosterCanvas(
     const cardH = 88;
     secondaryCallouts.forEach((sc, idx) => {
       const cx = padX + idx * (cardW + gap);
-      roundRect(ctx, cx, curY, cardW, cardH, 8);
+      roundRect(ctx, cx, curY, cardW, cardH, 2);
       ctx.fillStyle = c.calloutBg;
       ctx.fill();
       ctx.strokeStyle = c.calloutBorder;

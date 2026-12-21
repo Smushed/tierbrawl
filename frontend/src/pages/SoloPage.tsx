@@ -1,14 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  Crosshair,
-  Flame,
-  Pencil,
-  Share2,
-  Shuffle,
-  Trophy,
-  Users,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Flame, Shuffle } from 'lucide-react';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
@@ -19,11 +11,12 @@ import {
 } from '../../../shared/types';
 import { AdSlot } from '../components/AdSlot';
 import { ItemTile } from '../components/ItemTile';
+import { QuickHostModal } from '../components/QuickHostModal';
 import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
 import { api } from '../lib/api';
 import { getCachedWikiImages, saveCachedWikiImages } from '../lib/draftStore';
-import { pickRandomPack } from '../lib/packHints';
+import { isEditorialPack, pickRandomPack } from '../lib/packHints';
 import { buildCustomSoloPosterInput } from '../lib/posterCanvas';
 import { useTileLabelMode } from '../lib/useTileLabelMode';
 
@@ -54,6 +47,9 @@ export function SoloPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [quickHostOpen, setQuickHostOpen] = useState(false);
+  const playerTabRef = useRef<HTMLButtonElement | null>(null);
+  const crowdTabRef = useRef<HTMLButtonElement | null>(null);
   const { labelMode, setLabelMode } = useTileLabelMode();
 
   // Reset on pack switch, restore localStorage draft if present, & hydrate thumbnails
@@ -80,6 +76,7 @@ export function SoloPage() {
     setError(null);
     setViewMode('player');
     setShareOpen(false);
+    setQuickHostOpen(false);
 
     const initialMap: Record<string, string> = {};
     const namesToLookup: string[] = [];
@@ -148,6 +145,11 @@ export function SoloPage() {
   );
 
   const placedCount = Object.keys(placements).length;
+  const allPlaced = tierItems.length > 0 && placedCount === tierItems.length;
+  const hasAnyImages = tierItems.some((it) => Boolean(it.imageUrl));
+  const isEditorial =
+    isEditorialPack(pack.id) || ('artStyle' in pack && pack.artStyle === 'editorial');
+  const labelsVisible = labelMode !== 'off';
 
   const cleanPosterInput = useMemo(() => {
     if (placedCount === 0) return null;
@@ -225,61 +227,71 @@ export function SoloPage() {
     if (next) navigate(`/solo/${next.slug}`);
   };
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const nextMode = viewMode === 'player' ? 'crowd' : 'player';
+      setViewMode(nextMode);
+      (nextMode === 'player' ? playerTabRef : crowdTabRef).current?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setViewMode('player');
+      playerTabRef.current?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setViewMode('crowd');
+      crowdTabRef.current?.focus();
+    }
+  };
+
   return (
     <div className="container page-pad solo-ranking-page">
-      <div className="page-head-row">
-        <div>
-          <div className="warroom-badges">
-            <span className="pill pill-ink">
-              <Crosshair size={12} aria-hidden="true" /> SOLO VS. CROWD
-            </span>
-            <span className="pill pill-stone">{pack.category}</span>
-          </div>
-          <h1 className="page-title">{pack.title}</h1>
-        </div>
-
-        <div className="solo-head-controls">
-          <label className="sr-only" htmlFor="solo-pack-switcher">
-            Switch Pack
-          </label>
-          <select
-            id="solo-pack-switcher"
-            className="pack-select-compact"
-            value={pack.id}
-            onChange={(e) => navigate(`/solo/${e.target.value}`)}
-          >
-            {packsByCategory.map((group) => (
-              <optgroup key={group.category} label={group.category}>
-                {group.packs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.items.length})
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleNextRandom}
-            title="Play a random pack"
-          >
-            <Shuffle size={14} aria-hidden="true" />
-            <span>Random</span>
-          </button>
-
-          {!comparison && (
-            <Link
-              to={`/create?pack=${encodeURIComponent(pack.id)}`}
-              className="btn btn-ink btn-sm"
+      {!comparison && (
+        <header className="solo-header-row">
+          <div className="solo-title-switcher">
+            <h1 className="sr-only">{pack.title}</h1>
+            <label className="sr-only" htmlFor="solo-pack-switcher">
+              Switch Pack
+            </label>
+            <select
+              id="solo-pack-switcher"
+              className="pack-select-title"
+              value={pack.id}
+              onChange={(e) => navigate(`/solo/${e.target.value}`)}
             >
-              <Users size={14} aria-hidden="true" />
-              <span>Host With Friends</span>
-            </Link>
-          )}
-        </div>
-      </div>
+              {packsByCategory.map((group) => (
+                <optgroup key={group.category} label={group.category}>
+                  {group.packs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title} ({p.items.length})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+
+          <div className="solo-head-controls">
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={handleNextRandom}
+              aria-label="Random pack"
+              title="Play a random pack"
+            >
+              <Shuffle size={15} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setQuickHostOpen(true)}
+            >
+              Host Room
+            </button>
+          </div>
+        </header>
+      )}
 
       {error && (
         <p className="form-error" role="alert">
@@ -295,6 +307,7 @@ export function SoloPage() {
           placementOrder={placementOrder}
           onChangePlacements={setPlacements}
           onChangePlacementOrder={setPlacementOrder}
+          editorialArt={isEditorial}
           dockCompleteTitle="Ready for the crowd verdict?"
           dockPrimaryAction={
             <button
@@ -303,7 +316,6 @@ export function SoloPage() {
               disabled={submitting || placedCount < 1}
               onClick={() => void handleScore()}
             >
-              <Trophy size={14} aria-hidden="true" />
               <span>{submitting ? 'Scoring…' : 'Reveal Crowd Verdict'}</span>
             </button>
           }
@@ -314,7 +326,6 @@ export function SoloPage() {
               disabled={placedCount < 1}
               onClick={() => setShareOpen(true)}
             >
-              <Share2 size={14} aria-hidden="true" />
               <span>Export PNG</span>
             </button>
           }
@@ -322,22 +333,20 @@ export function SoloPage() {
             <div className="solo-ranking-actions">
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className={`btn btn-sm ${allPlaced ? 'btn-primary' : 'btn-secondary'}`}
                 disabled={submitting || placedCount < 1}
                 onClick={() => void handleScore()}
                 data-solo-submit
               >
-                <Trophy size={14} aria-hidden="true" />
                 <span>{submitting ? 'Scoring…' : 'Reveal Crowd Verdict'}</span>
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-ghost btn-sm"
                 disabled={placedCount < 1}
                 onClick={() => setShareOpen(true)}
                 data-solo-export
               >
-                <Share2 size={14} aria-hidden="true" />
                 <span>Export PNG</span>
               </button>
             </div>
@@ -348,16 +357,13 @@ export function SoloPage() {
           <section className="reveal-hero">
             <div className="reveal-hero-grid">
               <div className="reveal-hero-main">
-                <div className="reveal-badges">
-                  <span className="pill pill-ink">{comparison.agreementLabel}</span>
-                  <span className="pill pill-signal">
-                    CONTRARIAN INDEX: {comparison.contrarianScore}/100
-                  </span>
-                  <span className="pill pill-surface">
-                    {comparison.exactTierMatchPct}% EXACT MATCH
-                  </span>
-                </div>
+                <h1 className="reveal-pack-title">{pack.title}</h1>
                 <h2 className="reveal-title">{comparison.agreementSummary}</h2>
+                <p className="reveal-meta-line">
+                  <span className="reveal-verdict-label">{comparison.agreementLabel}</span>
+                  <span>Contrarian {comparison.contrarianScore}/100</span>
+                  <span>{comparison.exactTierMatchPct}% exact match</span>
+                </p>
               </div>
 
               <div className="reveal-hero-actions solo-reveal-actions">
@@ -366,90 +372,95 @@ export function SoloPage() {
                   className="btn btn-primary btn-sm"
                   onClick={() => setShareOpen(true)}
                 >
-                  <Share2 size={15} aria-hidden="true" />
-                  <span>Share PNG Poster</span>
+                  Share PNG
                 </button>
-                <Link
-                  to={`/create?pack=${encodeURIComponent(pack.id)}`}
+                <button
+                  type="button"
                   className="btn btn-secondary btn-sm"
+                  onClick={() => setQuickHostOpen(true)}
                 >
-                  <Users size={14} aria-hidden="true" />
-                  <span>Host With Squad</span>
-                </Link>
+                  Host Room
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   onClick={() => setComparison(null)}
                 >
-                  <Pencil size={14} aria-hidden="true" />
-                  <span>Edit Picks</span>
+                  Edit Picks
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={handleNextRandom}
                 >
-                  <Shuffle size={14} aria-hidden="true" />
-                  <span>Next Random</span>
+                  Next Random
                 </button>
               </div>
             </div>
 
             {comparison.wildestTake && (
               <div className="solo-wildest-banner">
-                <Flame size={17} aria-hidden="true" />
+                <Flame size={15} aria-hidden="true" />
                 <span>
-                  <strong>Wildest Take vs. Global Crowd:</strong> You put{' '}
+                  <strong>Wildest Take:</strong> You put{' '}
                   <strong>{comparison.wildestTake.itemName}</strong> in{' '}
-                  <strong>{comparison.wildestTake.playerTier}-Tier</strong> while the global crowd
-                  averages <strong>{comparison.wildestTake.crowdTier}-Tier</strong> (
-                  {comparison.wildestTake.crowdMean.toFixed(2)}/5 avg).
+                  <strong>{comparison.wildestTake.playerTier}-Tier</strong> while the crowd averages{' '}
+                  <strong>{comparison.wildestTake.crowdTier}-Tier</strong> (
+                  {comparison.wildestTake.crowdMean.toFixed(2)}/5).
                 </span>
               </div>
             )}
           </section>
 
           <div className="ballot-switcher-bar">
-            <div className="ballot-switcher-pills" role="tablist">
+            <div
+              className="arcade-tabs ballot-switcher-tabs"
+              role="tablist"
+              aria-label="Reveal board view"
+              onKeyDown={handleTabKeyDown}
+            >
               <button
+                ref={playerTabRef}
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'player'}
-                className={`switcher-pill ${viewMode === 'player' ? 'is-active' : ''}`}
+                tabIndex={viewMode === 'player' ? 0 : -1}
+                className={`arcade-tab ${viewMode === 'player' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('player')}
               >
-                My Ballot (vs. Crowd)
+                My Ballot
               </button>
               <button
+                ref={crowdTabRef}
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'crowd'}
-                className={`switcher-pill ${viewMode === 'crowd' ? 'is-active' : ''}`}
+                tabIndex={viewMode === 'crowd' ? 0 : -1}
+                className={`arcade-tab ${viewMode === 'crowd' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('crowd')}
               >
-                Global Crowd Consensus
+                Crowd Consensus
               </button>
             </div>
-            {tierItems.some((it) => Boolean(it.imageUrl)) && (
-              <div className="label-mode-toggle" role="group" aria-label="Tile label visibility">
-                <span className="label-mode-kicker">Labels</span>
-                {(['scrim', 'hover', 'off'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`label-mode-btn ${labelMode === m ? 'is-active' : ''}`}
-                    onClick={() => setLabelMode(m)}
-                  >
-                    {m === 'scrim' ? 'Scrim' : m === 'hover' ? 'Hover' : 'Off'}
-                  </button>
-                ))}
-              </div>
+            {hasAnyImages && !isEditorial && (
+              <button
+                type="button"
+                className={`btn btn-secondary btn-xs label-toggle-btn ${
+                  labelsVisible ? 'is-active' : ''
+                }`}
+                aria-pressed={labelsVisible}
+                aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+                title={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+                onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
+              >
+                Aa
+              </button>
             )}
           </div>
 
           <div
             className={`tier-board is-revealed ${
-              tierItems.some((it) => Boolean(it.imageUrl)) ? 'is-visual-board' : 'is-text-board'
+              hasAnyImages ? 'is-visual-board' : 'is-text-board'
             }`}
           >
             {DEFAULT_TIER_CONFIGS.map((tier) => {
@@ -458,7 +469,7 @@ export function SoloPage() {
                   ? comparison.playerTiers[tier.key]
                   : comparison.crowdTiers[tier.key];
               const isEmpty = entries.length === 0;
-              const boardMode = tierItems.some((it) => Boolean(it.imageUrl)) ? 'visual' : 'text';
+              const boardMode = hasAnyImages ? 'visual' : 'text';
               return (
                 <div key={tier.key} className={`tier-row ${isEmpty ? 'is-empty-row' : ''}`}>
                   <div
@@ -484,9 +495,10 @@ export function SoloPage() {
                           <ItemTile
                             key={entry.item.id}
                             item={entry.item}
-                            compact={pack.items.length >= 28}
+                            compact={pack.items.length >= 34}
                             boardMode={boardMode}
                             labelMode={labelMode}
+                            editorialArt={isEditorial}
                             scoreLabel={viewMode === 'crowd' ? label : null}
                             diffLabel={viewMode === 'player' ? label : null}
                             diffKind={
@@ -521,6 +533,12 @@ export function SoloPage() {
         soloCleanPosterInput={cleanPosterInput}
         customPosterInput={comparison ? null : cleanPosterInput}
         personalPlacementOrder={placementOrder}
+      />
+
+      <QuickHostModal
+        open={quickHostOpen}
+        pack={pack}
+        onClose={() => setQuickHostOpen(false)}
       />
     </div>
   );

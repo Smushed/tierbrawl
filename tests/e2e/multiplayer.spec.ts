@@ -11,7 +11,7 @@ async function assertNoHorizontalOverflow(page: Page, label: string) {
   ).toBeLessThanOrEqual(dims.innerWidth);
 }
 
-test('Multiplayer blind ranking -> manual reveal -> live reactions, fan poll, 9:16 story PNG, & rematch', async ({
+test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Poll, 9:16 story PNG, & rematch', async ({
   browser,
   baseURL,
 }) => {
@@ -30,22 +30,25 @@ test('Multiplayer blind ranking -> manual reveal -> live reactions, fan poll, 9:
   guestPage.on('pageerror', (err) => pageErrors.push(`GUEST: ${err.message}`));
 
   try {
-    // 1. Host signs in locally & launches a 6-item room via Paste List
+    // 1. Host signs in locally & launches a 6-item room via blank board-first /create + Paste List
     await hostPage.goto(`${baseURL}/create`);
     await hostPage.locator('.header-signin-link').click();
     const authDialog = hostPage.locator('dialog.auth-dialog');
     await authDialog.getByRole('button', { name: /Continue with Google/i }).click();
     await expect(authDialog).not.toBeVisible();
 
-    await hostPage.getByRole('button', { name: 'Clear', exact: true }).click();
+    // Fresh /create opens cleanly on a blank board + drop canvas
+    await expect(hostPage.locator('.tier-board')).toBeVisible();
+    await expect(hostPage.locator('.builder-drop-box.is-empty-canvas')).toBeVisible();
+
     await hostPage.getByRole('button', { name: 'Paste List' }).click();
     await hostPage
       .locator('.bulk-paste-box textarea')
       .fill("In-N-Out Burger\nChick-fil-A\nTaco Bell\nPopeyes\nWendy's\nSubway");
     await hostPage.getByRole('button', { name: 'Import Items' }).click();
-    await hostPage.locator('input[placeholder*="Fast Food"]').fill('Friday Fast Food Showdown');
+    await hostPage.locator('.builder-title-input').fill('Friday Fast Food Showdown');
 
-    await hostPage.getByRole('button', { name: /Launch War Room/i }).click();
+    await hostPage.locator('.builder-top-bar').getByRole('button', { name: /Launch Room/i }).click();
     await hostPage.waitForURL(/\/r\/[A-Z0-9]{6}$/);
     const roomUrl = hostPage.url();
     const roomCode = roomUrl.split('/r/')[1]!;
@@ -102,16 +105,18 @@ test('Multiplayer blind ranking -> manual reveal -> live reactions, fan poll, 9:
     await inspectDialog.getByRole('button', { name: 'Close item breakdown' }).click();
     await expect(inspectDialog).not.toBeVisible();
 
-    // 6. Live reaction chirp & fan poll vote mutate state
+    // 6. Tabbed Post-Reveal: Live Chirps & Fan Poll mutate state cleanly
+    await guestPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Live Chirps/i }).click();
     await guestPage.locator('[data-reaction="CRIMINAL"]').click();
     await expect(guestPage.locator('[data-reaction="CRIMINAL"] .chirp-count')).toHaveText('1');
 
+    await guestPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Fan Poll/i }).click();
     const firstBestBtn = guestPage.locator('[data-fanpoll^="best:"]').first();
     await firstBestBtn.click();
     await expect(firstBestBtn).toHaveClass(/is-voted/);
 
     // 7. Share Poster modal renders 9:16 Story PNG (1080x1920) and re-renders for personal ballot mode
-    await hostPage.getByRole('button', { name: /Share PNG Poster/i }).click();
+    await hostPage.getByRole('button', { name: /^Share PNG$/i }).click();
     const shareDialog = hostPage.locator('dialog.share-dialog');
     const posterImg = shareDialog.locator('img[src^="data:image/png"]');
     await expect(posterImg).toBeVisible();
@@ -124,11 +129,13 @@ test('Multiplayer blind ranking -> manual reveal -> live reactions, fan poll, 9:
       .toBe('1080x1920');
 
     const consensusStorySrc = await posterImg.getAttribute('src');
-    await shareDialog.getByRole('tab', { name: /Roast My Tiers/i }).click();
+    await shareDialog.getByRole('tab', { name: /My Ballot/i }).click();
     await expect.poll(() => posterImg.getAttribute('src')).not.toBe(consensusStorySrc);
+    await shareDialog.getByRole('button', { name: 'Close share dialog' }).click();
+    await expect(shareDialog).not.toBeVisible();
 
-    // 8. 1-Click Rematch launches a brand-new room code
-    await shareDialog.getByRole('button', { name: /1-Click Rematch/i }).click();
+    // 8. Rematch button in Reveal Hero launches a brand-new room code
+    await hostPage.getByRole('button', { name: /^Rematch$/i }).click();
     await hostPage.waitForURL(
       (u) => /\/r\/[A-Z0-9]{6}$/.test(u.pathname) && !u.pathname.endsWith(roomCode)
     );
@@ -140,7 +147,7 @@ test('Multiplayer blind ranking -> manual reveal -> live reactions, fan poll, 9:
   }
 });
 
-test('Guest hosting (zero signup) grants host controls and Streamer Mode masks room code', async ({
+test('Board-first /create inline edit, slim Contender Modal stepper, Guest hosting, and overflow Streamer Mode', async ({
   browser,
   baseURL,
 }) => {
@@ -151,13 +158,46 @@ test('Guest hosting (zero signup) grants host controls and Streamer Mode masks r
 
   try {
     await page.goto(`${baseURL}/create?pack=pizza-toppings`);
-    await page.locator('input[placeholder="Host"]').fill('GuestChef');
-    await page.getByRole('button', { name: /Launch War Room/i }).click();
+
+    // 1. Clicking a tile selects it and reveals inline rename + Swap Art bar (zero forced modal!)
+    const firstTile = page.locator('.unranked-grid button.item-tile').first();
+    await expect(firstTile).toBeVisible();
+    await firstTile.click();
+    const inlineRename = page.locator('.builder-inline-rename');
+    await expect(inlineRename).toBeVisible();
+    await inlineRename.fill('George Costanza');
+    await expect(firstTile).toContainText('George Costanza');
+
+    // 2. Clicking Swap Art opens slim ImageCropModal with header stepper + sticky active tab + [Cancel] [Done]
+    await page.locator('.unranked-grid button.item-tile').nth(1).click();
+    await page.getByRole('button', { name: 'Swap Art' }).click();
+    const cropDialog = page.locator('dialog.image-dialog');
+    await expect(cropDialog).toBeVisible();
+
+    // Switch to Upload tab, rename contender 2, step Next -> verify Upload tab stays sticky!
+    await cropDialog.getByRole('tab', { name: 'Upload' }).click();
+    await expect(cropDialog.getByRole('tab', { name: 'Upload' })).toHaveAttribute('aria-selected', 'true');
+    await cropDialog.getByLabel('Name').fill('Cup & Char Pepperoni');
+    await cropDialog.getByRole('button', { name: 'Next contender' }).click();
+    await expect(cropDialog.locator('.modal-stepper-count')).toContainText('3 /');
+    await expect(cropDialog.getByRole('tab', { name: 'Upload' })).toHaveAttribute('aria-selected', 'true');
+    await cropDialog.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(cropDialog).not.toBeVisible();
+    await expect(page.locator('.unranked-grid')).toContainText('Cup & Char Pepperoni');
+
+    // 3. Open Room & Tier Options accordion to set guest host name & launch room
+    await page.locator('.builder-options-summary').click();
+    await page.locator('.builder-options-body input[placeholder="Host"]').fill('GuestChef');
+    await page.locator('.builder-top-bar').getByRole('button', { name: /Launch Room/i }).click();
     await page.waitForURL(/\/r\/[A-Z0-9]{6}$/);
     const roomCode = page.url().split('/r/')[1]!;
+    await expect(page.locator('.unranked-grid')).toContainText('George Costanza');
+    await expect(page.locator('.unranked-grid')).toContainText('Cup & Char Pepperoni');
 
     await expect(page.locator('[data-reveal-now-btn]')).toBeVisible();
 
+    // 4. Streamer Mode inside ⋯ overflow menu masks and restores room code (menuitemcheckbox stays open)
+    await page.locator('[data-room-overflow-btn]').click();
     await page.locator('[data-streamer-mode-btn]').click();
     await expect(page.locator('[data-room-code-badge]')).toContainText('#••••••');
     await page.locator('[data-streamer-mode-btn]').click();
@@ -183,7 +223,7 @@ test('Solo vs. crowd scoring and Do Not Sell privacy opt-out persist across relo
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   try {
-    // 1. Solo ranking against crowd renders comparison board and switches to crowd view
+    // 1. Solo ranking against crowd renders comparison board above mobile fold and switches to crowd view
     await page.goto(`${baseURL}/solo/fast-food-chains`);
     for (let i = 0; i < 5; i += 1) {
       await page.locator('[data-quick-tier="S"]').click();
@@ -192,7 +232,7 @@ test('Solo vs. crowd scoring and Do Not Sell privacy opt-out persist across relo
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
     await expect(page.locator('.solo-wildest-banner')).toBeVisible();
 
-    await page.getByRole('tab', { name: /Global Crowd Consensus/i }).click();
+    await page.getByRole('tab', { name: /Crowd Consensus/i }).click();
     await expect(page.locator('.tier-board.is-revealed .item-tile').first()).toBeVisible();
 
     // 2. Do Not Sell toggle persists via signed __session cookie across full page reload
@@ -215,7 +255,7 @@ test('Solo vs. crowd scoring and Do Not Sell privacy opt-out persist across relo
   }
 });
 
-test('Unified 30-pack discovery on Home and /packs: filtering, search, list toggle, empty state, and Solo parity', async ({
+test('Unified 30-pack discovery on Home and /packs: visual category cards, QuickHostModal, search, and 390px zero-overflow', async ({
   browser,
   baseURL,
 }) => {
@@ -232,7 +272,7 @@ test('Unified 30-pack discovery on Home and /packs: filtering, search, list togg
   mobilePage.on('pageerror', (err) => pageErrors.push(`MOBILE: ${err.message}`));
 
   try {
-    // 1. Homepage shows ONE unified Packs section (no Debate Starters split) & Header Solo matches Hero Solo
+    // 1. Homepage shows ONE unified Packs section & Header Solo matches Hero Solo
     await page.goto(`${baseURL}/`);
     await expect(page.getByRole('heading', { name: 'Packs', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Debate Starters/i })).toHaveCount(0);
@@ -243,41 +283,41 @@ test('Unified 30-pack discovery on Home and /packs: filtering, search, list togg
     expect(headerSoloHref).toBeTruthy();
     expect(headerSoloHref).toBe(heroSoloHref);
 
-    // Filtering Movies & TV on Homepage shows BOTH original All-Time Movies AND promoted Pixar Movies as cards
+    // Visual Category Card tab filters Movies & TV cleanly
     await page.getByRole('tab', { name: 'Movies & TV' }).click();
     await expect(page.locator('#home-packs-grid')).toContainText('All-Time Movies');
     await expect(page.locator('#home-packs-grid')).toContainText('Pixar Movies Ranked');
     await expect(page.locator('#home-packs-grid .pack-sleeve')).toHaveCount(6);
 
-    // 2. /packs unified catalog: search Pixar with zero empty-section artifacts, Cards/List toggle, empty state CTA
+    // QuickHostModal opens from Host Room button on pack card
+    await page.locator('#home-packs-grid .pack-sleeve').first().getByRole('button', { name: /Host Room/i }).click();
+    const quickHostDialog = page.locator('dialog.quick-host-dialog');
+    await expect(quickHostDialog).toBeVisible();
+    await quickHostDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(quickHostDialog).not.toBeVisible();
+
+    // 2. /packs unified catalog: search Pixar, empty state CTA pre-fills /create title
     await page.goto(`${baseURL}/packs`);
     await expect(page.locator('.pack-sleeve')).toHaveCount(30);
 
     await page.locator('#packs-filter-search').fill('Pixar');
     await expect(page.locator('.pack-sleeve')).toHaveCount(1);
     await expect(page.locator('.pack-sleeve').first()).toContainText('Pixar Movies Ranked');
-    await expect(page.locator('.packs-count-summary')).toContainText('Showing 1 of 30 packs');
-    await expect(page.getByText('0 packs', { exact: true })).toHaveCount(0);
+    await expect(page.locator('.packs-count-summary')).toContainText('1 of 30');
 
-    // Switch to List view and back to Cards view
-    await page.getByRole('button', { name: 'Compact list view' }).click();
-    await expect(page.locator('.ledger-row')).toHaveCount(1);
-    await expect(page.locator('.ledger-row').first()).toContainText('Pixar Movies Ranked');
-    await page.getByRole('button', { name: 'Cards view' }).click();
-    await expect(page.locator('.pack-sleeve')).toHaveCount(1);
-
-    // Zero-match search shows friendly empty state + Build Custom Board CTA pre-filling title
     await page.locator('#packs-filter-search').fill('Anime Openings');
     await expect(page.locator('.packs-empty-state')).toBeVisible();
-    await page.locator('.packs-empty-state a', { hasText: 'Build Custom Board' }).click();
+    await page.locator('.packs-empty-state a').click();
     await page.waitForURL(/\/create\?custom=1&title=Anime/);
-    await expect(page.locator('input[placeholder*="Fast Food"]')).toHaveValue('Anime Openings');
+    await expect(page.locator('.builder-title-input')).toHaveValue('Anime Openings');
 
-    // 3. Mobile 390px zero-overflow check across Home & /packs
+    // 3. Mobile 390px zero-overflow check across Home, /packs & /create
     await mobilePage.goto(`${baseURL}/`);
     await assertNoHorizontalOverflow(mobilePage, 'home-mobile');
     await mobilePage.goto(`${baseURL}/packs`);
     await assertNoHorizontalOverflow(mobilePage, 'packs-mobile');
+    await mobilePage.goto(`${baseURL}/create?pack=fast-food-chains`);
+    await assertNoHorizontalOverflow(mobilePage, 'create-mobile');
 
     expect(pageErrors).toEqual([]);
   } finally {
@@ -286,7 +326,7 @@ test('Unified 30-pack discovery on Home and /packs: filtering, search, list togg
   }
 });
 
-test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, non-destructive Edit Picks, Next Random, legacy redirects & custom solo matching', async ({
+test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, Edit Picks, Next Random, legacy redirects & custom solo matching', async ({
   browser,
   baseURL,
 }) => {
@@ -324,7 +364,7 @@ test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, non-dest
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
     await expect(page.locator('.solo-wildest-banner')).toBeVisible();
 
-    await page.getByRole('button', { name: /Share PNG Poster/i }).click();
+    await page.getByRole('button', { name: /^Share PNG$/i }).click();
     await expect(shareDialog.getByRole('tab', { name: /My Ballot vs\. Crowd/i })).toBeVisible();
     await shareDialog.getByRole('tab', { name: /Clean Ballot/i }).click();
     await expect(shareDialog.locator('img[src^="data:image/png"]')).toBeVisible();
@@ -339,19 +379,15 @@ test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, non-dest
     await page.getByRole('button', { name: /Next Random/i }).click();
     await page.waitForURL((u) => /^\/solo\/[a-z0-9-]+$/.test(u.pathname) && !u.pathname.endsWith('/pixar-movies'));
 
-    // 2. Legacy /create?suggestion=pixar-movies + unmodified Rank Solo routes directly to /solo/pixar-movies
-    await page.goto(`${baseURL}/create?suggestion=pixar-movies`);
-    await expect(page.locator('input[placeholder*="Fast Food"]')).toHaveValue('Pixar Movies Ranked');
-    await page.getByRole('button', { name: /Rank Solo/i }).click();
-    await page.waitForURL(/\/solo\/pixar-movies$/);
-
-    // 3. Modified pack (Pixar + custom contender) retains partial Crowd Reveal & CUSTOM badge on /solo/custom
+    // 2. Board-first /create with modified Pixar pack -> Compare vs. Crowd routes to /solo/custom with partial matching
     await page.goto(`${baseURL}/create?pack=pixar-movies`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('Pixar Movies Ranked');
     await page.locator('.autocomplete-input').fill('My Friend Dave Movie');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByRole('button', { name: /Rank Solo/i }).click();
+    await page.locator('.builder-options-summary').click();
+    await page.getByRole('button', { name: /Compare vs\. Crowd/i }).click();
     await page.waitForURL(/\/solo\/custom$/);
-    await expect(page.locator('.custom-crowd-banner.is-matched')).toContainText('Comparing 18 of 19 items');
+    await expect(page.locator('.custom-crowd-banner.is-matched')).toContainText('Comparing 18 of 19');
 
     // Place a couple Pixar movies + the custom item, then Reveal Crowd Verdict
     await page.keyboard.press('f');
@@ -362,28 +398,167 @@ test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, non-dest
     await page.locator('[data-solo-submit]').click();
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
     await expect(page.locator('.tier-board.is-revealed')).toContainText('CUSTOM');
-    await expect(page.locator('.reveal-badges')).toContainText('18/19 CROWD-MATCHED');
+    await expect(page.locator('.reveal-meta-line')).toContainText('18/19 matched');
 
-    // Distinct Edit Board returns to /create, and Host Live Room launches /r/CODE
-    await page.getByRole('button', { name: /Edit Board/i }).click();
-    await page.waitForURL(/\/create$/);
-    await page.getByRole('button', { name: /Rank Solo/i }).click();
-    await page.waitForURL(/\/solo\/custom$/);
-    await page.getByRole('button', { name: /Host Live Room/i }).first().click();
-    await page.waitForURL(/\/r\/[A-Z0-9]{6}$/);
-
-    // 4. 100% original custom board shows honest zero-match banner (no fabricated crowd score)
+    // 3. Board-first /create allows direct solo Share PNG on 100% original custom boards without routing away!
     await page.goto(`${baseURL}/create?custom=1`);
     await page.getByRole('button', { name: 'Paste List' }).click();
     await page
       .locator('.bulk-paste-box textarea')
       .fill('Unique Item Alpha\nUnique Item Beta\nUnique Item Gamma\nUnique Item Delta');
     await page.getByRole('button', { name: 'Import Items' }).click();
-    await page.getByRole('button', { name: /Rank Solo/i }).click();
+    await page.keyboard.press('s');
+    await page.locator('.builder-top-bar').getByRole('button', { name: /^Share PNG$/i }).click();
+    await expect(shareDialog.locator('img[src^="data:image/png"]')).toBeVisible();
+    await shareDialog.getByRole('button', { name: 'Close share dialog' }).click();
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Home hero hierarchy/navigation, permanent + Custom Board links, and IndexedDB dirty-gated draft lifecycle', async ({
+  browser,
+  baseURL,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  try {
+    // 1. Home hero copy, subordinated compact 3-row preview, and navigation links
+    await page.goto(`${baseURL}/`);
+    await expect(page.locator('.hero-title')).toHaveText('Tier Lists With Friends.');
+    await expect(page.locator('.hero-sub')).toHaveText(
+      'Rank in secret. Reveal at once. Expose the worst takes.'
+    );
+    await expect(page.locator('.hero-verdict .mini-tier-row')).toHaveCount(3);
+    await expect(page.locator('.hero-verdict')).toContainText('CFA 6/6');
+    await expect(page.locator('.hero-verdict')).toContainText('SPLIT');
+
+    // Preview card height stays compact and does not sit above H1 across desktop widths (960px & 1440px)
+    for (const width of [1440, 960]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
+      const layout = await page.evaluate(() => {
+        const title = document.querySelector('.hero-title')!.getBoundingClientRect();
+        const verdict = document.querySelector('.hero-verdict')!.getBoundingClientRect();
+        return { titleTop: title.top, verdictTop: verdict.top, verdictHeight: verdict.height };
+      });
+      expect(layout.verdictHeight).toBeLessThanOrEqual(315);
+      expect(layout.verdictTop).toBeGreaterThanOrEqual(layout.titleTop);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Header & Footer Custom Board links point to /create?custom=1
+    await expect(page.locator('.site-header .btn-header-host')).toHaveAttribute(
+      'href',
+      '/create?custom=1'
+    );
+    await expect(page.locator('.site-header .btn-header-host')).toContainText('Custom Board');
+    await expect(
+      page.locator('.site-footer a', { hasText: 'Custom Board' })
+    ).toHaveAttribute('href', '/create?custom=1');
+
+    // Clicking preview card converts to /solo/fast-food-chains
+    await page.locator('.verdict-rank-link').click();
+    await page.waitForURL(/\/solo\/fast-food-chains$/);
+
+    // Hero Start a Room navigates to /packs, and /packs has permanent + Custom Board CTA
+    await page.goto(`${baseURL}/`);
+    await page.locator('.hero-cta-row a', { hasText: 'Start a Room' }).click();
+    await page.waitForURL(/\/packs$/);
+    const packsCustomBtn = page.locator('.packs-toolbar-controls a', { hasText: 'Custom Board' });
+    await expect(packsCustomBtn).toBeVisible();
+    await packsCustomBtn.click();
+    await page.waitForURL(/\/create\?custom=1$/);
+
+    // 2. Browsing an unmodified stock pack MUST NOT poison IndexedDB create_room_v1
+    await page.goto(`${baseURL}/create?pack=fast-food-chains`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('Fast Food Chains');
+    await page.waitForTimeout(450);
+
+    await page.goto(`${baseURL}/create`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('');
+    await expect(page.locator('.builder-drop-box.is-empty-canvas')).toBeVisible();
+    await expect(page.locator('.builder-draft-banner')).toHaveCount(0);
+
+    // 3. Real user edit saves draft; browsing /create?pack=X or /create?custom=1 MUST NOT overwrite it
+    await page.locator('.builder-title-input').fill('My Secret Taco Rankings');
+    await page.getByRole('button', { name: 'Paste List' }).click();
+    await page.locator('.bulk-paste-box textarea').fill('Al Pastor\nCarnitas\nCarne Asada\nBirria');
+    await page.getByRole('button', { name: 'Import Items' }).click();
+    await page.waitForTimeout(450);
+
+    await page.goto(`${baseURL}/create?pack=pizza-toppings`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('Pizza Toppings Showdown');
+    await page.waitForTimeout(450);
+
+    await page.goto(`${baseURL}/create?custom=1`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('');
+    await page.waitForTimeout(450);
+
+    // 3b. Launching an unmodified stock pack MUST NOT wipe the unrelated saved custom draft
+    await page.goto(`${baseURL}/create?pack=fast-food-chains`);
+    await page.locator('.builder-top-bar').getByRole('button', { name: /Launch Room/i }).click();
+    await page.waitForURL(/\/r\/[A-Z0-9]{6}$/);
+
+    // 4. Cold /create opens clean with non-blocking Resume / Dismiss banner for the genuine draft
+    await page.goto(`${baseURL}/create`);
+    await expect(page.locator('.builder-title-input')).toHaveValue('');
+    await expect(page.locator('.builder-drop-box.is-empty-canvas')).toBeVisible();
+    const banner = page.locator('.builder-draft-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Resume unsaved draft: My Secret Taco Rankings');
+
+    // Clicking Resume restores the draft cleanly; customizing tier/timer then clicking Start Blank resets cleanly
+    await banner.getByRole('button', { name: 'Resume' }).click();
+    await expect(banner).toHaveCount(0);
+    await expect(page.locator('.builder-title-input')).toHaveValue('My Secret Taco Rankings');
+    await expect(page.locator('.unranked-grid')).toContainText('Al Pastor');
+
+    await page.locator('.timer-pill', { hasText: '90s' }).click();
+    await page.locator('.tier-stamp.is-editable').first().click();
+    await page.locator('.tier-edit-popover input[type="text"]').first().fill('GOAT');
+    await page.locator('.tier-edit-popover').getByRole('button', { name: 'Done' }).click();
+    await page.locator('.builder-template-btn', { hasText: /Blank/ }).click();
+    await expect(page.locator('.tier-stamp.is-editable .tier-letter').first()).toHaveText('S');
+    await expect(page.locator('.timer-pill.is-active')).toHaveText('3m');
+
+    // Rapid edit + immediate SPA navigation (<250ms debounce) flushes draft instead of dropping it
+    await page.locator('.builder-title-input').fill('Rapid Flush Draft');
+    await page.locator('.header-nav a', { hasText: 'Packs' }).click();
+    await page.waitForURL(/\/packs$/);
+    await expect(page.getByRole('heading', { name: 'Packs', exact: true })).toBeVisible();
+    await page.goto(`${baseURL}/create`);
+    await expect(page.locator('.builder-draft-banner')).toContainText(
+      'Resume unsaved draft: Rapid Flush Draft'
+    );
+
+    // 5. Custom Solo -> Edit Board handoff uses /create?resume=1 and auto-restores seamlessly
+    await page.goto(`${baseURL}/create?pack=pixar-movies`);
+    await page.locator('.autocomplete-input').fill('Custom Pixar Spin-Off');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.locator('.builder-options-summary').click();
+    await page.getByRole('button', { name: /Compare vs\. Crowd/i }).click();
     await page.waitForURL(/\/solo\/custom$/);
-    await expect(page.locator('.custom-crowd-banner.is-zero-match')).toBeVisible();
-    await expect(page.locator('[data-solo-submit]')).toHaveCount(0);
-    await expect(page.locator('[data-solo-export]')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit Board' }).click();
+    await page.waitForURL(/\/create\?resume=1$/);
+    await expect(page.locator('.unranked-grid')).toContainText('Custom Pixar Spin-Off');
+    await expect(page.locator('.builder-draft-banner')).toHaveCount(0);
+
+    // 6. Dismissing banner on cold /create clears IndexedDB so reload stays clean
+    await page.goto(`${baseURL}/create`);
+    await expect(page.locator('.builder-draft-banner')).toBeVisible();
+    await page.locator('.builder-draft-banner').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('.builder-draft-banner')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.locator('.builder-draft-banner')).toHaveCount(0);
+    await expect(page.locator('.builder-drop-box.is-empty-canvas')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   } finally {

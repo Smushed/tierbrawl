@@ -1,19 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Copy,
   Eye,
   EyeOff,
   Lock,
   LogIn,
+  MoreHorizontal,
   Play,
   QrCode,
   Shield,
   Timer,
   Unlock,
-  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -28,6 +29,7 @@ import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
 import { api, ApiError, clearRoomEtagCache } from '../lib/api';
 import { useAuth } from '../lib/authContext';
+import { isEditorialPack } from '../lib/packHints';
 import { buildQrSvgPath } from '../lib/qrSvg';
 import { copyTextToClipboard } from '../lib/share';
 import { useNativeDialog } from '../lib/useNativeDialog';
@@ -64,8 +66,17 @@ export function RoomPage() {
   const [revealConfirmOpen, setRevealConfirmOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [streamerMode, setStreamerMode] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
   const [rosterExpanded, setRosterExpanded] = useState(false);
   const [rematchBusy, setRematchBusy] = useState(false);
+  const [renamingHost, setRenamingHost] = useState(false);
+  const [hostNameDraft, setHostNameDraft] = useState('');
+  const [renamingBusy, setRenamingBusy] = useState(false);
+  const overflowWrapRef = useRef<HTMLDivElement | null>(null);
+  const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const overflowMenuId = useId();
+  const overflowTriggerId = useId();
   const revealDialogRef = useNativeDialog(revealConfirmOpen, () => setRevealConfirmOpen(false));
   const qrDialogRef = useNativeDialog(qrOpen, () => setQrOpen(false));
 
@@ -142,6 +153,9 @@ export function RoomPage() {
     setSaveState('idle');
     setError(null);
     setShareOpen(false);
+    setOverflowOpen(false);
+    setRenamingHost(false);
+    setHostNameDraft('');
     setLoading(true);
     clearRoomEtagCache(upperCode);
     void fetchRoom(false, true);
@@ -266,6 +280,88 @@ export function RoomPage() {
     const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
   }, [fetchRoom, flushPendingSave, room?.phase, room?.timerEndsAt, upperCode]);
+
+  // Dismiss room overflow menu on outside click, focus exit, Tab, or Escape
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (overflowWrapRef.current && !overflowWrapRef.current.contains(e.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (overflowWrapRef.current && !overflowWrapRef.current.contains(e.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOverflowOpen(false);
+        overflowBtnRef.current?.focus();
+      } else if (e.key === 'Tab') {
+        setOverflowOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('focusin', onFocusIn);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [overflowOpen]);
+
+  const handleOverflowTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setOverflowOpen(true);
+      window.requestAnimationFrame(() => {
+        const first = overflowMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+        first?.focus();
+      });
+    }
+  };
+
+  const handleOverflowMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(
+      overflowMenuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+    );
+    if (items.length === 0) return;
+    e.preventDefault();
+    const cur = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIdx = 0;
+    if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = items.length - 1;
+    } else if (e.key === 'ArrowDown') {
+      nextIdx = cur < 0 ? 0 : (cur + 1) % items.length;
+    } else {
+      nextIdx = cur <= 0 ? items.length - 1 : cur - 1;
+    }
+    items[nextIdx]?.focus();
+  };
+
+  const handleRenameHost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = hostNameDraft.trim();
+    if (!trimmed || !room) return;
+    setRenamingBusy(true);
+    setError(null);
+    try {
+      const res = await api.joinRoom(room.code, trimmed);
+      applyServerRoom(res.room, false);
+      setRenamingHost(false);
+      setHostNameDraft('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update display name.');
+    } finally {
+      setRenamingBusy(false);
+    }
+  };
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -461,20 +557,6 @@ export function RoomPage() {
   if (room.phase === 'revealed') {
     return (
       <div className="container page-pad">
-        {!isAuthenticated && (
-          <div className="guest-upgrade-bar">
-            <span>Save this board and claim your ballot?</span>
-            <button
-              type="button"
-              className="btn btn-ink btn-xs"
-              onClick={() => openAuthModal('Sign in to claim your guest ballot and save this board.')}
-            >
-              <LogIn size={13} aria-hidden="true" />
-              <span>Sign In &amp; Claim</span>
-            </button>
-          </div>
-        )}
-
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -489,6 +571,20 @@ export function RoomPage() {
           onRematch={() => void handleRematch()}
           rematchBusy={rematchBusy}
         />
+
+        {!isAuthenticated && (
+          <div className="guest-upgrade-bar spacer-top">
+            <span>Save this board and claim your ballot?</span>
+            <button
+              type="button"
+              className="btn btn-ink btn-xs"
+              onClick={() => openAuthModal('Sign in to claim your guest ballot and save this board.')}
+            >
+              <LogIn size={13} aria-hidden="true" />
+              <span>Sign In &amp; Claim</span>
+            </button>
+          </div>
+        )}
 
         <div className="spacer-top">
           <AdSlot variant="leaderboard" placement="room-reveal-bottom" />
@@ -574,43 +670,98 @@ export function RoomPage() {
   // ---- PHASE: BLIND RANKING - ACTIVE WAR ROOM ----
   const isLocked = room.viewer.lockedIn;
   const placedCount = Object.keys(placements).length;
+  const allPlaced = room.items.length > 0 && placedCount === room.items.length;
+  const everyoneLocked =
+    room.progress.joinedCount >= 2 &&
+    room.progress.lockedCount === room.progress.joinedCount;
   const urgentClock = remainingMs !== null && remainingMs <= 15_000;
   const displayCode = streamerMode ? '••••••' : room.code;
-
-  // Compact >12 player rosters cleanly for up to 60-player streamer/party lobbies
-  const orderedRoster = (() => {
-    if (rosterExpanded || room.participants.length <= 12) return room.participants;
-    const pinned = room.participants.filter((p) => p.isYou || p.isHost);
-    const pinnedIds = new Set(pinned.map((p) => p.id));
-    const rest = room.participants.filter((p) => !pinnedIds.has(p.id));
-    return [...pinned, ...rest].slice(0, 12);
-  })();
-  const hiddenRosterCount = room.participants.length - orderedRoster.length;
+  const isEditorial =
+    'packId' in room && typeof room.packId === 'string'
+      ? isEditorialPack(room.packId)
+      : false;
+  const rosterCollapsibleOnDesktop = room.participants.length > 6;
 
   return (
     <div className="container page-pad room-ranking-page">
-      {/* Live War Room Header */}
+      {/* Streamlined 1-Row Live War Room Header */}
       <section className="warroom-header">
         <div className="warroom-title-block">
-          <div className="warroom-badges">
-            <span className="pill pill-blind">
-              <EyeOff size={12} aria-hidden="true" /> BLIND PHASE
-            </span>
-            <span className="pill pill-stone" data-room-code-badge>
+          <h1 className="warroom-title">{room.title}</h1>
+          <div className="warroom-meta-line">
+            <span className="warroom-code-text" data-room-code-badge>
               #{displayCode}
             </span>
-            <span className="pill pill-stone" data-lock-progress>
-              <Users size={12} aria-hidden="true" /> {room.progress.lockedCount}/
-              {room.progress.joinedCount} Ranked &amp; Locked In
+            <span aria-hidden="true">·</span>
+            <span className="warroom-lock-text" data-lock-progress>
+              {room.progress.lockedCount}/{room.progress.joinedCount} locked
             </span>
+            {room.viewer.isHost && room.viewer.displayName === 'Host' && (
+              <>
+                <span aria-hidden="true">·</span>
+                {renamingHost ? (
+                  <form
+                    className="host-rename-form"
+                    onSubmit={(e) => void handleRenameHost(e)}
+                  >
+                    <label className="sr-only" htmlFor="host-rename-input">
+                      Your display name
+                    </label>
+                    <input
+                      id="host-rename-input"
+                      type="text"
+                      className="host-rename-input"
+                      maxLength={32}
+                      placeholder="Your name"
+                      value={hostNameDraft}
+                      onChange={(e) => setHostNameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setRenamingHost(false);
+                          setHostNameDraft('');
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-secondary btn-xs"
+                      disabled={renamingBusy || !hostNameDraft.trim()}
+                    >
+                      {renamingBusy ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => {
+                        setRenamingHost(false);
+                        setHostNameDraft('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="host-rename-trigger"
+                    onClick={() => {
+                      setHostNameDraft('');
+                      setRenamingHost(true);
+                    }}
+                  >
+                    Playing as Host · Rename
+                  </button>
+                )}
+              </>
+            )}
           </div>
-          <h1 className="warroom-title">{room.title}</h1>
         </div>
 
         <div className="warroom-controls">
           {room.timerSeconds > 0 && (
             <div className={`clock-readout ${urgentClock ? 'is-urgent' : ''}`}>
-              <Timer size={16} aria-hidden="true" />
+              <Timer size={15} aria-hidden="true" />
               <span className="mono-clock">
                 {remainingMs !== null
                   ? formatClock(remainingMs)
@@ -619,11 +770,11 @@ export function RoomPage() {
               {!room.timerStartedAt && room.viewer.isHost && (
                 <button
                   type="button"
-                  className="btn btn-on-dark-primary btn-xs"
+                  className="btn btn-secondary btn-xs clock-start-btn"
                   disabled={actionBusy}
                   onClick={() => void handleStartTimer()}
                 >
-                  <Play size={12} aria-hidden="true" />
+                  <Play size={11} aria-hidden="true" />
                   <span>Start</span>
                 </button>
               )}
@@ -638,98 +789,145 @@ export function RoomPage() {
             className="btn btn-secondary btn-sm"
             onClick={() => void handleCopyInvite()}
           >
-            {copiedInvite ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-            <span>{copiedInvite ? 'Copied' : `Invite #${displayCode}`}</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm btn-icon-mobile"
-            onClick={() => setQrOpen(true)}
-            title="Show scannable join QR code"
-            aria-label="Show QR code"
-            data-qr-open-btn
-          >
-            <QrCode size={15} aria-hidden="true" />
-            <span className="hide-on-xs">QR</span>
-          </button>
-
-          <button
-            type="button"
-            className={`btn btn-sm btn-icon-mobile ${streamerMode ? 'btn-ink' : 'btn-ghost'}`}
-            aria-pressed={streamerMode}
-            onClick={() => setStreamerMode((v) => !v)}
-            title="Hide room code on screen for OBS / streaming (copy link still works)"
-            data-streamer-mode-btn
-          >
-            <Shield size={14} aria-hidden="true" />
-            <span className="hide-on-xs">{streamerMode ? 'Code Hidden' : 'Streamer'}</span>
+            {copiedInvite ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <Copy size={14} aria-hidden="true" />
+            )}
+            <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
           </button>
 
           {room.viewer.isHost && (
-            <>
-              <span className="warroom-ctrl-sep" aria-hidden="true" />
-              <button
-                type="button"
-                className={`btn btn-sm ${
-                  room.progress.joinedCount >= 2 &&
-                  room.progress.lockedCount === room.progress.joinedCount
-                    ? 'btn-primary'
-                    : 'btn-secondary'
-                }`}
-                disabled={actionBusy}
-                onClick={() => setRevealConfirmOpen(true)}
-                data-reveal-now-btn
-              >
-                <Eye size={15} aria-hidden="true" />
-                <span>Reveal Now</span>
-              </button>
-            </>
+            <button
+              type="button"
+              className={`btn btn-sm ${everyoneLocked ? 'btn-primary' : 'btn-secondary'}`}
+              disabled={actionBusy}
+              onClick={() => setRevealConfirmOpen(true)}
+              data-reveal-now-btn
+            >
+              <span>Reveal Now</span>
+            </button>
           )}
+
+          <div className="room-overflow-wrap" ref={overflowWrapRef}>
+            <button
+              ref={overflowBtnRef}
+              id={overflowTriggerId}
+              type="button"
+              className={`btn btn-ghost btn-icon room-overflow-btn ${
+                streamerMode ? 'is-streamer-active' : ''
+              }`}
+              aria-haspopup="menu"
+              aria-expanded={overflowOpen}
+              aria-controls={overflowMenuId}
+              aria-label="Room options"
+              title="Room options"
+              onClick={() => setOverflowOpen((v) => !v)}
+              onKeyDown={handleOverflowTriggerKeyDown}
+              data-room-overflow-btn
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+              {streamerMode && <span className="room-overflow-dot" aria-hidden="true" />}
+            </button>
+
+            {overflowOpen && (
+              <div
+                ref={overflowMenuRef}
+                id={overflowMenuId}
+                className="room-overflow-menu"
+                role="menu"
+                aria-labelledby={overflowTriggerId}
+                onKeyDown={handleOverflowMenuKeyDown}
+              >
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={streamerMode}
+                  className={`room-overflow-item ${streamerMode ? 'is-checked' : ''}`}
+                  onClick={() => setStreamerMode((v) => !v)}
+                  data-streamer-mode-btn
+                >
+                  <Shield size={14} aria-hidden="true" />
+                  <span className="room-overflow-label">Streamer Mode</span>
+                  <span className="room-overflow-check" aria-hidden="true">
+                    {streamerMode ? <Check size={14} /> : null}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="room-overflow-item"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    setQrOpen(true);
+                  }}
+                  data-qr-open-btn
+                >
+                  <QrCode size={14} aria-hidden="true" />
+                  <span className="room-overflow-label">Show QR Code</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
       {/* Live Squad Roster Progress Strip (Zero Opponent Picks Exposed) */}
-      <section className="squad-roster-strip" aria-label="Squad lock-in status">
-        {orderedRoster.map((p) => (
-          <div
-            key={p.id}
-            className={`roster-pill ${p.lockedIn ? 'is-locked' : ''} ${p.isYou ? 'is-you' : ''}`}
-          >
-            <span className="roster-name">
-              {p.displayName}
-              {p.isHost ? ' ★' : ''}
-              {p.isYou ? ' (You)' : ''}
-            </span>
-            <span className="roster-state">
-              {p.lockedIn ? (
-                <>
-                  <Lock size={11} aria-hidden="true" /> LOCKED
-                </>
-              ) : (
-                `${p.isYou ? placedCount : p.placedCount}/${room.items.length} ranked`
-              )}
-            </span>
-          </div>
-        ))}
-        {hiddenRosterCount > 0 && (
-          <button
-            type="button"
-            className="roster-pill roster-expand-btn"
-            onClick={() => setRosterExpanded(true)}
-          >
-            +{hiddenRosterCount} more players
-          </button>
-        )}
-        {rosterExpanded && room.participants.length > 12 && (
-          <button
-            type="button"
-            className="roster-pill roster-expand-btn"
-            onClick={() => setRosterExpanded(false)}
-          >
-            Show fewer
-          </button>
-        )}
+      <section
+        className={`squad-roster-section ${
+          rosterCollapsibleOnDesktop ? 'is-large-squad' : ''
+        } ${rosterExpanded ? 'is-expanded' : ''}`}
+        aria-label="Squad lock-in status"
+      >
+        <button
+          type="button"
+          className={`squad-roster-toggle ${
+            rosterCollapsibleOnDesktop ? '' : 'is-mobile-only'
+          }`}
+          aria-expanded={rosterExpanded}
+          aria-controls="squad-roster-list"
+          onClick={() => setRosterExpanded((v) => !v)}
+        >
+          <span>
+            Squad ({room.progress.lockedCount}/{room.progress.joinedCount} locked)
+          </span>
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={`squad-roster-chevron ${rosterExpanded ? 'is-open' : ''}`}
+          />
+        </button>
+
+        <div
+          id="squad-roster-list"
+          className={`squad-roster-strip ${
+            rosterCollapsibleOnDesktop && !rosterExpanded ? 'is-collapsed' : ''
+          } ${!rosterCollapsibleOnDesktop && !rosterExpanded ? 'is-mobile-collapsed' : ''}`}
+        >
+          {room.participants.map((p) => (
+            <div
+              key={p.id}
+              className={`roster-pill ${p.lockedIn ? 'is-locked' : ''} ${
+                p.isYou ? 'is-you' : ''
+              }`}
+            >
+              <span className="roster-name">
+                {p.displayName}
+                {p.isHost ? ' ★' : ''}
+                {p.isYou ? ' (You)' : ''}
+              </span>
+              <span className="roster-state">
+                {p.lockedIn ? (
+                  <>
+                    <Lock size={11} aria-hidden="true" /> LOCKED
+                  </>
+                ) : (
+                  `${p.isYou ? placedCount : p.placedCount}/${room.items.length}`
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
 
       {error && (
@@ -741,30 +939,21 @@ export function RoomPage() {
       {isLocked && (
         <div className="locked-waiting-banner" role="status">
           <div className="locked-waiting-copy">
-            <Lock size={17} aria-hidden="true" />
+            <Lock size={16} aria-hidden="true" />
             <div>
-              <strong>BALLOT SEALED · {room.progress.lockedCount}/{room.progress.joinedCount} LOCKED</strong>
+              <strong>
+                BALLOT SEALED · {room.progress.lockedCount}/{room.progress.joinedCount} LOCKED
+              </strong>
               <p>
                 {room.autoRevealWhenAllLocked
                   ? `Auto-reveals once at least ${room.autoRevealMinPlayers} players join and everyone locks in.`
                   : room.viewer.isHost
-                    ? 'Everyone ready? Trigger Consensus Reveal whenever your squad is in.'
+                    ? 'Use Reveal Now above when your squad is ready.'
                     : `Waiting for ${room.hostDisplayName} to trigger Consensus Reveal.`}
               </p>
             </div>
           </div>
           <div className="locked-waiting-actions">
-            {room.viewer.isHost && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={actionBusy}
-                onClick={() => setRevealConfirmOpen(true)}
-              >
-                <Eye size={14} aria-hidden="true" />
-                <span>Reveal Consensus</span>
-              </button>
-            )}
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -784,6 +973,7 @@ export function RoomPage() {
         placements={placements}
         placementOrder={placementOrder}
         locked={isLocked}
+        editorialArt={isEditorial}
         onChangePlacements={handlePlacementsChange}
         onChangePlacementOrder={handlePlacementOrderChange}
         dockPrimaryAction={
@@ -794,37 +984,28 @@ export function RoomPage() {
               disabled={actionBusy || placedCount === 0}
               onClick={() => void handleToggleLock(true)}
             >
-              <Lock size={14} aria-hidden="true" />
-              <span>Lock In Ballot</span>
+              <span>Lock In</span>
             </button>
           ) : null
         }
         actionSlot={
           <div className="lock-action-wrap">
-            <span className="save-indicator">
-              {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Sealed draft saved' : ''}
-            </span>
+            {saveState === 'saving' && <span className="save-indicator">Saving…</span>}
+            {saveState === 'saved' && !isLocked && (
+              <span className="save-indicator">Saved</span>
+            )}
             {!isLocked ? (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className={`btn btn-sm ${allPlaced ? 'btn-primary' : 'btn-secondary'}`}
                 disabled={actionBusy || placedCount === 0}
                 onClick={() => void handleToggleLock(true)}
                 data-lock-btn
               >
-                <Lock size={14} aria-hidden="true" />
-                <span>Lock In Ballot ({placedCount}/{room.items.length} ranked)</span>
+                <span>Lock In</span>
               </button>
             ) : (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={actionBusy}
-                onClick={() => void handleToggleLock(false)}
-              >
-                <Unlock size={14} aria-hidden="true" />
-                <span>Unlock Ballot</span>
-              </button>
+              <span className="ballot-sealed-status">Ballot sealed</span>
             )}
           </div>
         }
@@ -842,7 +1023,7 @@ export function RoomPage() {
             <span className="dialog-eyebrow">
               <QrCode size={13} aria-hidden="true" /> SCAN TO JOIN · ZERO SIGNUP
             </span>
-            <h1 id="qr-dialog-title">{room.title}</h1>
+            <h2 id="qr-dialog-title">{room.title}</h2>
           </div>
           <button
             type="button"
@@ -896,7 +1077,7 @@ export function RoomPage() {
               <span className="dialog-eyebrow">
                 <Eye size={13} aria-hidden="true" /> CONSENSUS REVEAL
               </span>
-              <h1 id="reveal-confirm-title">Reveal the group board now?</h1>
+              <h2 id="reveal-confirm-title">Reveal the group board now?</h2>
             </div>
           </div>
           <div className="dialog-body">

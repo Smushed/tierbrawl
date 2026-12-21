@@ -245,9 +245,9 @@ export function buildPageMeta(
 
   // Default Home
   return {
-    title: 'Tier Brawl: Lock Your Tiers in Secret. Expose the Worst Takes.',
+    title: 'Tier Brawl: Tier Lists With Friends — Rank in Secret, Reveal at Once',
     description:
-      'Blind multiplayer tier lists with friends. Lock in S–F picks without peeking, then reveal the group consensus and wildest hot takes.',
+      'Rank in secret. Reveal at once. Expose the worst takes. Blind multiplayer tier lists with friends—zero signup required.',
     canonicalUrl: `${origin}/`,
     ogImageUrl: `${origin}/api/og/default.png`,
     robots: 'index, follow',
@@ -261,7 +261,7 @@ export function buildPageMeta(
       url: `${origin}/`,
       image: `${origin}/tierbrawl.png`,
       description:
-        'Blind multiplayer tier lists with friends. Lock in S–F picks in secret, reveal the consensus board, and expose the worst takes.',
+        'Tier lists with friends. Rank in secret. Reveal at once. Expose the worst takes.',
       offers: {
         '@type': 'Offer',
         price: '0',
@@ -327,34 +327,34 @@ function truncateText(text: string, maxLen: number): string {
   return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
-function renderBrandIconSvg(x: number, y: number, size: number, rx = 18): string {
+function renderBrandIconSvg(x: number, y: number, size: number, rx = 2): string {
   return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 128 128" fill="none">
-    <rect width="128" height="128" rx="${rx}" fill="#090B10"/>
-    <rect x="13" y="16" width="28" height="28" fill="#FF3B5C"/>
-    <polygon points="47,16 115,16 101,44 47,44" fill="#F5F7FB"/>
-    <rect x="13" y="50" width="28" height="28" fill="#D9FF3F"/>
-    <polygon points="47,50 98,50 84,78 47,78" fill="#F5F7FB"/>
-    <rect x="13" y="84" width="28" height="28" fill="#F5F7FB"/>
-    <polygon points="47,84 81,84 67,112 47,112" fill="#F5F7FB"/>
+    <rect width="128" height="128" rx="${rx}" fill="#101012"/>
+    <rect x="13" y="16" width="28" height="28" fill="#EE342C"/>
+    <polygon points="47,16 115,16 101,44 47,44" fill="#F5F5F0"/>
+    <rect x="13" y="50" width="28" height="28" fill="#FFB800"/>
+    <polygon points="47,50 98,50 84,78 47,78" fill="#F5F5F0"/>
+    <rect x="13" y="84" width="28" height="28" fill="#F5F5F0"/>
+    <polygon points="47,84 81,84 67,112 47,112" fill="#F5F5F0"/>
   </svg>`;
 }
 
-function renderObsidianFrame(): string {
+function renderArcadeFrame(): string {
   return `
-  <rect width="1200" height="630" fill="#0B0D12"/>
-  <rect x="24" y="24" width="1152" height="582" rx="12" fill="#12151E" stroke="#262D3D" stroke-width="2"/>
-  <rect x="24" y="24" width="384" height="6" fill="#FF3B5C"/>
-  <rect x="408" y="24" width="384" height="6" fill="#F5C518"/>
-  <rect x="792" y="24" width="384" height="6" fill="#D9FF3F"/>`;
+  <rect width="1200" height="630" fill="#101012"/>
+  <rect x="24" y="24" width="1152" height="582" rx="2" fill="#17171B" stroke="#2C2C34" stroke-width="2"/>
+  <rect x="24" y="24" width="384" height="6" fill="#EE342C"/>
+  <rect x="408" y="24" width="384" height="6" fill="#FF7A1A"/>
+  <rect x="792" y="24" width="384" height="6" fill="#FFB800"/>`;
 }
 
 const OG_TIER_PALETTE: Record<TierKey, { color: string; fg: string }> = {
-  S: { color: '#D92D42', fg: '#FFFFFF' },
-  A: { color: '#F97316', fg: '#0B0D12' },
-  B: { color: '#F5C518', fg: '#0B0D12' },
-  C: { color: '#22C55E', fg: '#0B0D12' },
+  S: { color: '#EE342C', fg: '#FFFFFF' },
+  A: { color: '#FF7A1A', fg: '#0A0A0C' },
+  B: { color: '#FFB800', fg: '#0A0A0C' },
+  C: { color: '#22C55E', fg: '#0A0A0C' },
   D: { color: '#2563EB', fg: '#FFFFFF' },
-  F: { color: '#475063', fg: '#F5F7FB' },
+  F: { color: '#475063', fg: '#F5F5F0' },
 };
 
 const FONT_DISPLAY = 'Bricolage Grotesque, DM Sans, sans-serif';
@@ -393,23 +393,23 @@ export function renderDefaultOgSvg(): string {
         .map((it, pIdx) => {
           const x = 158 + pIdx * 314;
           const border =
-            it.tag === 'WAR' ? '#FF3B5C' : it.tag === 'UNANIMOUS' ? '#F5C518' : '#2C3448';
+            it.tag === 'WAR' ? '#EE342C' : it.tag === 'UNANIMOUS' ? '#FFB800' : '#2C2C34';
           const badge =
             it.tag === 'WAR'
-              ? `<rect x="${x + 206}" y="${y + 19}" width="78" height="24" rx="4" fill="#2A151B" stroke="#FF3B5C" stroke-width="1"/><text x="${x + 245}" y="${y + 35}" text-anchor="middle" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="11" font-weight="700">WAR ZONE</text>`
+              ? `<rect x="${x + 206}" y="${y + 19}" width="78" height="24" rx="2" fill="#231316" stroke="#EE342C" stroke-width="1"/><text x="${x + 245}" y="${y + 35}" text-anchor="middle" fill="#FF6B63" font-family="${FONT_MONO}" font-size="11" font-weight="700">WAR ZONE</text>`
               : it.tag === 'UNANIMOUS'
-                ? `<rect x="${x + 200}" y="${y + 19}" width="84" height="24" rx="4" fill="#282211" stroke="#F5C518" stroke-width="1"/><text x="${x + 242}" y="${y + 35}" text-anchor="middle" fill="#FBD051" font-family="${FONT_MONO}" font-size="11" font-weight="700">UNANIMOUS</text>`
+                ? `<rect x="${x + 200}" y="${y + 19}" width="84" height="24" rx="2" fill="#261F0D" stroke="#FFB800" stroke-width="1"/><text x="${x + 242}" y="${y + 35}" text-anchor="middle" fill="#FFB800" font-family="${FONT_MONO}" font-size="11" font-weight="700">UNANIMOUS</text>`
                 : '';
           return `
-            <rect x="${x}" y="${y + 10}" width="298" height="46" rx="6" fill="#191E2B" stroke="${border}" stroke-width="1.5"/>
-            <text x="${x + 16}" y="${y + 40}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="19" font-weight="700">${escapeXml(it.name)}</text>
+            <rect x="${x}" y="${y + 10}" width="298" height="46" rx="2" fill="#1E1E24" stroke="${border}" stroke-width="1.5"/>
+            <text x="${x + 16}" y="${y + 40}" fill="#F5F5F0" font-family="${FONT_BODY}" font-size="19" font-weight="700">${escapeXml(it.name)}</text>
             ${badge}
           `;
         })
         .join('');
       return `
-        <rect x="64" y="${y}" width="1072" height="66" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="66" rx="8" fill="${style.color}"/>
+        <rect x="64" y="${y}" width="1072" height="66" rx="2" fill="#141418" stroke="#2C2C34" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="66" rx="2" fill="${style.color}"/>
         <text x="103" y="${y + 45}" text-anchor="middle" fill="${style.fg}" font-family="${FONT_DISPLAY}" font-size="34" font-weight="800">${row.key}</text>
         ${pills}
       `;
@@ -418,13 +418,13 @@ export function renderDefaultOgSvg(): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  ${renderObsidianFrame()}
-  ${renderBrandIconSvg(64, 58, 38)}
-  <rect x="112" y="58" width="174" height="38" rx="6" fill="#D9FF3F"/>
-  <text x="199" y="83" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.5">TIER BRAWL</text>
-  <text x="1136" y="83" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">ZERO SIGNUP · BLIND REVEAL</text>
-  <text x="64" y="164" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="52" font-weight="800">Lock your tiers in secret.</text>
-  <text x="64" y="218" fill="#FF7B8E" font-family="${FONT_DISPLAY}" font-size="38" font-weight="800">Expose the worst takes.</text>
+  ${renderArcadeFrame()}
+  ${renderBrandIconSvg(64, 58, 38, 2)}
+  <rect x="112" y="58" width="174" height="38" rx="2" fill="#EE342C"/>
+  <text x="199" y="83" text-anchor="middle" fill="#FFFFFF" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.5">TIER BRAWL</text>
+  <text x="1136" y="83" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="17" font-weight="700">ZERO SIGNUP · BLIND REVEAL</text>
+  <text x="64" y="164" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="54" font-weight="800">Tier Lists With Friends.</text>
+  <text x="64" y="218" fill="#FFB800" font-family="${FONT_DISPLAY}" font-size="32" font-weight="800">Rank in secret. Reveal at once. Expose the worst takes.</text>
   ${rowsMarkup}
 </svg>`;
 }
@@ -462,16 +462,16 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
               .map((it, pIdx) => {
                 const x = 158 + pIdx * 320;
                 return `
-                  <rect x="${x}" y="${y + 11}" width="304" height="48" rx="6" fill="#191E2B" stroke="#2C3448" stroke-width="1.5"/>
-                  <text x="${x + 16}" y="${y + 42}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(it.name, 19))}</text>
-                  <text x="${x + 288}" y="${y + 41}" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="15" font-weight="700">${it.mean.toFixed(1)}/5</text>
+                  <rect x="${x}" y="${y + 11}" width="304" height="48" rx="2" fill="#1E1E24" stroke="#2C2C34" stroke-width="1.5"/>
+                  <text x="${x + 16}" y="${y + 42}" fill="#F5F5F0" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(it.name, 19))}</text>
+                  <text x="${x + 288}" y="${y + 41}" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="15" font-weight="700">${it.mean.toFixed(1)}/5</text>
                 `;
               })
               .join('')
-          : `<text x="166" y="${y + 42}" fill="#8B96AC" font-family="${FONT_BODY}" font-size="18" font-weight="500">No items ranked in ${key}-Tier yet</text>`;
+          : `<text x="166" y="${y + 42}" fill="#8A8A96" font-family="${FONT_BODY}" font-size="18" font-weight="500">No items ranked in ${key}-Tier yet</text>`;
       return `
-        <rect x="64" y="${y}" width="1072" height="70" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="70" rx="8" fill="${style.color}"/>
+        <rect x="64" y="${y}" width="1072" height="70" rx="2" fill="#141418" stroke="#2C2C34" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="70" rx="2" fill="${style.color}"/>
         <text x="103" y="${y + 47}" text-anchor="middle" fill="${style.fg}" font-family="${FONT_DISPLAY}" font-size="36" font-weight="800">${key}</text>
         ${pills}
       `;
@@ -480,13 +480,13 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  ${renderObsidianFrame()}
-  ${renderBrandIconSvg(64, 56, 36)}
-  <rect x="110" y="56" width="328" height="36" rx="6" fill="#D9FF3F"/>
-  <text x="274" y="80" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">TIER BRAWL · GLOBAL CROWD</text>
-  <text x="1136" y="81" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">${pack.items.length} ITEMS · ${escapeXml(pack.category.toUpperCase())}</text>
-  <text x="64" y="160" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="54" font-weight="800">${escapeXml(truncateText(pack.title, 34))}</text>
-  <text x="64" y="208" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="24" font-weight="500">${escapeXml(truncateText(pack.tagline, 78))}</text>
+  ${renderArcadeFrame()}
+  ${renderBrandIconSvg(64, 56, 36, 2)}
+  <rect x="110" y="56" width="328" height="36" rx="2" fill="#FFB800"/>
+  <text x="274" y="80" text-anchor="middle" fill="#0A0A0C" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">TIER BRAWL · GLOBAL CROWD</text>
+  <text x="1136" y="81" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="17" font-weight="700">${pack.items.length} ITEMS · ${escapeXml(pack.category.toUpperCase())}</text>
+  <text x="64" y="160" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="54" font-weight="800">${escapeXml(truncateText(pack.title, 34))}</text>
+  <text x="64" y="208" fill="#B8B8C2" font-family="${FONT_BODY}" font-size="24" font-weight="500">${escapeXml(truncateText(pack.tagline, 78))}</text>
   ${rowsMarkup}
 </svg>`;
 }
@@ -499,17 +499,17 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
     const lockedCount = room.participants.filter((p) => p.lockedIn).length;
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  ${renderObsidianFrame()}
-  ${renderBrandIconSvg(64, 60, 40)}
-  <rect x="116" y="60" width="276" height="40" rx="6" fill="#D9FF3F"/>
-  <text x="254" y="86" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.6">BLIND RANKING LIVE</text>
-  <text x="1136" y="87" text-anchor="end" fill="#F2F4F8" font-family="${FONT_MONO}" font-size="22" font-weight="700">#${escapeXml(room.code)}</text>
-  <text x="64" y="204" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="56" font-weight="800">${escapeXml(truncateText(room.title, 34))}</text>
-  <text x="64" y="260" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="27" font-weight="500">Host: ${escapeXml(truncateText(room.hostDisplayName, 24))} · ${room.items.length} items · Zero signup</text>
-  <rect x="64" y="322" width="1072" height="130" rx="10" fill="#191E2B" stroke="#333D54" stroke-width="1.5"/>
-  <text x="102" y="378" fill="#D9FF3F" font-family="${FONT_MONO}" font-size="30" font-weight="700">${lockedCount}/${room.participants.length} PLAYERS LOCKED IN</text>
-  <text x="102" y="422" fill="#B5BDCE" font-family="${FONT_BODY}" font-size="23" font-weight="500">Ballots stay sealed until Consensus Reveal. Click to drop your picks.</text>
-  <text x="64" y="556" fill="#8B96AC" font-family="${FONT_MONO}" font-size="18" font-weight="700">TIERBRAWL.COM/R/${escapeXml(room.code)}</text>
+  ${renderArcadeFrame()}
+  ${renderBrandIconSvg(64, 60, 40, 2)}
+  <rect x="116" y="60" width="276" height="40" rx="2" fill="#EE342C"/>
+  <text x="254" y="86" text-anchor="middle" fill="#FFFFFF" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.6">BLIND RANKING LIVE</text>
+  <text x="1136" y="87" text-anchor="end" fill="#F5F5F0" font-family="${FONT_MONO}" font-size="22" font-weight="700">#${escapeXml(room.code)}</text>
+  <text x="64" y="204" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="56" font-weight="800">${escapeXml(truncateText(room.title, 34))}</text>
+  <text x="64" y="260" fill="#B8B8C2" font-family="${FONT_BODY}" font-size="27" font-weight="500">Host: ${escapeXml(truncateText(room.hostDisplayName, 24))} · ${room.items.length} items · Zero signup</text>
+  <rect x="64" y="322" width="1072" height="130" rx="2" fill="#141418" stroke="#2C2C34" stroke-width="1.5"/>
+  <text x="102" y="378" fill="#FFB800" font-family="${FONT_MONO}" font-size="30" font-weight="700">${lockedCount}/${room.participants.length} PLAYERS LOCKED IN</text>
+  <text x="102" y="422" fill="#B8B8C2" font-family="${FONT_BODY}" font-size="23" font-weight="500">Ballots stay sealed until Consensus Reveal. Click to drop your picks.</text>
+  <text x="64" y="556" fill="#8A8A96" font-family="${FONT_MONO}" font-size="18" font-weight="700">TIERBRAWL.COM/R/${escapeXml(room.code)}</text>
 </svg>`;
   }
 
@@ -540,22 +540,22 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
                 const x = 158 + pIdx * 320;
                 const border =
                   entry.badge === 'WARZONE'
-                    ? '#FF3B5C'
+                    ? '#EE342C'
                     : entry.badge === 'UNANIMOUS'
-                      ? '#F5C518'
-                      : '#2C3448';
+                      ? '#FFB800'
+                      : '#2C2C34';
                 return `
-                  <rect x="${x}" y="${y + 10}" width="304" height="48" rx="6" fill="#191E2B" stroke="${border}" stroke-width="1.5"/>
-                  <text x="${x + 16}" y="${y + 41}" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(entry.item.name, 18))}</text>
-                  <text x="${x + 288}" y="${y + 40}" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="15" font-weight="700">${(entry.mean ?? 0).toFixed(1)}/5</text>
+                  <rect x="${x}" y="${y + 10}" width="304" height="48" rx="2" fill="#1E1E24" stroke="${border}" stroke-width="1.5"/>
+                  <text x="${x + 16}" y="${y + 41}" fill="#F5F5F0" font-family="${FONT_BODY}" font-size="18" font-weight="700">${escapeXml(truncateText(entry.item.name, 18))}</text>
+                  <text x="${x + 288}" y="${y + 40}" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="15" font-weight="700">${(entry.mean ?? 0).toFixed(1)}/5</text>
                 `;
               })
               .join('')
-          : `<text x="166" y="${y + 42}" fill="#8B96AC" font-family="${FONT_BODY}" font-size="18" font-weight="500">No consensus items in ${escapeXml(cfg.label)}-Tier</text>`;
+          : `<text x="166" y="${y + 42}" fill="#8A8A96" font-family="${FONT_BODY}" font-size="18" font-weight="500">No consensus items in ${escapeXml(cfg.label)}-Tier</text>`;
 
       return `
-        <rect x="64" y="${y}" width="1072" height="68" rx="8" fill="#141822" stroke="#262D3D" stroke-width="1.5"/>
-        <rect x="64" y="${y}" width="78" height="68" rx="8" fill="${escapeXml(stampColor)}"/>
+        <rect x="64" y="${y}" width="1072" height="68" rx="2" fill="#141418" stroke="#2C2C34" stroke-width="1.5"/>
+        <rect x="64" y="${y}" width="78" height="68" rx="2" fill="${escapeXml(stampColor)}"/>
         <text x="103" y="${y + 46}" text-anchor="middle" fill="${escapeXml(stampInk)}" font-family="${FONT_DISPLAY}" font-size="34" font-weight="800">${escapeXml(truncateText(cfg.label, 4))}</text>
         ${pills}
       `;
@@ -569,17 +569,17 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  ${renderObsidianFrame()}
-  ${renderBrandIconSvg(64, 52, 36)}
-  <rect x="110" y="52" width="260" height="36" rx="6" fill="#D9FF3F"/>
-  <text x="240" y="76" text-anchor="middle" fill="#0B0D12" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.4">CONSENSUS REVEALED</text>
-  <text x="1136" y="77" text-anchor="end" fill="#8B96AC" font-family="${FONT_MONO}" font-size="17" font-weight="700">${report.activeBallotCount} BALLOTS · ${report.averageAgreementPct}% AGREEMENT · #${escapeXml(room.code)}</text>
-  <text x="64" y="152" fill="#F2F4F8" font-family="${FONT_DISPLAY}" font-size="50" font-weight="800">${escapeXml(truncateText(room.title, 36))}</text>
+  ${renderArcadeFrame()}
+  ${renderBrandIconSvg(64, 52, 36, 2)}
+  <rect x="110" y="52" width="260" height="36" rx="2" fill="#FFB800"/>
+  <text x="240" y="76" text-anchor="middle" fill="#0A0A0C" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.4">CONSENSUS REVEALED</text>
+  <text x="1136" y="77" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="17" font-weight="700">${report.activeBallotCount} BALLOTS · ${report.averageAgreementPct}% AGREEMENT · #${escapeXml(room.code)}</text>
+  <text x="64" y="152" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="50" font-weight="800">${escapeXml(truncateText(room.title, 36))}</text>
   ${rowsMarkup}
-  <rect x="64" y="472" width="1072" height="96" rx="8" fill="#2A151B" stroke="#FF3B5C" stroke-width="2"/>
-  <rect x="64" y="472" width="8" height="96" rx="2" fill="#FF3B5C"/>
-  <text x="92" y="508" fill="#FF7B8E" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()}: ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
-  <text x="92" y="544" fill="#F2F4F8" font-family="${FONT_BODY}" font-size="22" font-weight="700">${escapeXml(truncateText(hotTake?.callout ?? 'Open the board to compare ballots and vote in the fan poll.', 82))}</text>
+  <rect x="64" y="472" width="1072" height="96" rx="2" fill="#231316" stroke="#EE342C" stroke-width="2"/>
+  <rect x="64" y="472" width="8" height="96" rx="2" fill="#EE342C"/>
+  <text x="92" y="508" fill="#FF6B63" font-family="${FONT_MONO}" font-size="16" font-weight="700" letter-spacing="1.2">${escapeXml(hotTake ? `${hotTake.title.toUpperCase()}: ${hotTake.subjectName.toUpperCase()} (${hotTake.metricLabel})` : 'OFFICIAL CONSENSUS VERDICT')}</text>
+  <text x="92" y="544" fill="#F5F5F0" font-family="${FONT_BODY}" font-size="22" font-weight="700">${escapeXml(truncateText(hotTake?.callout ?? 'Open the board to compare ballots and vote in the fan poll.', 82))}</text>
 </svg>`;
 }
 

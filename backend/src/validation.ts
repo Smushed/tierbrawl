@@ -27,6 +27,7 @@ export const tierItemInputSchema = z.object({
   subtitle: z.string().trim().max(60).optional(),
   imageUrl: z.string().trim().max(30_000).optional(),
   imageFit: z.enum(['cover', 'contain']).optional(),
+  hideLabel: z.boolean().optional(),
 });
 
 export const createRoomSchema = z

@@ -46,14 +46,20 @@ export interface ItemTileProps {
   isDragging?: boolean;
   labelMode?: TileLabelMode;
   boardMode?: 'visual' | 'text';
+  editorialArt?: boolean;
+  tileContext?: 'board' | 'tray';
   scoreLabel?: string | null;
   badge?: ConsensusBadge | null;
   diffLabel?: string | null;
   diffKind?: 'hot' | 'match' | 'neutral' | 'custom';
   onClick?: () => void;
+  onQuickRemove?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
   ariaLabel?: string;
+  dragRef?: React.Ref<HTMLElement>;
+  dragStyle?: React.CSSProperties;
+  dragProps?: React.HTMLAttributes<HTMLButtonElement>;
 }
 
 export function ItemTile({
@@ -64,14 +70,20 @@ export function ItemTile({
   isDragging = false,
   labelMode = 'scrim',
   boardMode = 'visual',
+  editorialArt = false,
+  tileContext = 'board',
   scoreLabel,
   badge,
   diffLabel,
   diffKind = 'neutral',
   onClick,
+  onQuickRemove,
   onDragStart,
   onDragEnd,
   ariaLabel,
+  dragRef,
+  dragStyle,
+  dragProps,
 }: ItemTileProps) {
   const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
@@ -83,13 +95,17 @@ export function ItemTile({
     item.imageUrl &&
       (item.imageUrl.startsWith('/') ||
         item.imageUrl.startsWith('https://upload.wikimedia.org/') ||
-        item.imageUrl.startsWith('https://thumb.wikimedia.org/'))
+        item.imageUrl.startsWith('https://thumb.wikimedia.org/') ||
+        item.imageUrl.startsWith('https://images.pexels.com/') ||
+        item.imageUrl.startsWith('https://api.openverse.org/'))
   );
 
   const palette = hashTilePalette(item.name);
   const isPureTextLandscape = !showImage && boardMode === 'text';
   const fitMode = item.imageFit ?? 'cover';
   const cornerMetric = diffLabel ?? compactScoreText(scoreLabel);
+  const hasHideLabel = 'hideLabel' in item && Boolean(item.hideLabel);
+  const showNameplate = labelMode !== 'off' && !hasHideLabel && !editorialArt;
 
   const tooltipTitle = [
     item.name,
@@ -103,9 +119,12 @@ export function ItemTile({
   const statusClasses = [
     'item-tile',
     showImage ? 'is-visual-tile' : isPureTextLandscape ? 'is-text-card' : 'is-poster-card',
+    tileContext === 'tray' ? 'is-tray-tile' : '',
+    showImage ? (showNameplate ? 'has-nameplate' : 'is-art-only') : '',
+    onQuickRemove ? 'has-quick-remove' : '',
     selected ? 'is-selected' : '',
     compact ? 'is-compact' : '',
-    isDragging ? 'is-dragging' : '',
+    isDragging ? 'is-dragging is-dragging-source' : '',
     labelMode === 'hover' ? 'labels-hover' : labelMode === 'off' ? 'labels-off' : 'labels-scrim',
     badge === 'WARZONE'
       ? 'is-warzone'
@@ -118,11 +137,46 @@ export function ItemTile({
     .filter(Boolean)
     .join(' ');
 
-  if (showImage) {
+  const quickRemoveButton = onQuickRemove ? (
+    <button
+      type="button"
+      className="tile-quick-remove"
+      aria-label={`Remove ${item.name}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onQuickRemove();
+      }}
+    >
+      ×
+    </button>
+  ) : null;
+
+  const wrapWithQuickRemove = (tileButton: React.ReactElement) => {
+    if (!quickRemoveButton) return tileButton;
     return (
+      <div
+        ref={dragRef as React.Ref<HTMLDivElement>}
+        className={`item-tile-slot ${tileContext === 'tray' ? 'is-tray-slot' : ''} ${
+          isDragging ? 'is-dragging-source' : ''
+        }`}
+        style={dragStyle}
+      >
+        {tileButton}
+        {quickRemoveButton}
+      </div>
+    );
+  };
+
+  if (showImage) {
+    return wrapWithQuickRemove(
       <button
+        ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
+        {...dragProps}
         type="button"
         className={statusClasses}
+        style={quickRemoveButton ? undefined : dragStyle}
         draggable={draggable}
         onClick={onClick}
         onDragStart={onDragStart}
@@ -142,47 +196,51 @@ export function ItemTile({
             crossOrigin={useCorsAnonymous ? 'anonymous' : undefined}
             onError={() => setImgFailed(true)}
           />
+
+          {/* Corner micro-badges pinned inside tile-art-frame */}
+          {badge === 'WARZONE' && (
+            <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
+              <Flame size={10} aria-hidden="true" />
+              <span>WAR</span>
+            </span>
+          )}
+          {badge === 'UNANIMOUS' && (
+            <span className="tile-corner-tl is-unanimous" title="Unanimous lock">
+              <Lock size={10} aria-hidden="true" />
+            </span>
+          )}
+
+          {cornerMetric && (
+            <span
+              className={`tile-corner-tr ${
+                diffLabel ? `is-diff-${diffKind}` : 'is-score'
+              }`}
+            >
+              {cornerMetric}
+            </span>
+          )}
         </div>
 
-        {/* Strict 2-Corner Micro-Badge Zoning */}
-        {badge === 'WARZONE' && (
-          <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
-            <Flame size={10} aria-hidden="true" />
-            <span>WAR</span>
+        {showNameplate && (
+          <span className="tile-nameplate">
+            <span className="tile-nameplate-text">{item.name}</span>
           </span>
         )}
-        {badge === 'UNANIMOUS' && (
-          <span className="tile-corner-tl is-unanimous" title="Unanimous lock">
-            <Lock size={10} aria-hidden="true" />
-          </span>
-        )}
-
-        {cornerMetric && (
-          <span
-            className={`tile-corner-tr ${
-              diffLabel ? `is-diff-${diffKind}` : 'is-score'
-            }`}
-          >
-            {cornerMetric}
-          </span>
-        )}
-
-        {/* Caption Overlay (Scrim by default; hover-reveal or hidden in Hover/Off modes, zero CLS) */}
-        <span className="tile-caption-scrim">
-          <span className="tile-caption-text">{item.name}</span>
-        </span>
       </button>
     );
   }
 
   // MODE A: Mixed board square typographic poster card (exact grid alignment with image tiles, zero monograms!)
   if (!isPureTextLandscape) {
-    return (
+    return wrapWithQuickRemove(
       <button
+        ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
+        {...dragProps}
         type="button"
         className={`${statusClasses} ${getTextSizeClass(item.name)}`}
         style={
           {
+            ...(quickRemoveButton ? {} : (dragStyle ?? {})),
             '--tile-jewel-bg': palette.bg,
             '--tile-jewel-accent': palette.accent,
           } as React.CSSProperties
@@ -223,11 +281,18 @@ export function ItemTile({
   }
 
   // MODE B: 100% Text Board: Clean landscape editorial card with top accent strip (no 2-letter monograms!)
-  return (
+  return wrapWithQuickRemove(
     <button
+      ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
+      {...dragProps}
       type="button"
       className={statusClasses}
-      style={{ '--tile-jewel-accent': palette.accent } as React.CSSProperties}
+      style={
+        {
+          ...(quickRemoveButton ? {} : (dragStyle ?? {})),
+          '--tile-jewel-accent': palette.accent,
+        } as React.CSSProperties
+      }
       draggable={draggable}
       onClick={onClick}
       onDragStart={onDragStart}

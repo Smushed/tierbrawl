@@ -1,21 +1,62 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Flame, Shuffle, Users } from 'lucide-react';
+import { ArrowRight, Play, Plus, Shuffle, Users } from 'lucide-react';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
-import type { RoomListItem, SuggestionCategory } from '../../../shared/types';
+import type { RoomListItem, StarterPack, SuggestionCategory } from '../../../shared/types';
 import { AdSlot } from '../components/AdSlot';
+import { QuickHostModal } from '../components/QuickHostModal';
 import { StarterPackCard } from '../components/StarterPackCard';
 import { api, sendTelemetry } from '../lib/api';
-import { getFeaturedHomePacks, pickRandomPack } from '../lib/packHints';
+import { CATEGORY_COVER_ART, getFeaturedHomePacks, pickRandomPack } from '../lib/packHints';
 
 const HOME_TABS: ReadonlyArray<SuggestionCategory | 'All'> = ['All', ...SUGGESTION_CATEGORIES];
+
+const ALL_MOSAIC_ARTS = SUGGESTION_CATEGORIES.slice(0, 4).map((cat) => CATEGORY_COVER_ART[cat]);
+
+interface HeroPreviewRow {
+  tier: string;
+  bg: string;
+  fg: string;
+  tiles: Array<{ lookupName: string; shortName: string }>;
+  flag?: { label: string; tone: 'gold' | 'crimson' };
+}
+
+const HERO_PREVIEW_ROWS: readonly HeroPreviewRow[] = [
+  {
+    tier: 'S',
+    bg: '#EE342C',
+    fg: '#FFFFFF',
+    tiles: [
+      { lookupName: 'Chick-fil-A', shortName: 'Chick-fil-A' },
+      { lookupName: 'In-N-Out Burger', shortName: 'In-N-Out' },
+    ],
+    flag: { label: 'CFA 6/6', tone: 'gold' },
+  },
+  {
+    tier: 'A',
+    bg: '#FF7A1A',
+    fg: '#0A0A0C',
+    tiles: [
+      { lookupName: "Culver's", shortName: "Culver's" },
+      { lookupName: 'Popeyes', shortName: 'Popeyes' },
+    ],
+    flag: { label: 'SPLIT', tone: 'crimson' },
+  },
+  {
+    tier: 'F',
+    bg: '#525260',
+    fg: '#F5F5F0',
+    tiles: [{ lookupName: 'Subway', shortName: 'Subway' }],
+  },
+];
 
 export function HomePage() {
   const navigate = useNavigate();
   const [joinCode, setJoinCode] = useState('');
   const [activeCategory, setActiveCategory] = useState<SuggestionCategory | 'All'>('All');
   const [publicRooms, setPublicRooms] = useState<RoomListItem[]>([]);
+  const [hostPack, setHostPack] = useState<StarterPack | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const spotlight = useMemo(() => getDailySpotlight(), []);
@@ -29,6 +70,11 @@ export function HomePage() {
     }
     return byName;
   }, []);
+
+  const spotlightThumbs = useMemo(
+    () => spotlight.pack.items.filter((it) => Boolean(it.imageUrl)).slice(0, 3),
+    [spotlight.pack.items]
+  );
 
   // All tab: 6 balanced cross-category flagship packs (excluding today's Daily Debate).
   // Category tabs: all packs in that category so nothing is ever split or hidden.
@@ -87,35 +133,35 @@ export function HomePage() {
 
   return (
     <div className="home-flow">
-      {/* Hero: Punchy War-Room Headline + Clean Highlighted Preview Board */}
+      {/* Hero: Punchy War-Room Headline + Arcade Below-Art Revealed Board Preview */}
       <section className="hero-band">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <h1 className="hero-title">
-              Lock your picks in secret.
-              <br />
-              Expose the worst takes.
-            </h1>
+            <h1 className="hero-title">Tier Lists With Friends.</h1>
+            <p className="hero-sub">
+              Rank in secret. Reveal at once. Expose the worst takes.
+            </p>
 
             <div className="hero-cta-row">
-              <Link to="/create" className="btn btn-primary btn-lg">
+              <Link to="/packs" className="btn btn-primary btn-lg">
                 <span>Start a Room</span>
-                <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </Link>
               <Link to={`/solo/${spotlight.pack.slug}`} className="hero-alt-link">
-                <span>or play solo</span>
-                <ArrowRight size={15} aria-hidden="true" />
+                Play Solo
               </Link>
             </div>
 
             <form className="hero-join-strip" onSubmit={handleCodeJoin}>
               <label htmlFor="hero-code-input" className="hero-join-label">
-                Join code
+                <span className="sr-only">Join </span>CODE
               </label>
               <div className="hero-join-controls">
                 <input
                   id="hero-code-input"
                   type="text"
+                  inputMode="text"
+                  autoCapitalize="characters"
                   maxLength={8}
                   placeholder="K7M9P2"
                   value={joinCode}
@@ -125,194 +171,114 @@ export function HomePage() {
                 />
                 <button
                   type="submit"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-secondary btn-sm"
                   disabled={joinCode.trim().length < 4}
                 >
-                  <span>Join</span>
-                  <ArrowRight size={14} aria-hidden="true" />
+                  Join
                 </button>
               </div>
             </form>
           </div>
 
-          {/* Highlighted Revealed Board Preview */}
-          <div className="hero-verdict" aria-label="Example revealed tier list">
+          {/* Compact Subordinated Revealed Board Preview */}
+          <figure className="hero-verdict">
+            <figcaption className="sr-only">
+              Example revealed Fast Food Chains tier list
+            </figcaption>
             <div className="verdict-chrome">
               <span className="verdict-room-id">Fast Food Chains</span>
-              <span className="verdict-status">6/6 players locked</span>
+              <div className="verdict-chrome-meta">
+                <span className="verdict-status">6/6 locked</span>
+                <Link to="/solo/fast-food-chains" className="verdict-rank-link">
+                  <span>
+                    Rank this<span className="sr-only">: Fast Food Chains</span>
+                  </span>
+                  <ArrowRight size={12} strokeWidth={2.2} aria-hidden="true" />
+                </Link>
+              </div>
             </div>
 
             <div className="mini-tier-stack">
-              <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#D92D42', color: '#FFFFFF' }}>
-                  S
-                </span>
-                <div className="mini-pills">
-                  <span className="mini-item is-lock">
-                    {heroArt.get('Chick-fil-A') && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get('Chick-fil-A')?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get('Chick-fil-A')!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Chick-fil-A</span> <strong>UNANIMOUS</strong>
+              {HERO_PREVIEW_ROWS.map((row) => (
+                <div key={row.tier} className="mini-tier-row">
+                  <span className="mini-stamp" style={{ background: row.bg, color: row.fg }}>
+                    {row.tier}
                   </span>
-                  <span className="mini-item">
-                    {heroArt.get('In-N-Out Burger') && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get('In-N-Out Burger')?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get('In-N-Out Burger')!.url} alt="" />
-                      </span>
+                  <div className="hero-preview-tiles">
+                    {row.tiles.map(({ lookupName, shortName }) => {
+                      const art = heroArt.get(lookupName);
+                      return (
+                        <div key={lookupName} className="hero-preview-tile">
+                          {art && (
+                            <span
+                              className={`hero-preview-art ${art.fit === 'contain' ? 'is-fit-contain' : ''}`}
+                            >
+                              <img src={art.url} alt="" decoding="async" />
+                            </span>
+                          )}
+                          <span className="hero-preview-name">{shortName}</span>
+                        </div>
+                      );
+                    })}
+                    {row.flag && (
+                      <span className={`hero-row-flag is-${row.flag.tone}`}>{row.flag.label}</span>
                     )}
-                    <span>In-N-Out</span> <em>4.8/5</em>
-                  </span>
+                  </div>
                 </div>
-              </div>
-              <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#F97316', color: '#0B0D12' }}>
-                  A
-                </span>
-                <div className="mini-pills">
-                  <span className="mini-item">
-                    {heroArt.get("Culver's") && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get("Culver's")?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get("Culver's")!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Culver&apos;s</span> <em>4.3/5</em>
-                  </span>
-                  <span className="mini-item">
-                    {heroArt.get('Popeyes') && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get('Popeyes')?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get('Popeyes')!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Popeyes</span> <em>3.8/5</em>
-                  </span>
-                </div>
-              </div>
-              <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#F5C518', color: '#0B0D12' }}>
-                  B
-                </span>
-                <div className="mini-pills">
-                  <span className="mini-item is-warzone">
-                    {heroArt.get('Taco Bell') && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get('Taco Bell')?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get('Taco Bell')!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Taco Bell</span> <strong>WAR ZONE</strong>
-                  </span>
-                  <span className="mini-item">
-                    {heroArt.get("Wendy's") && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get("Wendy's")?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get("Wendy's")!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Wendy&apos;s</span> <em>3.0/5</em>
-                  </span>
-                </div>
-              </div>
-              <div className="mini-tier-row">
-                <span className="mini-stamp" style={{ background: '#475063', color: '#F5F7FB' }}>
-                  F
-                </span>
-                <div className="mini-pills">
-                  <span className="mini-item is-lock">
-                    {heroArt.get('Subway') && (
-                      <span
-                        className={`mini-thumb ${
-                          heroArt.get('Subway')?.fit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
-                      >
-                        <img src={heroArt.get('Subway')!.url} alt="" />
-                      </span>
-                    )}
-                    <span>Subway</span> <em>0.4/5</em>
-                  </span>
-                </div>
-              </div>
+              ))}
             </div>
 
             <div className="verdict-callout">
-              <span className="verdict-callout-label">
-                <Flame size={13} aria-hidden="true" /> WILDEST TAKE · F VS S-TIER
-              </span>
               <p>
-                <strong>@Jordan</strong> put <strong>In-N-Out</strong> in F. The room went S.
+                <strong>@Jordan</strong> put <strong>In-N-Out</strong> in F · Room consensus S
               </p>
             </div>
-          </div>
+          </figure>
         </div>
       </section>
 
-      {/* Full-Bleed Obsidian Band: Daily Debate (rotates across all 30 packs) */}
+      {/* Daily Debate Band */}
       <section className="spotlight-band" aria-label="Daily debate spotlight">
         <div className="container spotlight-inner">
-          <div className="spotlight-left">
-            <span className="spotlight-kicker">
-              DAILY DEBATE · {spotlight.dateKey} · {spotlight.pack.category.toUpperCase()} ·{' '}
-              {spotlight.pack.items.length} ITEMS
-            </span>
-            <h2 className="spotlight-title">{spotlight.pack.title}</h2>
-            <div className="spotlight-sample-items">
-              {spotlight.pack.items.slice(0, 6).map((it) => (
-                <span key={it.id} className="sample-chip has-thumb">
-                  {it.imageUrl && (
-                    <span
-                      className={`sample-chip-thumb ${it.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
-                    >
-                      <img src={it.imageUrl} alt="" loading="lazy" />
-                    </span>
-                  )}
-                  <span>{it.name}</span>
-                </span>
-              ))}
-              <span className="sample-chip is-more">
-                +{spotlight.pack.items.length - 6} more
+          <div className="spotlight-lead">
+            {spotlightThumbs.length > 0 && (
+              <div className="spotlight-thumbs" aria-hidden="true">
+                {spotlightThumbs.map((it) => (
+                  <span
+                    key={it.id}
+                    className={`spotlight-thumb ${it.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                  >
+                    <img src={it.imageUrl} alt="" loading="lazy" decoding="async" />
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="spotlight-copy">
+              <span className="spotlight-eyebrow">
+                Today&apos;s Board · {spotlight.pack.items.length} contenders
               </span>
+              <h2 className="spotlight-title">{spotlight.pack.title}</h2>
             </div>
           </div>
+
           <div className="spotlight-actions">
-            <Link
-              to={`/create?pack=${encodeURIComponent(spotlight.pack.id)}`}
-              className="btn btn-primary btn-lg"
+            <Link to={`/solo/${spotlight.pack.slug}`} className="btn btn-secondary">
+              <Play size={14} strokeWidth={2.3} aria-hidden="true" />
+              <span>Play Solo</span>
+            </Link>
+            <button
+              type="button"
+              className="btn btn-host-framed"
+              onClick={() => setHostPack(spotlight.pack)}
             >
-              <span>Host This Board</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-            <Link to={`/solo/${spotlight.pack.slug}`} className="spotlight-solo-link">
-              <span>Play solo vs. crowd</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </Link>
+              <Users size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Host Room</span>
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Unified Packs Catalog (All 30 Curated Packs as Cards with Category Filters) */}
+      {/* Unified Packs Catalog with Visual Category Cards */}
       <section className="home-section">
         <div className="container">
           <div className="section-head-row packs-home-top">
@@ -322,6 +288,10 @@ export function HomePage() {
                 <Shuffle size={13} aria-hidden="true" />
                 <span>Play Random</span>
               </button>
+              <Link to="/create?custom=1" className="inline-shuffle-btn">
+                <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
+                <span>Custom Board</span>
+              </Link>
             </div>
             <Link to="/packs" className="section-text-link">
               <span>All {STARTER_PACKS.length} packs</span>
@@ -330,7 +300,7 @@ export function HomePage() {
           </div>
 
           <div
-            className="category-tabs-rail"
+            className="cat-card-tabs"
             role="tablist"
             aria-label="Filter packs by category"
           >
@@ -346,11 +316,30 @@ export function HomePage() {
                   role="tab"
                   tabIndex={isSelected ? 0 : -1}
                   aria-selected={isSelected}
-                  className={`cat-tab ${isSelected ? 'is-active' : ''}`}
+                  className={`cat-card-tab ${isSelected ? 'is-active' : ''}`}
                   onClick={() => selectCategoryTab(cat, idx)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
-                  {cat}
+                  {cat === 'All' ? (
+                    <span className="cat-card-mosaic" aria-hidden="true">
+                      {ALL_MOSAIC_ARTS.map((art) => (
+                        <img key={art.url} src={art.url} alt="" loading="eager" decoding="async" />
+                      ))}
+                    </span>
+                  ) : (
+                    <span
+                      className={`cat-card-thumb ${CATEGORY_COVER_ART[cat].fit === 'contain' ? 'is-fit-contain' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <img
+                        src={CATEGORY_COVER_ART[cat].url}
+                        alt=""
+                        loading="eager"
+                        decoding="async"
+                      />
+                    </span>
+                  )}
+                  <span className="cat-card-label">{cat}</span>
                 </button>
               );
             })}
@@ -358,7 +347,7 @@ export function HomePage() {
 
           <div className="packs-grid" id="home-packs-grid">
             {visiblePacks.map((pack) => (
-              <StarterPackCard key={pack.id} pack={pack} />
+              <StarterPackCard key={pack.id} pack={pack} onHostPack={setHostPack} />
             ))}
           </div>
 
@@ -391,7 +380,7 @@ export function HomePage() {
               {publicRooms.slice(0, 6).map((room) => (
                 <Link key={room.code} to={`/r/${room.code}`} className="board-summary-card">
                   <div className="board-summary-top">
-                    <span className="pill pill-ink">REVEALED</span>
+                    <span className="board-status-tag">REVEALED</span>
                     <span className="mono-dim">#{room.code}</span>
                   </div>
                   <h3>{room.title}</h3>
@@ -407,6 +396,12 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+      <QuickHostModal
+        open={Boolean(hostPack)}
+        pack={hostPack}
+        onClose={() => setHostPack(null)}
+      />
     </div>
   );
 }

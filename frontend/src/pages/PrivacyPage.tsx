@@ -49,7 +49,6 @@ export function PrivacyPage() {
 
   return (
     <div className="container page-pad legal-page">
-      <span className="eyebrow-tag">PLAIN-ENGLISH PRIVACY &amp; DATA TRANSPARENCY</span>
       <h1 className="page-title">Privacy Policy &amp; Your Privacy Choices</h1>
       <p className="legal-updated">Effective Date: November 28, 2026</p>
 

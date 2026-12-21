@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
 import { getDailySpotlight } from '../../../shared/suggestions';
 import { useAuth } from '../lib/authContext';
 
@@ -72,22 +71,16 @@ export function AdSlot({ variant, placement }: AdSlotProps) {
         />
       ) : (
         <div className="house-sponsor">
-          <div className="house-sponsor-copy">
-            <span className="house-sponsor-kicker">
-              {showCustomBuilder ? 'CUSTOM BOARD' : 'SOLO BENCHMARK'}
-            </span>
-            <strong className="house-sponsor-headline">
-              {showCustomBuilder
-                ? 'Paste any list to rank inside jokes, coworkers, or group-chat chaos.'
-                : 'See how far your taste drifts from the global crowd.'}
-            </strong>
-          </div>
+          <strong className="house-sponsor-headline">
+            {showCustomBuilder
+              ? 'Build a custom board in seconds.'
+              : 'Rank solo against the crowd.'}
+          </strong>
           <Link
             to={showCustomBuilder ? '/create?custom=1' : dailySoloHref}
-            className="btn btn-primary btn-sm house-sponsor-cta"
+            className="btn btn-secondary btn-sm house-sponsor-cta"
           >
-            <span>{showCustomBuilder ? 'Build Custom Board' : 'Play Solo'}</span>
-            <ArrowRight size={14} aria-hidden="true" />
+            {showCustomBuilder ? 'Custom Board' : 'Play Solo'}
           </Link>
         </div>
       )}

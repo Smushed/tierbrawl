@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 export function TermsPage() {
   return (
     <div className="container page-pad legal-page">
-      <span className="eyebrow-tag">PLAIN-ENGLISH TERMS OF SERVICE</span>
       <h1 className="page-title">Tier Brawl Terms of Service</h1>
       <p className="legal-updated">Effective Date: November 28, 2026</p>
 

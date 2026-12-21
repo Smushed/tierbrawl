@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   closestCenter,
   DndContext,
@@ -27,7 +27,6 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   ChevronLeft,
   ChevronRight,
-  Keyboard,
   Redo2,
   RotateCcw,
   SkipForward,
@@ -43,7 +42,7 @@ import {
 import { useTileLabelMode, type TileLabelMode } from '../lib/useTileLabelMode';
 import { ItemTile } from './ItemTile';
 
-interface TierBoardRankingProps {
+export interface TierBoardRankingProps {
   items: TierItem[];
   tiers: TierConfig[];
   placements: BallotPlacements;
@@ -58,6 +57,22 @@ interface TierBoardRankingProps {
   dockSecondaryAction?: React.ReactNode;
   /** Optional custom completion headline in the mobile dock */
   dockCompleteTitle?: string;
+  /** Suppresses tile nameplates for editorial packs whose artwork already prints the title */
+  editorialArt?: boolean;
+  /** Keeps the S-F board & unranked tray visible even when items.length === 0 */
+  allowEmptyBoard?: boolean;
+  /** Makes tier stamps clickable buttons for inline tier customization */
+  onClickTierStamp?: (tierKey: TierKey) => void;
+  /** Optional slot rendered at the top of the unranked tray */
+  unrankedHeaderSlot?: React.ReactNode;
+  /** Optional slot rendered at the bottom of the unranked tray */
+  unrankedFooterSlot?: React.ReactNode;
+  /** Enables per-tile quick-remove button (×) on board & tray tiles */
+  onRemoveItem?: (itemId: string) => void;
+  /** Optional contextual action bar rendered inside the tray for the selected item */
+  selectedItemActions?: (item: TierItem) => React.ReactNode;
+  /** Suppresses the mobile fixed quick-tier dock (e.g., on /create where the mobile action bar owns bottom: 0) */
+  hideMobileDock?: boolean;
 }
 
 interface HistorySnapshot {
@@ -101,6 +116,9 @@ interface SortableTileProps {
   compact: boolean;
   boardMode: 'visual' | 'text';
   labelMode: TileLabelMode;
+  editorialArt: boolean;
+  tileContext: 'board' | 'tray';
+  onQuickRemove?: () => void;
   onSelect: () => void;
 }
 
@@ -111,6 +129,9 @@ function SortableTile({
   compact,
   boardMode,
   labelMode,
+  editorialArt,
+  tileContext,
+  onQuickRemove,
   onSelect,
 }: SortableTileProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -118,29 +139,34 @@ function SortableTile({
     disabled,
   });
 
+  const { role: _dndRole, tabIndex: _dndTabIndex, ...safeAttributes } = attributes;
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`sortable-tile-wrap ${isDragging ? 'is-dragging-source' : ''}`}
-      {...attributes}
-      {...listeners}
-    >
-      <ItemTile
-        item={item}
-        selected={selected}
-        isDragging={isDragging}
-        compact={compact}
-        boardMode={boardMode}
-        labelMode={labelMode}
-        onClick={onSelect}
-      />
-    </div>
+    <ItemTile
+      item={item}
+      selected={selected}
+      isDragging={isDragging}
+      compact={compact}
+      boardMode={boardMode}
+      labelMode={labelMode}
+      editorialArt={editorialArt}
+      tileContext={tileContext}
+      onQuickRemove={onQuickRemove}
+      onClick={onSelect}
+      dragRef={setNodeRef}
+      dragStyle={style}
+      dragProps={
+        {
+          ...safeAttributes,
+          ...listeners,
+        } as React.HTMLAttributes<HTMLButtonElement>
+      }
+    />
   );
 }
 
@@ -153,6 +179,10 @@ interface DroppableTierRowProps {
   compact: boolean;
   boardMode: 'visual' | 'text';
   labelMode: TileLabelMode;
+  editorialArt: boolean;
+  showEmptyHint: boolean;
+  onClickTierStamp?: (tierKey: TierKey) => void;
+  onRemoveItem?: (itemId: string) => void;
   onSelectItem: (id: string) => void;
 }
 
@@ -165,6 +195,10 @@ function DroppableTierRow({
   compact,
   boardMode,
   labelMode,
+  editorialArt,
+  showEmptyHint,
+  onClickTierStamp,
+  onRemoveItem,
   onSelectItem,
 }: DroppableTierRowProps) {
   const { setNodeRef } = useDroppable({
@@ -175,17 +209,32 @@ function DroppableTierRow({
   return (
     <div
       ref={setNodeRef}
-      className={`tier-row ${isOver ? 'is-drag-over' : ''}`}
+      className={`tier-row ${rowItems.length === 0 ? 'is-empty-row' : ''} ${
+        isOver ? 'is-drag-over' : ''
+      }`}
       data-tier-row={tier.key}
       style={{ '--row-tier-color': tier.color } as React.CSSProperties}
     >
-      <div
-        className="tier-stamp"
-        style={{ backgroundColor: tier.color, color: tier.textColor }}
-      >
-        <span className="tier-letter">{tier.label}</span>
-        {tier.subtitle && <span className="tier-sub">{tier.subtitle}</span>}
-      </div>
+      {onClickTierStamp ? (
+        <button
+          type="button"
+          className="tier-stamp is-editable"
+          style={{ backgroundColor: tier.color, color: tier.textColor }}
+          onClick={() => onClickTierStamp(tier.key)}
+          aria-label={`Edit ${tier.label} tier`}
+        >
+          <span className="tier-letter">{tier.label}</span>
+          {tier.subtitle && <span className="tier-sub">{tier.subtitle}</span>}
+        </button>
+      ) : (
+        <div
+          className="tier-stamp"
+          style={{ backgroundColor: tier.color, color: tier.textColor }}
+        >
+          <span className="tier-letter">{tier.label}</span>
+          {tier.subtitle && <span className="tier-sub">{tier.subtitle}</span>}
+        </div>
+      )}
 
       <div className="tier-dropzone">
         <SortableContext
@@ -193,16 +242,12 @@ function DroppableTierRow({
           strategy={rectSortingStrategy}
         >
           {rowItems.length === 0 ? (
-            <span className="tier-empty-hint">
-              {locked ? (
-                '-'
-              ) : (
-                <>
-                  <span className="hint-pointer-fine">Drop tiles here or press {tier.key}</span>
-                  <span className="hint-pointer-coarse">Drag tiles here or tap {tier.label} below</span>
-                </>
-              )}
-            </span>
+            showEmptyHint ? (
+              <span className="tier-empty-hint">
+                <span className="hint-pointer-fine">Drop tiles here or press {tier.key}</span>
+                <span className="hint-pointer-coarse">Drag tiles here or tap {tier.label} below</span>
+              </span>
+            ) : null
           ) : (
             rowItems.map((item) => (
               <SortableTile
@@ -213,6 +258,9 @@ function DroppableTierRow({
                 compact={compact}
                 boardMode={boardMode}
                 labelMode={labelMode}
+                editorialArt={editorialArt}
+                tileContext="board"
+                onQuickRemove={onRemoveItem ? () => onRemoveItem(item.id) : undefined}
                 onSelect={() => {
                   if (!locked) onSelectItem(item.id);
                 }}
@@ -233,6 +281,11 @@ interface DroppableUnrankedTrayProps {
   compact: boolean;
   boardMode: 'visual' | 'text';
   labelMode: TileLabelMode;
+  editorialArt: boolean;
+  unrankedHeaderSlot?: React.ReactNode;
+  unrankedFooterSlot?: React.ReactNode;
+  selectedActionNode?: React.ReactNode;
+  onRemoveItem?: (itemId: string) => void;
   onSelectItem: (id: string) => void;
 }
 
@@ -244,6 +297,11 @@ function DroppableUnrankedTray({
   compact,
   boardMode,
   labelMode,
+  editorialArt,
+  unrankedHeaderSlot,
+  unrankedFooterSlot,
+  selectedActionNode,
+  onRemoveItem,
   onSelectItem,
 }: DroppableUnrankedTrayProps) {
   const { setNodeRef } = useDroppable({
@@ -261,12 +319,11 @@ function DroppableUnrankedTray({
     >
       <div className="unranked-header">
         <h2>Unranked ({unrankedItems.length})</h2>
-        <span>
-          {unrankedItems.length === 0
-            ? 'All contenders placed'
-            : 'Drag onto any tier above or select & press S–F'}
-        </span>
       </div>
+
+      {unrankedHeaderSlot && (
+        <div className="unranked-header-slot">{unrankedHeaderSlot}</div>
+      )}
 
       {unrankedItems.length > 0 && (
         <div className="unranked-grid">
@@ -283,6 +340,9 @@ function DroppableUnrankedTray({
                 compact={compact}
                 boardMode={boardMode}
                 labelMode={labelMode}
+                editorialArt={editorialArt}
+                tileContext="tray"
+                onQuickRemove={onRemoveItem ? () => onRemoveItem(item.id) : undefined}
                 onSelect={() => {
                   if (!locked) onSelectItem(item.id);
                 }}
@@ -290,6 +350,14 @@ function DroppableUnrankedTray({
             ))}
           </SortableContext>
         </div>
+      )}
+
+      {selectedActionNode && (
+        <div className="unranked-selected-actions">{selectedActionNode}</div>
+      )}
+
+      {unrankedFooterSlot && (
+        <div className="unranked-footer-slot">{unrankedFooterSlot}</div>
       )}
     </section>
   );
@@ -307,6 +375,14 @@ export function TierBoardRanking({
   dockPrimaryAction,
   dockSecondaryAction,
   dockCompleteTitle = 'Ready to lock in your board?',
+  editorialArt = false,
+  allowEmptyBoard = false,
+  onClickTierStamp,
+  unrankedHeaderSlot,
+  unrankedFooterSlot,
+  onRemoveItem,
+  selectedItemActions,
+  hideMobileDock = false,
 }: TierBoardRankingProps) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
@@ -316,8 +392,12 @@ export function TierBoardRanking({
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
   const [toast, setToast] = useState<{ text: string; undoSnapshot?: HistorySnapshot } | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
-  const { labelMode, setLabelMode, cycleLabelMode } = useTileLabelMode();
+  const helpWrapRef = useRef<HTMLDivElement | null>(null);
+  const helpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const shortcutsPopoverId = useId();
+  const { labelMode, setLabelMode } = useTileLabelMode();
 
   const effectiveOrder = placementOrder ?? internalOrder;
   const updateOrder = useCallback(
@@ -351,9 +431,32 @@ export function TierBoardRanking({
     };
   }, []);
 
+  // Dismiss keyboard-shortcuts popover on outside click or Escape
+  useEffect(() => {
+    if (!shortcutsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (helpWrapRef.current && !helpWrapRef.current.contains(e.target as Node)) {
+        setShortcutsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShortcutsOpen(false);
+        helpBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [shortcutsOpen]);
+
   const hasAnyImages = useMemo(() => items.some((it) => Boolean(it.imageUrl)), [items]);
-  const boardMode: 'visual' | 'text' = hasAnyImages ? 'visual' : 'text';
-  const compact = items.length >= 28;
+  const boardMode: 'visual' | 'text' = hasAnyImages || items.length === 0 ? 'visual' : 'text';
+  const compact = items.length >= 34;
 
   const itemById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
   const tierByKey = useMemo(() => new Map(tiers.map((t) => [t.key, t])), [tiers]);
@@ -603,9 +706,9 @@ export function TierBoardRanking({
       }
 
       const upper = e.key.toUpperCase();
-      if (upper === 'L' && hasAnyImages) {
+      if (upper === 'L' && hasAnyImages && !editorialArt) {
         e.preventDefault();
-        cycleLabelMode();
+        setLabelMode(labelMode === 'off' ? 'scrim' : 'off');
         return;
       }
 
@@ -647,14 +750,16 @@ export function TierBoardRanking({
   }, [
     activeItem,
     assignTier,
-    cycleLabelMode,
+    editorialArt,
     handleRedo,
     handleSkipCurrent,
     handleStepQueue,
     handleUndo,
     hasAnyImages,
+    labelMode,
     locked,
     placements,
+    setLabelMode,
   ]);
 
   // @dnd-kit pointer, touch, and keyboard sensors
@@ -760,86 +865,153 @@ export function TierBoardRanking({
   const pct = items.length > 0 ? Math.round((placedCount / items.length) * 100) : 0;
   const draggedItem = activeDragId ? itemById.get(activeDragId) ?? null : null;
   const allPlaced = items.length > 0 && unrankedItems.length === 0;
+  const labelsVisible = labelMode !== 'off';
+  const selectedActionNode =
+    !locked && activeItem && selectedItemActions ? selectedItemActions(activeItem) : null;
+  const showUnrankedTray = Boolean(
+    unrankedHeaderSlot ||
+      unrankedFooterSlot ||
+      unrankedItems.length > 0 ||
+      allowEmptyBoard ||
+      selectedActionNode ||
+      activeDragId
+  );
+  const activeItemIndex = activeItem ? items.findIndex((it) => it.id === activeItem.id) : -1;
+  const activeHideLabel = Boolean(
+    activeItem && 'hideLabel' in activeItem && activeItem.hideLabel
+  );
 
   return (
     <div className="ranking-workspace">
-      <div className="ranking-toolbar">
-        <div className="ranking-progress-group">
-          <div className="ranking-progress-text">
-            <span className="mono-metric">
-              {placedCount}/{items.length}
-            </span>
-            <span>RANKED ({pct}%)</span>
-          </div>
-          <div className="progress-track" aria-hidden="true">
-            <div
-              className={`progress-fill ${pct >= 100 ? 'is-complete' : ''}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="ranking-toolbar-actions">
-          <span className="hotkey-hint">
-            <Keyboard size={14} aria-hidden="true" />
-            <span>Drag, or press S–F / 1–6</span>
-          </span>
-
-          {hasAnyImages && (
-            <div className="label-mode-toggle" role="group" aria-label="Tile label visibility">
-              <span className="label-mode-kicker">Labels</span>
-              {(['scrim', 'hover', 'off'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`label-mode-btn ${labelMode === m ? 'is-active' : ''}`}
-                  onClick={() => setLabelMode(m)}
-                >
-                  {m === 'scrim' ? 'Scrim' : m === 'hover' ? 'Hover' : 'Off'}
-                </button>
-              ))}
+      {items.length > 0 && (
+        <div className="ranking-toolbar">
+          <div className="ranking-progress-group">
+            <div className="ranking-progress-text">
+              <span className="mono-metric">
+                {placedCount}/{items.length}
+              </span>
+              <span>RANKED ({pct}%)</span>
             </div>
+            <div className="progress-track" aria-hidden="true">
+              <div
+                className={`progress-fill ${pct >= 100 ? 'is-complete' : ''}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+
+          {!locked && activeItem && !placements[activeItem.id] && (
+            <div className="toolbar-next-up" aria-live="polite">
+              {activeItem.imageUrl && (
+                <span
+                  className={`toolbar-next-thumb ${
+                    activeItem.imageFit === 'contain' ? 'is-fit-contain' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  <img src={activeItem.imageUrl} alt="" referrerPolicy="no-referrer" />
+                </span>
+              )}
+              <span className="toolbar-next-label">
+                <span className="toolbar-next-kicker">NEXT</span>
+                <strong className="toolbar-next-name">
+                  {activeHideLabel
+                    ? activeItemIndex >= 0
+                      ? `#${activeItemIndex + 1}`
+                      : 'Photo'
+                    : activeItem.name}
+                </strong>
+              </span>
+            </div>
+          )}
+
+          <div className="ranking-toolbar-actions">
+          <div className="toolbar-help-wrap" ref={helpWrapRef}>
+            <button
+              ref={helpBtnRef}
+              type="button"
+              className={`btn btn-ghost btn-icon toolbar-help-btn ${
+                shortcutsOpen ? 'is-active' : ''
+              }`}
+              aria-label="Keyboard shortcuts"
+              aria-expanded={shortcutsOpen}
+              aria-haspopup="true"
+              aria-controls={shortcutsPopoverId}
+              title="Keyboard shortcuts"
+              onClick={() => setShortcutsOpen((open) => !open)}
+            >
+              <span aria-hidden="true">?</span>
+            </button>
+            {shortcutsOpen && (
+              <div
+                id={shortcutsPopoverId}
+                className="toolbar-help-popover"
+                role="region"
+                aria-label="Keyboard shortcuts"
+              >
+                <span className="toolbar-help-copy">
+                  S–F / 1–6 to place · ←/→ switch · Backspace unrank · Cmd+Z undo
+                </span>
+              </div>
+            )}
+          </div>
+
+          {hasAnyImages && !editorialArt && (
+            <button
+              type="button"
+              className={`btn btn-secondary btn-xs label-toggle-btn ${
+                labelsVisible ? 'is-active' : ''
+              }`}
+              aria-pressed={labelsVisible}
+              aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+              title={labelsVisible ? 'Hide tile labels (L)' : 'Show tile labels (L)'}
+              onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
+            >
+              Aa
+            </button>
           )}
 
           {!locked && (
             <div className="ranking-history-btns">
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-icon"
                 disabled={history.length === 0}
                 onClick={handleUndo}
-                title="Undo (Ctrl+Z)"
+                aria-label="Undo"
+                title="Undo (Cmd+Z)"
               >
                 <Undo2 size={14} aria-hidden="true" />
-                <span className="hide-on-xs">Undo</span>
               </button>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-icon"
                 disabled={redoStack.length === 0}
                 onClick={handleRedo}
-                title="Redo (Ctrl+Shift+Z)"
+                aria-label="Redo"
+                title="Redo (Cmd+Shift+Z)"
               >
                 <Redo2 size={14} aria-hidden="true" />
-                <span className="sr-only">Redo</span>
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={placedCount === 0}
-                onClick={handleReset}
-                title="Reset board"
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-                <span className="hide-on-xs">Reset</span>
-              </button>
+              {placedCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon"
+                  onClick={handleReset}
+                  aria-label="Reset board"
+                  title="Reset board"
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
           {actionSlot}
         </div>
       </div>
+      )}
 
-      {/* S / A / B / C / D / F Tier Board + Sticky Desktop Unranked Pool inside @dnd-kit */}
+      {/* S / A / B / C / D / F Tier Board + Non-Sticky Unranked Pool inside @dnd-kit */}
       <DndContext
         sensors={sensors}
         collisionDetection={tierCollisionDetection}
@@ -849,7 +1021,9 @@ export function TierBoardRanking({
         onDragCancel={handleDragCancel}
       >
         <div
-          className={`tier-board ${boardMode === 'visual' ? 'is-visual-board' : 'is-text-board'}`}
+          className={`tier-board ${boardMode === 'visual' ? 'is-visual-board' : 'is-text-board'} ${
+            items.length === 0 ? 'is-empty-board' : ''
+          }`}
           aria-label="Tier board"
         >
           {tiers.map((tier) => (
@@ -863,21 +1037,34 @@ export function TierBoardRanking({
               compact={compact}
               boardMode={boardMode}
               labelMode={labelMode}
+              editorialArt={editorialArt}
+              showEmptyHint={
+                tier.key === 'S' && placedCount === 0 && items.length > 0 && !locked
+              }
+              onClickTierStamp={onClickTierStamp}
+              onRemoveItem={onRemoveItem}
               onSelectItem={setSelectedItemId}
             />
           ))}
         </div>
 
-        <DroppableUnrankedTray
-          unrankedItems={unrankedItems}
-          locked={locked}
-          isOver={overZone === 'UNRANKED'}
-          selectedItemId={activeItem?.id ?? null}
-          compact={compact}
-          boardMode={boardMode}
-          labelMode={labelMode}
-          onSelectItem={setSelectedItemId}
-        />
+        {showUnrankedTray && (
+          <DroppableUnrankedTray
+            unrankedItems={unrankedItems}
+            locked={locked}
+            isOver={overZone === 'UNRANKED'}
+            selectedItemId={activeItem?.id ?? null}
+            compact={compact}
+            boardMode={boardMode}
+            labelMode={labelMode}
+            editorialArt={editorialArt}
+            unrankedHeaderSlot={unrankedHeaderSlot}
+            unrankedFooterSlot={unrankedFooterSlot}
+            selectedActionNode={selectedActionNode}
+            onRemoveItem={onRemoveItem}
+            onSelectItem={setSelectedItemId}
+          />
+        )}
 
         <DragOverlay dropAnimation={null}>
           {draggedItem ? (
@@ -887,6 +1074,7 @@ export function TierBoardRanking({
                 compact={compact}
                 boardMode={boardMode}
                 labelMode={labelMode}
+                editorialArt={editorialArt}
               />
             </div>
           ) : null}
@@ -914,8 +1102,8 @@ export function TierBoardRanking({
         </div>
       )}
 
-      {/* Mobile & Tablet Ergonomic Rapid 1-Tap Dock (hidden on >=1024px desktop!) */}
-      {!locked && (activeItem || (allPlaced && dockPrimaryAction)) && (
+      {/* Mobile & Tablet Ergonomic Rapid 1-Tap Dock (hidden on >=1024px desktop or when hideMobileDock is set) */}
+      {!locked && !hideMobileDock && (activeItem || (allPlaced && dockPrimaryAction)) && (
         <div className="quick-tier-dock" role="region" aria-label="Quick 1-tap tier assignment bar">
           <div className="quick-dock-inner">
             {allPlaced && dockPrimaryAction && (!activeItem || placements[activeItem.id]) ? (
@@ -943,7 +1131,7 @@ export function TierBoardRanking({
                       <div
                         className={`quick-dock-thumb ${
                           activeItem.imageFit === 'contain' ? 'is-fit-contain' : ''
-                        }`}
+                        } ${activeHideLabel ? 'is-photo-only' : ''}`}
                       >
                         <img
                           src={activeItem.imageUrl}
@@ -958,7 +1146,15 @@ export function TierBoardRanking({
                           ? `IN ${placements[activeItem.id]}-TIER`
                           : `NEXT UP · ${unrankedItems.length} LEFT`}
                       </span>
-                      <strong className="quick-dock-title">{activeItem.name}</strong>
+                      {activeHideLabel ? (
+                        activeItemIndex >= 0 ? (
+                          <span className="quick-dock-title is-subtle">
+                            #{activeItemIndex + 1}
+                          </span>
+                        ) : null
+                      ) : (
+                        <strong className="quick-dock-title">{activeItem.name}</strong>
+                      )}
                     </div>
                   </div>
 

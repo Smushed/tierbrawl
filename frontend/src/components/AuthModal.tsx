@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 import { useNativeDialog } from '../lib/useNativeDialog';
 
@@ -52,10 +52,7 @@ export function AuthModal() {
     >
       <div className="dialog-header">
         <div className="dialog-title-wrap">
-          <span className="dialog-eyebrow">
-            <Lock size={13} aria-hidden="true" /> TIER BRAWL ACCOUNT
-          </span>
-          <h1 id="auth-dialog-title">Sign In to Host &amp; Save Boards</h1>
+          <h1 id="auth-dialog-title">Sign In</h1>
         </div>
         <button
           type="button"
@@ -148,8 +145,8 @@ export function AuthModal() {
         )}
 
         <p className="auth-guest-note">
-          Just joining a friend&apos;s room? No sign-in needed. Close this dialog and enter a
-          nickname directly in the room.
+          Joining a friend&apos;s room? Close this dialog to play free as a guest. By signing in you
+          agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
         </p>
       </div>
     </dialog>

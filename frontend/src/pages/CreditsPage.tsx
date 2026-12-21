@@ -91,7 +91,6 @@ export function CreditsPage() {
 
   return (
     <div className="container page-pad legal-page credits-page">
-      <span className="eyebrow-tag">LICENSING &amp; ATTRIBUTION</span>
       <h1 className="page-title">Image Credits &amp; Pack Art Attribution</h1>
       <p className="legal-updated">
         All photo and logo pack tiles are strictly free-licensed Wikimedia Commons media (Public
@@ -216,7 +215,7 @@ export function CreditsPage() {
                       </th>
                       <td>{packTitle}</td>
                       <td>
-                        <span className="credits-license-pill">{item.license}</span>
+                        <span className="credits-license-tag">{item.license}</span>
                       </td>
                       <td>{item.author || 'Tier Brawl'}</td>
                       <td>

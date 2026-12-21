@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { AppPublicConfig } from '../../shared/types.js';
 
 export interface AppConfig {
@@ -26,6 +28,11 @@ export interface AppConfig {
     leaderboardSlot: string | null;
     rectangleSlot: string | null;
   };
+  imageSearch?: {
+    pexelsApiKey: string | null;
+    openverseClientId: string | null;
+    openverseClientSecret: string | null;
+  };
   adsTxtLine: string | null;
 }
 
@@ -41,6 +48,46 @@ const CLOUD_RUNTIME_ENV_KEYS = [
 
 function cleanEnv(name: string): string {
   return (process.env[name] ?? '').trim();
+}
+
+const LOCAL_DEV_IMAGE_ENV_KEYS = new Set([
+  'OPENVERSE_CLIENT_ID',
+  'OPENVERSE_CLIENT_SECRET',
+  'PEXELS_API_KEY',
+]);
+
+function readLocalDevImageEnvFallbacks(): Record<string, string> {
+  const out: Record<string, string> = {};
+  const candidates = ['.env.local', '.env', '.env.gcp'];
+  const roots = [process.cwd(), path.resolve(process.cwd(), '..')];
+  for (const root of roots) {
+    for (const file of candidates) {
+      const fullPath = path.join(root, file);
+      if (!fs.existsSync(fullPath)) continue;
+      try {
+        const content = fs.readFileSync(fullPath, 'utf8');
+        for (const rawLine of content.split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith('#')) continue;
+          const eq = line.indexOf('=');
+          if (eq <= 0) continue;
+          const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+          if (!LOCAL_DEV_IMAGE_ENV_KEYS.has(key) || out[key]) continue;
+          let val = line.slice(eq + 1).trim();
+          if (
+            (val.startsWith('"') && val.endsWith('"')) ||
+            (val.startsWith("'") && val.endsWith("'"))
+          ) {
+            val = val.slice(1, -1).trim();
+          }
+          if (val) out[key] = val;
+        }
+      } catch {
+        // Ignore unreadable local env files
+      }
+    }
+  }
+  return out;
 }
 
 export function isManagedCloudRuntime(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -152,6 +199,12 @@ export function loadConfig(): AppConfig {
   const adsenseLeaderboardSlot = cleanEnv('ADSENSE_LEADERBOARD_SLOT') || null;
   const adsenseRectangleSlot = cleanEnv('ADSENSE_RECTANGLE_SLOT') || null;
   const adsTxtLine = cleanEnv('ADS_TXT_LINE') || null;
+  const localDevImgEnv = !isProd && !isCloud && !isTest ? readLocalDevImageEnvFallbacks() : {};
+  const pexelsApiKey = cleanEnv('PEXELS_API_KEY') || localDevImgEnv.PEXELS_API_KEY || null;
+  const openverseClientId =
+    cleanEnv('OPENVERSE_CLIENT_ID') || localDevImgEnv.OPENVERSE_CLIENT_ID || null;
+  const openverseClientSecret =
+    cleanEnv('OPENVERSE_CLIENT_SECRET') || localDevImgEnv.OPENVERSE_CLIENT_SECRET || null;
 
   return {
     nodeEnv,
@@ -170,6 +223,11 @@ export function loadConfig(): AppConfig {
       clientId: adsenseClientId,
       leaderboardSlot: adsenseLeaderboardSlot,
       rectangleSlot: adsenseRectangleSlot,
+    },
+    imageSearch: {
+      pexelsApiKey,
+      openverseClientId,
+      openverseClientSecret,
     },
     adsTxtLine,
   };

@@ -1076,12 +1076,117 @@ test('Unified 30-pack API, promoted pack solo crowd scoring, recordVote deduplic
 
     const ogSvg = await fetch(`${srv.baseUrl}/api/og/pack/pixar-movies.svg`);
     assert.equal(ogSvg.status, 200);
-    assert.match(await ogSvg.text(), /Pixar Movies Ranked/);
+    const ogSvgText = await ogSvg.text();
+    assert.match(ogSvgText, /Pixar Movies Ranked/);
+    assert.doesNotMatch(ogSvgText, /#D9FF3F/i);
 
     const sitemap = await fetch(`${srv.baseUrl}/sitemap.xml`);
     assert.equal(sitemap.status, 200);
     assert.match(await sitemap.text(), /\/solo\/pixar-movies/);
   } finally {
     await srv.close();
+  }
+});
+
+test('Image-only uploaded items persist hideLabel: true across create, GET, and rematch', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'ArcadeHost');
+    const { res, json } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Photo Drop Board',
+        items: [
+          { name: 'Photo 1', imageUrl: TINY_PNG, hideLabel: true },
+          { name: 'Photo 2', imageUrl: TINY_PNG, hideLabel: true },
+          { name: 'Named Item', imageUrl: TINY_PNG, hideLabel: false },
+          { name: 'Plain Text' },
+        ],
+      },
+      { token: host.token }
+    );
+    assert.equal(res.status, 201);
+    const code = json.room.code as string;
+    assert.equal(json.room.items[0].hideLabel, true);
+    assert.equal(json.room.items[1].hideLabel, true);
+    assert.equal(json.room.items[2].hideLabel, undefined);
+
+    const fetched = await fetch(`${srv.baseUrl}/api/rooms/${code}`, {
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(fetched.status, 200);
+    const fetchedJson = (await fetched.json()) as { room: any };
+    assert.equal(fetchedJson.room.items[0].hideLabel, true);
+
+    const rematchRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(rematchRes.status, 201);
+    const rematchJson = (await rematchRes.json()) as { room: any };
+    assert.equal(rematchJson.room.items[0].hideLabel, true);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Home SSR SEO metadata and default OG SVG match updated hero positioning copy', async () => {
+  const srv = await startTestServer();
+  try {
+    const homeRes = await fetch(`${srv.baseUrl}/`);
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.match(homeHtml, /<title>Tier Brawl: Tier Lists With Friends/);
+    assert.match(homeHtml, /Rank in secret\. Reveal at once\. Expose the worst takes\./);
+
+    const ogSvgRes = await fetch(`${srv.baseUrl}/api/og/default.svg`);
+    assert.equal(ogSvgRes.status, 200);
+    const ogSvg = await ogSvgRes.text();
+    assert.match(ogSvg, /Tier Lists With Friends\./);
+    assert.match(ogSvg, /Rank in secret\. Reveal at once\. Expose the worst takes\./);
+
+    const ogPngRes = await fetch(`${srv.baseUrl}/api/og/default.png`);
+    assert.equal(ogPngRes.status, 200);
+    assert.equal(ogPngRes.headers.get('content-type'), 'image/png');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('GET /api/catalog/search-images supports kind and page parameters with structured pagination', async () => {
+  const prevDisable = process.env.DISABLE_WIKI_LOOKUP;
+  process.env.DISABLE_WIKI_LOOKUP = '1';
+  const srv = await startTestServer();
+  try {
+    const shortRes = await fetch(`${srv.baseUrl}/api/catalog/search-images?q=a`);
+    assert.equal(shortRes.status, 200);
+    const shortJson = (await shortRes.json()) as {
+      images: unknown[];
+      page: number;
+      hasMore: boolean;
+      total: number;
+    };
+    assert.deepEqual(shortJson, { images: [], page: 1, hasMore: false, total: 0 });
+
+    const packRes = await fetch(
+      `${srv.baseUrl}/api/catalog/search-images?q=In-N-Out&kind=all&page=1`
+    );
+    assert.equal(packRes.status, 200);
+    const packJson = (await packRes.json()) as {
+      images: Array<{ title: string; url: string; source?: string }>;
+      page: number;
+      hasMore: boolean;
+      total: number;
+    };
+    assert.equal(packJson.page, 1);
+    assert.equal(packJson.hasMore, false);
+    assert.ok(packJson.images.length >= 1);
+    assert.equal(packJson.total, packJson.images.length);
+    assert.equal(packJson.images[0]!.source, 'pack');
+  } finally {
+    await srv.close();
+    if (prevDisable === undefined) delete process.env.DISABLE_WIKI_LOOKUP;
+    else process.env.DISABLE_WIKI_LOOKUP = prevDisable;
   }
 });

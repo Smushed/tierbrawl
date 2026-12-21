@@ -47,7 +47,7 @@ env = {
     'FIREBASE_APP_ID': os.environ['FIREBASE_APP_ID'],
     'APP_ORIGIN': f"https://{os.environ.get('APP_DOMAIN') or (os.environ['GCP_PROJECT_ID'] + '.web.app')}",
 }
-for opt in ('APP_DOMAIN', 'DISCORD_CLIENT_ID', 'ADSENSE_CLIENT_ID', 'ADSENSE_LEADERBOARD_SLOT', 'ADSENSE_RECTANGLE_SLOT', 'ADS_TXT_LINE'):
+for opt in ('APP_DOMAIN', 'DISCORD_CLIENT_ID', 'OPENVERSE_CLIENT_ID', 'ADSENSE_CLIENT_ID', 'ADSENSE_LEADERBOARD_SLOT', 'ADSENSE_RECTANGLE_SLOT', 'ADS_TXT_LINE'):
     if os.environ.get(opt):
         env[opt] = os.environ[opt]
 with open(sys.argv[1], 'w') as fh:
@@ -71,6 +71,35 @@ secret_bindings+=("GUEST_COOKIE_SECRET=$(resolve_secret_version "$GUEST_COOKIE_S
 
 if [[ -n "${DISCORD_SECRET_NAME:-}" ]]; then
   secret_bindings+=("DISCORD_CLIENT_SECRET=$(resolve_secret_version "$DISCORD_SECRET_NAME" "latest")")
+fi
+
+openverse_secret_name="${OPENVERSE_SECRET_NAME:-}"
+if [[ -z "$openverse_secret_name" && -n "${OPENVERSE_CLIENT_ID:-}" && -n "${OPENVERSE_CLIENT_SECRET:-}" ]]; then
+  openverse_secret_name="tierbrawl-openverse-secret"
+fi
+
+if [[ -n "$openverse_secret_name" ]]; then
+  if [[ -n "${OPENVERSE_CLIENT_SECRET:-}" ]]; then
+    gcloud secrets describe "$openverse_secret_name" --project "$GCP_PROJECT_ID" >/dev/null 2>&1 || \
+      gcloud secrets create "$openverse_secret_name" --project "$GCP_PROJECT_ID" \
+        --replication-policy=user-managed --locations="$GCP_REGION" --quiet
+    gcloud secrets add-iam-policy-binding "$openverse_secret_name" \
+      --project "$GCP_PROJECT_ID" \
+      --member="serviceAccount:$runtime_identity" \
+      --role=roles/secretmanager.secretAccessor --condition=None --quiet >/dev/null
+    existing_hash=""
+    if existing_val="$(gcloud secrets versions access latest --secret "$openverse_secret_name" --project "$GCP_PROJECT_ID" 2>/dev/null)"; then
+      existing_hash="$(printf '%s' "$existing_val" | sha256sum | awk '{print $1}')"
+      unset existing_val
+    fi
+    desired_hash="$(printf '%s' "$OPENVERSE_CLIENT_SECRET" | sha256sum | awk '{print $1}')"
+    if [[ "$existing_hash" != "$desired_hash" ]]; then
+      echo "==> Syncing Openverse client secret to Secret Manager ($openverse_secret_name)..."
+      printf '%s' "$OPENVERSE_CLIENT_SECRET" | \
+        gcloud secrets versions add "$openverse_secret_name" --data-file=- --project "$GCP_PROJECT_ID" --quiet >/dev/null
+    fi
+  fi
+  secret_bindings+=("OPENVERSE_CLIENT_SECRET=$(resolve_secret_version "$openverse_secret_name" "latest")")
 fi
 
 joined_secrets="$(IFS=,; echo "${secret_bindings[*]}")"

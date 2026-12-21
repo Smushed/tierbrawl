@@ -4,6 +4,8 @@ import type {
   CatalogSuggestion,
   FanPollCategory,
   GroupSuggestion,
+  ImageSearchKind,
+  ImageSearchResponse,
   PackCrowdStatsDoc,
   PrivacyPreferences,
   ReactionKind,
@@ -154,7 +156,9 @@ export interface CreateRoomPayload {
   autoRevealWhenAllLocked?: boolean;
   autoRevealMinPlayers?: number;
   tiers?: TierConfig[];
-  items: Array<Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit'> & { id?: string }>;
+  items: Array<
+    Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit' | 'hideLabel'> & { id?: string }
+  >;
   clonedFromCode?: string | null;
 }
 
@@ -212,10 +216,16 @@ export const api = {
       method: 'POST',
       body: { queries },
     }),
-  searchImages: (q: string) =>
-    apiFetch<{ images: Array<{ title: string; url: string }> }>(
-      `/api/catalog/search-images?q=${encodeURIComponent(q)}`
-    ),
+  searchImages: (q: string, options?: { kind?: ImageSearchKind; page?: number }) => {
+    const params = new URLSearchParams({ q });
+    if (options?.kind && options.kind !== 'all') {
+      params.set('kind', options.kind);
+    }
+    if (options?.page && options.page > 1) {
+      params.set('page', String(options.page));
+    }
+    return apiFetch<ImageSearchResponse>(`/api/catalog/search-images?${params.toString()}`);
+  },
 
   getMyBoards: () => apiFetch<{ boards: RoomListItem[] }>('/api/my-boards'),
   getPublicRooms: () => apiFetch<{ rooms: RoomListItem[] }>('/api/rooms/public'),

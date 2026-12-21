@@ -1,25 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Check,
-  Image as ImageIcon,
-  ImagePlus,
-  ListPlus,
-  Maximize2,
-  Minimize2,
-  Palette,
-  Pencil,
-  Play,
-  Rocket,
-  RotateCcw,
-  Shuffle,
-  Sparkles,
-  Timer,
-  Trash2,
-  Upload,
-  Wand2,
-  X,
-} from 'lucide-react';
+import { Shuffle, Trash2, Upload, X } from 'lucide-react';
+import { matchCustomBoardToCatalog } from '../../../shared/consensus';
 import {
   MAX_GUEST_ROOM_INLINE_IMAGES,
   MAX_ROOM_INLINE_IMAGES,
@@ -30,6 +12,7 @@ import {
   DEFAULT_TIER_CONFIGS,
   TIER_COLOR_SWATCHES,
   TIMER_PRESETS,
+  type BallotPlacements,
   type ImageFitMode,
   type StarterPack,
   type TierConfig,
@@ -39,6 +22,8 @@ import {
 } from '../../../shared/types';
 import { ImageCropModal } from '../components/ImageCropModal';
 import { ItemAutocomplete } from '../components/ItemAutocomplete';
+import { ShareModal } from '../components/ShareModal';
+import { TierBoardRanking } from '../components/TierBoardRanking';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { pickContrastInk } from '../lib/color';
@@ -46,44 +31,82 @@ import {
   clearCreateDraft,
   getCachedWikiImages,
   loadCreateDraft,
+  loadCustomSoloBoard,
   saveCachedWikiImages,
   saveCreateDraft,
   saveCustomSoloBoard,
+  warmDraftDb,
+  type CreateRoomDraft,
+  type StoredDraftItem,
 } from '../lib/draftStore';
 import {
   compressTileImageFile,
   isSupportedImageFile,
   smartTitleFromFilename,
 } from '../lib/imageCompression';
-import { pickRandomPack } from '../lib/packHints';
+import { isEditorialPack, pickRandomPack } from '../lib/packHints';
+import { buildCustomSoloPosterInput } from '../lib/posterCanvas';
 
-interface DraftItem {
-  localId: string;
-  id?: string;
-  name: string;
-  subtitle?: string;
-  imageUrl?: string;
-  imageFit?: ImageFitMode;
-}
+type DraftItem = StoredDraftItem;
 
 const PENDING_LAUNCH_KEY = 'tb_pending_launch';
+const HOST_NAME_STORAGE_KEY = 'tb_host_name';
+const CUSTOM_SOLO_PLACEMENTS_KEY = 'tb_custom_solo_placements_v1';
 
-const JEWEL_CARD_PALETTE = [
-  { bg: '#261724', accent: '#FF4D6A' },
-  { bg: '#152336', accent: '#4C9AFF' },
-  { bg: '#142921', accent: '#2DD48F' },
-  { bg: '#292214', accent: '#F5C518' },
-  { bg: '#211833', accent: '#A78BFA' },
-  { bg: '#2B1D14', accent: '#FB923C' },
+const QUICK_PICK_PACKS = [
+  { id: 'fast-food-chains', label: 'Fast Food' },
+  { id: 'all-time-movies', label: 'Movies' },
+  { id: 'greatest-video-games', label: 'Video Games' },
+  { id: 'breakfast-foods', label: 'Breakfast' },
 ] as const;
 
-function hashName(name: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < name.length; i += 1) {
-    h ^= name.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+function readStoredHostName(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(HOST_NAME_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
   }
-  return Math.abs(h);
+}
+
+function writeStoredHostName(value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) {
+      window.localStorage.setItem(HOST_NAME_STORAGE_KEY, value);
+    } else {
+      window.localStorage.removeItem(HOST_NAME_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private-mode failures
+  }
+}
+
+function formatTimerPreset(seconds: TimerPreset): string {
+  if (seconds === 0) return 'Untimed';
+  if (seconds % 60 === 0) return `${seconds / 60}m`;
+  return `${seconds}s`;
+}
+
+function areTiersModified(tiers: readonly TierConfig[] | undefined): boolean {
+  if (!tiers || tiers.length !== DEFAULT_TIER_CONFIGS.length) return false;
+  return tiers.some((t, idx) => {
+    const def = DEFAULT_TIER_CONFIGS[idx];
+    return (
+      !def ||
+      t.label !== def.label ||
+      t.subtitle !== def.subtitle ||
+      t.color.toUpperCase() !== def.color.toUpperCase()
+    );
+  });
+}
+
+function hasMeaningfulDraftContent(draft: {
+  title: string;
+  items: readonly StoredDraftItem[];
+  tiers?: readonly TierConfig[];
+}): boolean {
+  return draft.items.length > 0 || draft.title.trim().length > 0 || areTiersModified(draft.tiers);
 }
 
 function isUnmodifiedPack(
@@ -98,19 +121,35 @@ function isUnmodifiedPack(
   });
 }
 
+function sanitizeDraftPlacements(
+  draft: CreateRoomDraft
+): { placements: BallotPlacements; placementOrder: string[] } {
+  const validLocalIds = new Set(draft.items.map((it) => it.localId));
+  const nextPlacements: BallotPlacements = {};
+  if (draft.placements && typeof draft.placements === 'object') {
+    for (const [k, v] of Object.entries(draft.placements)) {
+      if (validLocalIds.has(k)) nextPlacements[k] = v;
+    }
+  }
+  const nextOrder = Array.isArray(draft.placementOrder)
+    ? draft.placementOrder.filter((id) => validLocalIds.has(id))
+    : [];
+  return { placements: nextPlacements, placementOrder: nextOrder };
+}
+
 export function CreateRoomPage() {
-  const { user, isAuthenticated, openAuthModal } = useAuth();
+  const { isAuthenticated, openAuthModal } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [templateValue, setTemplateValue] = useState<string>('pack:fast-food-chains');
-  const [title, setTitle] = useState('Fast Food Chains');
+  const [templateValue, setTemplateValue] = useState<string>('custom');
+  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Food & Drink');
-  const [packId, setPackId] = useState<string | null>('fast-food-chains');
-  const [sourcePackId, setSourcePackId] = useState<string | null>('fast-food-chains');
+  const [category, setCategory] = useState('Custom');
+  const [packId, setPackId] = useState<string | null>(null);
+  const [sourcePackId, setSourcePackId] = useState<string | null>(null);
   const [clonedFromCode, setClonedFromCode] = useState<string | null>(null);
-  const [guestHostName, setGuestHostName] = useState('');
+  const [guestHostName, setGuestHostName] = useState<string>(() => readStoredHostName());
   const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(180);
   const [startTimerImmediately, setStartTimerImmediately] = useState(false);
   const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(false);
@@ -118,69 +157,164 @@ export function CreateRoomPage() {
   const [isPublic, setIsPublic] = useState(false);
   const [tiers, setTiers] = useState<TierConfig[]>(() => structuredClone(DEFAULT_TIER_CONFIGS));
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [placements, setPlacements] = useState<BallotPlacements>({});
+  const [placementOrder, setPlacementOrder] = useState<string[]>([]);
   const [autoPhotos, setAutoPhotos] = useState(true);
   const [draftReady, setDraftReady] = useState(false);
+  const [hasUserEdited, setHasUserEdited] = useState(false);
+  const [pendingDraftBanner, setPendingDraftBanner] = useState<CreateRoomDraft | null>(null);
+  const [dismissingDraft, setDismissingDraft] = useState(false);
 
-  // Direct-click tier popover state (replaces awkward Customize button!)
+  const hasUserEditedRef = useRef(false);
+  const loadedFromDraftRef = useRef(false);
+  const pendingSaveRef = useRef(false);
+
+  const markDirty = useCallback(() => {
+    hasUserEditedRef.current = true;
+    pendingSaveRef.current = true;
+    setHasUserEdited(true);
+    setPendingDraftBanner(null);
+  }, []);
+
+  // Direct-click tier stamp popover state
   const [editingTierKey, setEditingTierKey] = useState<TierKey | null>(null);
-  const tierWrapRef = useRef<HTMLDivElement | null>(null);
+  const tierPopoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Visual studio states
+  // Builder UI states
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [editingImageIdx, setEditingImageIdx] = useState<number | null>(null);
-  const [resolvingImages, setResolvingImages] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [isDragHovering, setIsDragHovering] = useState(false);
   const dragDepthRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const autoLaunchTriggeredRef = useRef(false);
   const resolvingEpochRef = useRef(0);
+  const autoPhotosRef = useRef(autoPhotos);
+  autoPhotosRef.current = autoPhotos;
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMsg(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const inlineImageCount = useMemo(
     () => items.filter((it) => Boolean(it.imageUrl?.startsWith('data:image/'))).length,
     [items]
   );
-  const maxInlineForSession = isAuthenticated
-    ? MAX_ROOM_INLINE_IMAGES
-    : MAX_GUEST_ROOM_INLINE_IMAGES;
 
-  const tiersModified = useMemo(
+  const tiersModified = useMemo(() => areTiersModified(tiers), [tiers]);
+
+  // Stable board items keyed by localId so renaming never breaks placements
+  const boardItems = useMemo<TierItem[]>(
     () =>
-      tiers.some((t, idx) => {
-        const def = DEFAULT_TIER_CONFIGS[idx];
-        return (
-          !def ||
-          t.label !== def.label ||
-          t.subtitle !== def.subtitle ||
-          t.color.toUpperCase() !== def.color.toUpperCase()
-        );
-      }),
-    [tiers]
+      items.map((it) => ({
+        id: it.localId,
+        name: it.name,
+        subtitle: it.subtitle,
+        imageUrl: it.imageUrl,
+        imageFit: it.imageFit,
+        hideLabel: it.hideLabel,
+      })),
+    [items]
   );
+
+  const itemIndexByLocalId = useMemo(() => {
+    const map = new Map<string, number>();
+    items.forEach((it, idx) => map.set(it.localId, idx));
+    return map;
+  }, [items]);
+
+  // Catalog matching preserves catalog `it.id` when present so Compare vs. Crowd works accurately
+  const catalogCheckItems = useMemo<TierItem[]>(
+    () =>
+      items.map((it) => ({
+        id: it.id || it.localId,
+        name: it.name,
+        subtitle: it.subtitle,
+        imageUrl: it.imageUrl,
+        imageFit: it.imageFit,
+        hideLabel: it.hideLabel,
+      })),
+    [items]
+  );
+
+  const crowdMatchCount = useMemo(() => {
+    if (catalogCheckItems.length === 0) return 0;
+    return matchCustomBoardToCatalog(catalogCheckItems, STARTER_PACKS, sourcePackId).matched.length;
+  }, [catalogCheckItems, sourcePackId]);
+
+  const customPosterInput = useMemo(() => {
+    if (boardItems.length === 0) return null;
+    const validIds = new Set(boardItems.map((it) => it.id));
+    const validPlacements: BallotPlacements = {};
+    for (const [k, v] of Object.entries(placements)) {
+      if (validIds.has(k)) validPlacements[k] = v;
+    }
+    const validOrder = placementOrder.filter((id) => validIds.has(id));
+    const placedCount = Object.keys(validPlacements).length;
+    return buildCustomSoloPosterInput({
+      title: title.trim() || 'Untitled Tier List',
+      tiers,
+      items: boardItems,
+      placements: validPlacements,
+      placementOrder: validOrder,
+      packId,
+      editorialArt: isEditorialPack(packId),
+      subtitle:
+        placedCount > 0
+          ? `${placedCount}/${boardItems.length} Ranked Contenders`
+          : `${boardItems.length} Contenders · Custom Tier List`,
+      codeOrSlug: packId ?? sourcePackId ?? 'custom',
+      sharePath: '/create',
+      footerRight: 'tierbrawl.com/create',
+    });
+  }, [boardItems, packId, placementOrder, placements, sourcePackId, tiers, title]);
 
   // Close direct-click tier popover on Escape or outside click
   useEffect(() => {
     if (!editingTierKey) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (tierWrapRef.current && !tierWrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Element | null;
+      if (tierPopoverRef.current && target && tierPopoverRef.current.contains(target)) {
+        return;
+      }
+      if (target?.closest('.tier-stamp.is-editable')) {
+        return;
+      }
+      setEditingTierKey(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
         setEditingTierKey(null);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setEditingTierKey(null);
-    };
     document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [editingTierKey]);
 
-  const hydrateMissingPhotos = useCallback((targetItems: DraftItem[], silent = true) => {
+  const hydrateMissingPhotos = useCallback((targetItems: DraftItem[]) => {
     const missing = targetItems.filter((it) => !it.imageUrl);
     if (missing.length === 0) return;
 
@@ -197,39 +331,21 @@ export function CreateRoomPage() {
     if (stillMissing.length === 0) return;
 
     const epoch = ++resolvingEpochRef.current;
-    setResolvingImages(true);
     void api
       .resolveImages(stillMissing.slice(0, 40))
       .then((res) => {
         saveCachedWikiImages(res.images);
         if (epoch !== resolvingEpochRef.current) return;
-        let resolvedCount = 0;
         setItems((prev) =>
           prev.map((it) => {
             if (it.imageUrl) return it;
             const found = res.images[it.name];
-            if (found) {
-              resolvedCount += 1;
-              return { ...it, imageUrl: found };
-            }
-            return it;
+            return found ? { ...it, imageUrl: found } : it;
           })
         );
-        if (!silent) {
-          setStatusMsg(
-            resolvedCount > 0
-              ? `Auto-filled ${resolvedCount} item photos.`
-              : 'No additional photos matched. Click any tile to search or drop images.'
-          );
-        }
       })
       .catch(() => {
         // Non-blocking background hydration
-      })
-      .finally(() => {
-        if (epoch === resolvingEpochRef.current) {
-          setResolvingImages(false);
-        }
       });
   }, []);
 
@@ -243,7 +359,7 @@ export function CreateRoomPage() {
   );
 
   const loadPack = useCallback(
-    (id: string) => {
+    (id: string, options?: { silent?: boolean }) => {
       const pack = getStarterPack(id);
       if (!pack) return;
       const nextItems: DraftItem[] = pack.items.map((it, idx) => ({
@@ -262,14 +378,29 @@ export function CreateRoomPage() {
       setSourcePackId(pack.id);
       setClonedFromCode(null);
       setTimerSeconds(pack.defaultTimerSeconds ?? 180);
+      setStartTimerImmediately(false);
+      setAutoRevealWhenAllLocked(false);
+      setAutoRevealMinPlayers(2);
+      setIsPublic(false);
+      setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
       setItems(nextItems);
+      setPlacements({});
+      setPlacementOrder([]);
+      setEditingImageIdx(null);
+      setEditingTierKey(null);
       setError(null);
-      setStatusMsg(`Loaded ${pack.items.length} contenders from "${pack.title}".`);
-      if (autoPhotos) {
-        hydrateMissingPhotos(nextItems, true);
+      pendingSaveRef.current = false;
+      hasUserEditedRef.current = false;
+      loadedFromDraftRef.current = false;
+      setHasUserEdited(false);
+      if (!options?.silent) {
+        showToast(`Loaded ${pack.title}`);
+      }
+      if (autoPhotosRef.current) {
+        hydrateMissingPhotos(nextItems);
       }
     },
-    [autoPhotos, hydrateMissingPhotos]
+    [hydrateMissingPhotos, showToast]
   );
 
   const loadBlankCanvas = useCallback((initialTitle = '') => {
@@ -280,9 +411,102 @@ export function CreateRoomPage() {
     setPackId(null);
     setSourcePackId(null);
     setClonedFromCode(null);
+    setTimerSeconds(180);
+    setStartTimerImmediately(false);
+    setAutoRevealWhenAllLocked(false);
+    setAutoRevealMinPlayers(2);
+    setIsPublic(false);
+    setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
     setItems([]);
+    setPlacements({});
+    setPlacementOrder([]);
+    setEditingImageIdx(null);
+    setEditingTierKey(null);
     setError(null);
-    setStatusMsg('Blank canvas ready. Drop photos, paste from clipboard, or search below.');
+    pendingSaveRef.current = false;
+    hasUserEditedRef.current = false;
+    loadedFromDraftRef.current = false;
+    setHasUserEdited(false);
+  }, []);
+
+  const restoreDraft = useCallback((draft: CreateRoomDraft) => {
+    const { placements: restoredPlacements, placementOrder: restoredOrder } =
+      sanitizeDraftPlacements(draft);
+    setTitle(draft.title);
+    setDescription(draft.description);
+    setCategory(draft.category || 'Custom');
+    setPackId(draft.packId);
+    setSourcePackId(draft.packId);
+    setTemplateValue(draft.packId ? `pack:${draft.packId}` : 'custom');
+    setClonedFromCode(draft.clonedFromCode);
+    setTimerSeconds(draft.timerSeconds);
+    setStartTimerImmediately(draft.startTimerImmediately);
+    setAutoRevealWhenAllLocked(draft.autoRevealWhenAllLocked);
+    setAutoRevealMinPlayers(draft.autoRevealMinPlayers ?? 2);
+    setIsPublic(draft.isPublic);
+    setTiers(
+      draft.tiers?.length === 6 ? structuredClone(draft.tiers) : structuredClone(DEFAULT_TIER_CONFIGS)
+    );
+    setItems(draft.items);
+    setPlacements(restoredPlacements);
+    setPlacementOrder(restoredOrder);
+    setEditingImageIdx(null);
+    setEditingTierKey(null);
+    setError(null);
+    pendingSaveRef.current = false;
+    hasUserEditedRef.current = false;
+    loadedFromDraftRef.current = true;
+    setHasUserEdited(false);
+  }, []);
+
+  const latestDraftSnapshotRef = useRef<Omit<CreateRoomDraft, 'updatedAt'>>({
+    title,
+    description,
+    category,
+    packId,
+    clonedFromCode,
+    timerSeconds,
+    startTimerImmediately,
+    autoRevealWhenAllLocked,
+    autoRevealMinPlayers,
+    isPublic,
+    tiers,
+    items,
+    placements,
+    placementOrder,
+  });
+  latestDraftSnapshotRef.current = {
+    title,
+    description,
+    category,
+    packId,
+    clonedFromCode,
+    timerSeconds,
+    startTimerImmediately,
+    autoRevealWhenAllLocked,
+    autoRevealMinPlayers,
+    isPublic,
+    tiers,
+    items,
+    placements,
+    placementOrder,
+  };
+
+  const flushPendingDraft = useCallback((): Promise<void> => {
+    if (!pendingSaveRef.current || !hasUserEditedRef.current) {
+      return Promise.resolve();
+    }
+    pendingSaveRef.current = false;
+    const snapshot = latestDraftSnapshotRef.current;
+    if (hasMeaningfulDraftContent(snapshot)) {
+      loadedFromDraftRef.current = true;
+      return saveCreateDraft(snapshot);
+    }
+    if (loadedFromDraftRef.current) {
+      loadedFromDraftRef.current = false;
+      return clearCreateDraft();
+    }
+    return Promise.resolve();
   }, []);
 
   const handleUnifiedTemplateChange = (value: string) => {
@@ -295,38 +519,70 @@ export function CreateRoomPage() {
     }
   };
 
-  // Load initial draft, custom blank canvas, pack (or legacy ?suggestion=), or cloned room
+  // Load initial draft, custom blank canvas, pack (?pack / ?suggestion), ?resume=1 handoff, or cloned room
   useEffect(() => {
     let cancelled = false;
     const paramPack = searchParams.get('pack') || searchParams.get('suggestion');
     const paramClone = searchParams.get('clone');
     const paramCustom = searchParams.get('custom');
+    const paramResume = searchParams.get('resume');
     const paramTitle = searchParams.get('title') || '';
     const hasPendingLaunch =
       typeof window !== 'undefined' && window.sessionStorage.getItem(PENDING_LAUNCH_KEY) === '1';
 
+    // Flush any pending dirty edits synchronously before switching query modes on /create
+    const pendingFlush = flushPendingDraft();
+    warmDraftDb();
+
+    setDraftReady(false);
+    pendingSaveRef.current = false;
+    hasUserEditedRef.current = false;
+    loadedFromDraftRef.current = false;
+    setHasUserEdited(false);
+    setPendingDraftBanner(null);
+
+    if (!hasPendingLaunch && paramResume !== '1' && !paramClone) {
+      if (paramCustom === '1') {
+        loadBlankCanvas(paramTitle);
+        setDraftReady(true);
+        return;
+      }
+
+      if (paramPack && getStarterPack(paramPack)) {
+        loadPack(paramPack, { silent: true });
+        setDraftReady(true);
+        return;
+      }
+
+      // Cold /create visit (no query params): open clean immediately and check for unsaved draft asynchronously
+      loadBlankCanvas();
+    }
+
     async function init() {
+      await pendingFlush;
+      if (cancelled) return;
+
       if (hasPendingLaunch) {
         const draft = await loadCreateDraft();
         if (cancelled) return;
         if (draft) {
-          setTitle(draft.title);
-          setDescription(draft.description);
-          setCategory(draft.category);
-          setPackId(draft.packId);
-          setSourcePackId(draft.packId);
-          setTemplateValue(draft.packId ? `pack:${draft.packId}` : 'custom');
-          setClonedFromCode(draft.clonedFromCode);
-          setTimerSeconds(draft.timerSeconds);
-          setStartTimerImmediately(draft.startTimerImmediately);
-          setAutoRevealWhenAllLocked(draft.autoRevealWhenAllLocked);
-          setAutoRevealMinPlayers(draft.autoRevealMinPlayers ?? 2);
-          setIsPublic(draft.isPublic);
-          setTiers(draft.tiers);
-          setItems(draft.items);
+          restoreDraft(draft);
           setDraftReady(true);
           return;
         }
+      }
+
+      if (paramResume === '1') {
+        const draft = await loadCreateDraft();
+        if (cancelled) return;
+        if (draft && hasMeaningfulDraftContent(draft)) {
+          restoreDraft(draft);
+          setDraftReady(true);
+          return;
+        }
+        loadBlankCanvas();
+        setDraftReady(true);
+        return;
       }
 
       if (paramClone) {
@@ -335,7 +591,7 @@ export function CreateRoomPage() {
           if (cancelled) return;
           setTitle(room.title);
           setDescription(room.description);
-          setCategory(room.category);
+          setCategory(room.category || 'Custom');
           setPackId(room.packId);
           setSourcePackId(room.packId);
           setTemplateValue(room.packId ? `pack:${room.packId}` : 'custom');
@@ -346,6 +602,9 @@ export function CreateRoomPage() {
               ? room.timerSeconds
               : 0) as TimerPreset
           );
+          setStartTimerImmediately(false);
+          setAutoRevealWhenAllLocked(false);
+          setAutoRevealMinPlayers(2);
           setIsPublic(room.isPublic);
           setItems(
             room.items.map((it, idx) => ({
@@ -355,11 +614,19 @@ export function CreateRoomPage() {
               subtitle: it.subtitle,
               imageUrl: it.imageUrl,
               imageFit: it.imageFit,
+              hideLabel: it.hideLabel,
             }))
           );
-          setStatusMsg(`Cloned setup from room #${room.code}.`);
+          setPlacements({});
+          setPlacementOrder([]);
+          setEditingImageIdx(null);
+          setEditingTierKey(null);
+          pendingSaveRef.current = false;
+          hasUserEditedRef.current = false;
+          loadedFromDraftRef.current = false;
+          setHasUserEdited(false);
         } catch {
-          if (!cancelled) loadPack('fast-food-chains');
+          if (!cancelled) loadBlankCanvas();
         }
         if (!cancelled) setDraftReady(true);
         return;
@@ -372,33 +639,16 @@ export function CreateRoomPage() {
       }
 
       if (paramPack && getStarterPack(paramPack)) {
-        loadPack(paramPack);
+        loadPack(paramPack, { silent: true });
         setDraftReady(true);
         return;
       }
 
       const savedDraft = await loadCreateDraft();
       if (cancelled) return;
-      if (savedDraft && savedDraft.items.length > 0) {
-        setTitle(savedDraft.title);
-        setDescription(savedDraft.description);
-        setCategory(savedDraft.category);
-        setPackId(savedDraft.packId);
-        setSourcePackId(savedDraft.packId);
-        setTemplateValue(savedDraft.packId ? `pack:${savedDraft.packId}` : 'custom');
-        setClonedFromCode(savedDraft.clonedFromCode);
-        setTimerSeconds(savedDraft.timerSeconds);
-        setStartTimerImmediately(savedDraft.startTimerImmediately);
-        setAutoRevealWhenAllLocked(savedDraft.autoRevealWhenAllLocked);
-        setAutoRevealMinPlayers(savedDraft.autoRevealMinPlayers ?? 2);
-        setIsPublic(savedDraft.isPublic);
-        setTiers(savedDraft.tiers);
-        setItems(savedDraft.items);
-        setDraftReady(true);
-        return;
+      if (!hasUserEditedRef.current && savedDraft && hasMeaningfulDraftContent(savedDraft)) {
+        setPendingDraftBanner(savedDraft);
       }
-
-      loadPack('fast-food-chains');
       setDraftReady(true);
     }
 
@@ -406,26 +656,14 @@ export function CreateRoomPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadBlankCanvas, loadPack, searchParams]);
+  }, [flushPendingDraft, loadBlankCanvas, loadPack, restoreDraft, searchParams]);
 
-  // Debounced auto-save draft to IndexedDB (survives browser reloads & OAuth redirects)
+  // Debounced auto-save draft (gated strictly behind explicit real user edits)
   useEffect(() => {
-    if (!draftReady) return;
+    if (!draftReady || !hasUserEdited) return;
+    pendingSaveRef.current = true;
     const timer = window.setTimeout(() => {
-      void saveCreateDraft({
-        title,
-        description,
-        category,
-        packId,
-        clonedFromCode,
-        timerSeconds,
-        startTimerImmediately,
-        autoRevealWhenAllLocked,
-        autoRevealMinPlayers,
-        isPublic,
-        tiers,
-        items,
-      });
+      void flushPendingDraft();
     }, 250);
     return () => window.clearTimeout(timer);
   }, [
@@ -435,18 +673,54 @@ export function CreateRoomPage() {
     clonedFromCode,
     description,
     draftReady,
+    flushPendingDraft,
+    hasUserEdited,
     isPublic,
     items,
     packId,
+    placementOrder,
+    placements,
     startTimerImmediately,
     tiers,
     timerSeconds,
     title,
   ]);
 
+  // Flush pending dirty draft immediately on unmount or pagehide so rapid navigation never drops edits
+  useEffect(() => {
+    const onPageHide = () => {
+      void flushPendingDraft();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      void flushPendingDraft();
+    };
+  }, [flushPendingDraft]);
+
   const existingNames = useMemo(
     () => new Set(items.map((it) => it.name.trim().toLowerCase())),
     [items]
+  );
+
+  const removeItemByLocalId = useCallback(
+    (localId: string) => {
+      setItems((prev) => prev.filter((it) => it.localId !== localId));
+      setPlacements((prev) => {
+        if (!(localId in prev)) return prev;
+        const next = { ...prev };
+        delete next[localId];
+        return next;
+      });
+      setPlacementOrder((prev) =>
+        prev.includes(localId) ? prev.filter((id) => id !== localId) : prev
+      );
+      setPackId(null);
+      setTemplateValue('custom');
+      setEditingImageIdx(null);
+      markDirty();
+    },
+    [markDirty]
   );
 
   // Batch multi-file image compression & ingest (drag-drop, file picker, or clipboard paste)
@@ -458,6 +732,7 @@ export function CreateRoomPage() {
         return;
       }
 
+      // Allow up to 40 photos locally for Solo / PNG export regardless of auth state
       const slotsRemaining = Math.max(0, 40 - items.length);
       if (slotsRemaining === 0) {
         setError('Maximum 40 items per board reached.');
@@ -479,15 +754,17 @@ export function CreateRoomPage() {
 
       for (let i = 0; i < toProcess.length; i += 1) {
         const file = toProcess[i]!;
+        const nextIdx = items.length + added.length + 1;
         try {
           const compressed = await compressTileImageFile(file, {
             fit: 'cover',
             expectedInlineCount: expectedTotalInline,
+            isAuthenticated,
           });
           let baseName = file.name
-            ? smartTitleFromFilename(file.name)
-            : `Image ${items.length + added.length + 1}`;
-          if (!baseName) baseName = `Image ${items.length + added.length + 1}`;
+            ? smartTitleFromFilename(file.name, nextIdx)
+            : `Photo ${nextIdx}`;
+          if (!baseName) baseName = `Photo ${nextIdx}`;
           let finalName = baseName;
           let suffix = 2;
           while (takenNames.has(finalName.toLowerCase())) {
@@ -500,6 +777,7 @@ export function CreateRoomPage() {
             name: finalName,
             imageUrl: compressed.dataUrl,
             imageFit: compressed.fit,
+            hideLabel: true,
           });
         } catch {
           skipped += 1;
@@ -513,21 +791,23 @@ export function CreateRoomPage() {
         setItems((prev) => [...prev, ...added].slice(0, 40));
         setPackId(null);
         setTemplateValue('custom');
-        setStatusMsg(
+        markDirty();
+        showToast(
           skipped > 0
-            ? `Added ${added.length} compressed photos (${skipped} skipped).`
-            : `Added ${added.length} compressed ${added.length === 1 ? 'photo' : 'photos'} (160×160 WebP).`
+            ? `Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'} (${skipped} skipped)`
+            : `Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}`
         );
       } else if (skipped > 0) {
         setError('Could not process the dropped images. Use PNG, JPG, WebP, or GIF.');
       }
     },
-    [inlineImageCount, items]
+    [inlineImageCount, isAuthenticated, items, markDirty, showToast]
   );
 
-  // Global clipboard paste handler (images OR multi-line text list when not inside an input)
+  // Silent global clipboard paste handler (images OR multi-line text list outside inputs)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (editingImageIdx !== null || shareOpen) return;
       const target = e.target as HTMLElement | null;
       const isFormField =
         target &&
@@ -552,7 +832,6 @@ export function CreateRoomPage() {
         return;
       }
 
-      // Paste multi-line list directly anywhere outside text inputs
       if (!isFormField) {
         const pastedText = dt.getData('text/plain');
         if (pastedText && /[\n\r]/.test(pastedText)) {
@@ -579,8 +858,9 @@ export function CreateRoomPage() {
               setItems(next);
               setPackId(null);
               setTemplateValue('custom');
-              setStatusMsg(`Pasted ${added.length} contenders from clipboard.`);
-              if (autoPhotos) hydrateMissingPhotos(next, true);
+              markDirty();
+              showToast(`Pasted ${added.length} contenders`);
+              if (autoPhotosRef.current) hydrateMissingPhotos(next);
             }
           }
         }
@@ -589,9 +869,9 @@ export function CreateRoomPage() {
 
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [autoPhotos, hydrateMissingPhotos, ingestImageFiles, items]);
+  }, [editingImageIdx, hydrateMissingPhotos, ingestImageFiles, items, markDirty, shareOpen, showToast]);
 
-  // Whole-page drag-and-drop image overlay handlers
+  // Whole-page OS file drag-and-drop overlay handlers (does not conflict with @dnd-kit pointer events)
   const handlePageDragEnter = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
@@ -631,11 +911,11 @@ export function CreateRoomPage() {
     const clean = entry.name.trim();
     if (!clean) return;
     if (items.length >= 40) {
-      setError('Maximum 40 items per room.');
+      setError('Maximum 40 items per board.');
       return;
     }
     if (existingNames.has(clean.toLowerCase())) {
-      setError(`"${clean}" is already in this room pool.`);
+      setError(`"${clean}" is already on this board.`);
       return;
     }
     setError(null);
@@ -650,8 +930,9 @@ export function CreateRoomPage() {
     };
     const next = [...items, newItem];
     setItems(next);
-    if (autoPhotos && !entry.imageUrl) {
-      hydrateMissingPhotos([newItem], true);
+    markDirty();
+    if (autoPhotosRef.current && !entry.imageUrl) {
+      hydrateMissingPhotos([newItem]);
     }
   };
 
@@ -681,9 +962,10 @@ export function CreateRoomPage() {
       setTemplateValue('custom');
       setBulkText('');
       setShowBulkPaste(false);
-      setStatusMsg(`Imported ${added.length} contenders.`);
-      if (autoPhotos) {
-        hydrateMissingPhotos(next, true);
+      markDirty();
+      showToast(`Imported ${added.length} contenders`);
+      if (autoPhotosRef.current) {
+        hydrateMissingPhotos(next);
       }
     }
   };
@@ -696,9 +978,11 @@ export function CreateRoomPage() {
   const launchRoomNow = useCallback(async () => {
     setError(null);
     if (items.length < 4) {
-      setError('Add at least 4 contenders to launch a war room (12–30 recommended).');
+      setError('Add at least 4 contenders to launch a room.');
       return;
     }
+
+    const clampedMinPlayers = Math.max(2, Math.min(20, Math.round(autoRevealMinPlayers || 2)));
 
     // Check guest inline upload cap before round-trip so draft saves cleanly & prompts sign-in
     if (!isAuthenticated && inlineImageCount > MAX_GUEST_ROOM_INLINE_IMAGES) {
@@ -711,28 +995,38 @@ export function CreateRoomPage() {
         timerSeconds,
         startTimerImmediately,
         autoRevealWhenAllLocked,
-        autoRevealMinPlayers,
+        autoRevealMinPlayers: clampedMinPlayers,
         isPublic,
         tiers,
         items,
+        placements,
+        placementOrder,
       });
       window.sessionStorage.setItem(PENDING_LAUNCH_KEY, '1');
       openAuthModal(
-        `Your ${items.length} contenders (${inlineImageCount} uploaded photos) are saved. Sign in free to host rooms with up to 40 uploaded photos.`
+        `Your ${items.length} contenders (${inlineImageCount} uploaded photos) are saved. Sign in free to host rooms with up to ${MAX_ROOM_INLINE_IMAGES} uploaded photos.`
       );
       return;
+    }
+
+    const cleanGuestName = guestHostName.trim();
+    if (!isAuthenticated) {
+      writeStoredHostName(cleanGuestName);
     }
 
     setSubmitting(true);
     try {
       const payloadItems: Array<
-        Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit'> & { id?: string }
+        Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit' | 'hideLabel'> & {
+          id?: string;
+        }
       > = items.map((it) => ({
         ...(it.id ? { id: it.id } : {}),
         name: it.name.trim() || 'Item',
         ...(it.subtitle ? { subtitle: it.subtitle } : {}),
         ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
         ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+        ...(it.hideLabel ? { hideLabel: true } : {}),
       }));
 
       const resolvedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
@@ -741,27 +1035,34 @@ export function CreateRoomPage() {
           ? sourcePackId
           : null;
 
+      const trimmedTitle = title.trim();
+      const safeTitle = trimmedTitle.length >= 2 ? trimmedTitle : 'Untitled Tier List';
+
       const { room } = await api.createRoom({
-        title: title.trim() || 'Custom Tier Brawl',
+        title: safeTitle,
         description: description.trim(),
         category: category.trim() || 'Custom',
         packId: effectivePackId,
         isPublic: isAuthenticated ? isPublic : false,
-        // Signed-in hosts always use their account username; guests can optionally type a display name
-        hostDisplayName: isAuthenticated
-          ? undefined
-          : guestHostName.trim() || undefined,
+        hostDisplayName: isAuthenticated ? undefined : cleanGuestName || undefined,
         timerSeconds,
         startTimerImmediately,
         autoRevealWhenAllLocked,
-        autoRevealMinPlayers,
+        autoRevealMinPlayers: clampedMinPlayers,
         tiers,
         items: payloadItems,
         clonedFromCode,
       });
 
       window.sessionStorage.removeItem(PENDING_LAUNCH_KEY);
-      await clearCreateDraft();
+      const shouldClearDraft = hasUserEditedRef.current || loadedFromDraftRef.current;
+      pendingSaveRef.current = false;
+      hasUserEditedRef.current = false;
+      loadedFromDraftRef.current = false;
+      setHasUserEdited(false);
+      if (shouldClearDraft) {
+        await clearCreateDraft();
+      }
       navigate(`/r/${room.code}`);
     } catch (err) {
       window.sessionStorage.removeItem(PENDING_LAUNCH_KEY);
@@ -775,10 +1076,12 @@ export function CreateRoomPage() {
           timerSeconds,
           startTimerImmediately,
           autoRevealWhenAllLocked,
-          autoRevealMinPlayers,
+          autoRevealMinPlayers: clampedMinPlayers,
           isPublic,
           tiers,
           items,
+          placements,
+          placementOrder,
         });
         window.sessionStorage.setItem(PENDING_LAUNCH_KEY, '1');
         openAuthModal(err.message);
@@ -802,6 +1105,8 @@ export function CreateRoomPage() {
     navigate,
     openAuthModal,
     packId,
+    placementOrder,
+    placements,
     sourcePackId,
     startTimerImmediately,
     tiers,
@@ -821,733 +1126,880 @@ export function CreateRoomPage() {
     void launchRoomNow();
   }, [draftReady, isAuthenticated, items.length, launchRoomNow, submitting]);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await launchRoomNow();
-  };
-
-  const handleRankSoloNow = async () => {
+  const handleCompareVsCrowd = async () => {
     setError(null);
     if (items.length < 4) {
-      setError('Add at least 4 contenders to rank this board solo.');
+      setError('Add at least 4 contenders to compare against the crowd.');
       return;
     }
+
     const matchedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
     if (matchedPack && isUnmodifiedPack(matchedPack, items, tiersModified)) {
+      // Carry current placements/order into /solo/:slug via its localStorage draft key
+      const mappedPlacements: BallotPlacements = {};
+      const localToPackId = new Map<string, string>();
+      for (const it of items) {
+        if (it.id) {
+          localToPackId.set(it.localId, it.id);
+          const tier = placements[it.localId];
+          if (tier) mappedPlacements[it.id] = tier;
+        }
+      }
+      const mappedOrder = placementOrder
+        .map((lid) => localToPackId.get(lid))
+        .filter((id): id is string => Boolean(id));
+      if (Object.keys(mappedPlacements).length > 0) {
+        try {
+          window.localStorage.setItem(
+            `tb_solo_draft_${matchedPack.id}`,
+            JSON.stringify({ placements: mappedPlacements, order: mappedOrder })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
       navigate(`/solo/${matchedPack.slug}`);
       return;
     }
+
     await saveCustomSoloBoard({
-      title: title.trim() || 'Custom Tier List',
+      title: title.trim() || 'Untitled Tier List',
       category: category.trim() || 'Custom',
       sourcePackId,
       tiers,
       items,
     });
+
+    // Map localId placements/order onto CustomSoloPage's item IDs (`it.id || it.localId || custom-N`)
+    const saved = await loadCustomSoloBoard();
+    if (saved) {
+      const localToSoloId = new Map<string, string>();
+      const mappedPlacements: BallotPlacements = {};
+      items.forEach((it, idx) => {
+        const soloId = it.id || it.localId || `custom-${idx + 1}`;
+        localToSoloId.set(it.localId, soloId);
+        const tier = placements[it.localId];
+        if (tier) mappedPlacements[soloId] = tier;
+      });
+      const mappedOrder = placementOrder
+        .map((lid) => localToSoloId.get(lid))
+        .filter((id): id is string => Boolean(id));
+      if (Object.keys(mappedPlacements).length > 0) {
+        try {
+          window.localStorage.setItem(
+            CUSTOM_SOLO_PLACEMENTS_KEY,
+            JSON.stringify({
+              updatedAt: saved.updatedAt,
+              placements: mappedPlacements,
+              order: mappedOrder,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+    }
+
     navigate('/solo/custom');
   };
 
-  const editingItem = editingImageIdx !== null ? items[editingImageIdx] ?? null : null;
+  const editingItem = editingImageIdx !== null ? (items[editingImageIdx] ?? null) : null;
   const activeTierObj = editingTierKey
-    ? tiers.find((t) => t.key === editingTierKey) ?? null
+    ? (tiers.find((t) => t.key === editingTierKey) ?? null)
     : null;
-  const activeTierIdx = editingTierKey
-    ? tiers.findIndex((t) => t.key === editingTierKey)
-    : -1;
+  const activeTierIdx = editingTierKey ? tiers.findIndex((t) => t.key === editingTierKey) : -1;
+  const timerLabel = formatTimerPreset(timerSeconds);
+
+  const templatePickerStrip = (
+    <div className="builder-template-strip" role="group" aria-label="Starter templates">
+      <button
+        type="button"
+        className={`builder-template-btn ${
+          templateValue === 'custom' && items.length === 0 ? 'is-active' : ''
+        }`}
+        aria-pressed={templateValue === 'custom' && items.length === 0}
+        onClick={() => loadBlankCanvas()}
+      >
+        {items.length > 0 ? 'Start Blank' : 'Blank'}
+      </button>
+
+      {QUICK_PICK_PACKS.map((qp) => {
+        const active = templateValue === `pack:${qp.id}`;
+        return (
+          <button
+            key={qp.id}
+            type="button"
+            className={`builder-template-btn ${active ? 'is-active' : ''}`}
+            aria-pressed={active}
+            onClick={() => loadPack(qp.id)}
+          >
+            {qp.label}
+          </button>
+        );
+      })}
+
+      <select
+        className="builder-pack-select"
+        aria-label="Choose a starter pack"
+        value={templateValue.startsWith('pack:') ? templateValue : ''}
+        onChange={(e) => {
+          if (e.target.value) handleUnifiedTemplateChange(e.target.value);
+        }}
+      >
+        <option value="" disabled>
+          All {STARTER_PACKS.length} Packs
+        </option>
+        {packsByCategory.map((group) => (
+          <optgroup key={group.category} label={group.category}>
+            {group.packs.map((p) => (
+              <option key={p.id} value={`pack:${p.id}`}>
+                {p.title} ({p.items.length})
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+
+      <button
+        type="button"
+        className="btn btn-ghost btn-icon builder-shuffle-btn"
+        title="Random pack"
+        aria-label="Random pack"
+        onClick={handleSurpriseTopic}
+      >
+        <Shuffle size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
+
+  const renderSelectedItemBar = (selectedBoardItem: TierItem) => {
+    const idx = itemIndexByLocalId.get(selectedBoardItem.id);
+    if (idx === undefined) return null;
+    const draft = items[idx];
+    if (!draft) return null;
+
+    const isContain = draft.imageFit === 'contain';
+    return (
+      <div className="builder-selected-bar" role="region" aria-label="Selected contender controls">
+        <input
+          type="text"
+          className="builder-inline-rename"
+          maxLength={80}
+          value={draft.hideLabel ? '' : draft.name}
+          placeholder="Add label (optional)…"
+          aria-label="Selected contender label"
+          onChange={(e) => {
+            const raw = e.target.value.replace(/[\r\n]+/g, ' ');
+            const hasText = raw.trim().length > 0;
+            setItems((prev) =>
+              prev.map((row, i) => {
+                if (i !== idx) return row;
+                if (hasText) {
+                  return {
+                    ...row,
+                    id: undefined,
+                    name: raw,
+                    hideLabel: false,
+                  };
+                }
+                if (row.imageUrl) {
+                  return {
+                    ...row,
+                    id: undefined,
+                    name: `Photo ${idx + 1}`,
+                    hideLabel: true,
+                  };
+                }
+                return {
+                  ...row,
+                  id: undefined,
+                  name: '',
+                  hideLabel: false,
+                };
+              })
+            );
+            setPackId(null);
+            markDirty();
+          }}
+          onBlur={() => {
+            setItems((prev) =>
+              prev.map((row, i) => {
+                if (i !== idx) return row;
+                if (!row.imageUrl && !row.name.trim()) {
+                  return { ...row, name: `Contender ${idx + 1}` };
+                }
+                return row;
+              })
+            );
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+        />
+
+        {draft.imageUrl && (
+          <div className="mini-seg builder-fit-toggle" role="group" aria-label="Tile framing">
+            <button
+              type="button"
+              aria-pressed={!isContain}
+              className={`mini-seg-btn ${!isContain ? 'is-active' : ''}`}
+              onClick={() => {
+                setItems((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, imageFit: 'cover' } : row))
+                );
+                markDirty();
+              }}
+            >
+              Fill
+            </button>
+            <button
+              type="button"
+              aria-pressed={isContain}
+              className={`mini-seg-btn ${isContain ? 'is-active' : ''}`}
+              onClick={() => {
+                setItems((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, imageFit: 'contain' } : row))
+                );
+                markDirty();
+              }}
+            >
+              Logo Fit
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs"
+          onClick={() => setEditingImageIdx(idx)}
+        >
+          Swap Art
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon builder-selected-remove"
+          onClick={() => removeItemByLocalId(draft.localId)}
+          aria-label={`Remove ${draft.name}`}
+          title={`Remove ${draft.name}`}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </button>
+      </div>
+    );
+  };
+
+  const ingestZone = (
+    <div className="builder-ingest-zone">
+      <label className={`builder-drop-box ${items.length === 0 ? 'is-empty-canvas' : ''}`}>
+        <Upload size={16} aria-hidden="true" />
+        <span>
+          {batchProgress
+            ? `Adding photos (${batchProgress.done}/${batchProgress.total})…`
+            : 'Drop images here or Choose Files'}
+        </span>
+        <input
+          type="file"
+          multiple
+          accept="image/*"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            if (files.length > 0) void ingestImageFiles(files);
+            e.target.value = '';
+          }}
+          className="sr-only"
+        />
+      </label>
+
+      <div className="builder-add-row">
+        <ItemAutocomplete
+          onSelect={handleAddItem}
+          existingNames={existingNames}
+          placeholder="Add contender…"
+        />
+        <button
+          type="button"
+          className={`btn btn-sm ${showBulkPaste ? 'btn-secondary' : 'btn-ghost'}`}
+          aria-expanded={showBulkPaste}
+          onClick={() => setShowBulkPaste((v) => !v)}
+        >
+          Paste List
+        </button>
+        {items.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setItems([]);
+              setDescription('');
+              setPlacements({});
+              setPlacementOrder([]);
+              setPackId(null);
+              setSourcePackId(null);
+              setTemplateValue('custom');
+              setEditingImageIdx(null);
+              setError(null);
+              markDirty();
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      {showBulkPaste && (
+        <div className="bulk-paste-box">
+          <label className="field">
+            <span>One contender per line or comma-separated</span>
+            <textarea
+              rows={4}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={'Mario Kart\nZelda\nSuper Smash Bros.\nMetroid'}
+            />
+          </label>
+          <div className="bulk-paste-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkImport}>
+              Import Items
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowBulkPaste(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div
-      className={`container page-pad create-page ${isDragHovering ? 'is-drag-hovering' : ''}`}
+      className={`container page-pad create-page builder-page ${
+        isDragHovering ? 'is-drag-hovering' : ''
+      }`}
       onDragEnter={handlePageDragEnter}
       onDragOver={handlePageDragOver}
       onDragLeave={handlePageDragLeave}
       onDrop={handlePageDrop}
     >
+      <h1 className="sr-only">Build a Tier List</h1>
+
       {isDragHovering && (
         <div className="page-drop-overlay" aria-live="polite">
           <div className="page-drop-card">
-            <Upload size={34} aria-hidden="true" />
-            <strong>Drop photos to add contenders</strong>
-            <span>Auto-compressed to crisp 160×160 WebP tiles · Up to 40 items</span>
+            <Upload size={32} aria-hidden="true" />
+            <strong>Drop images to add to board</strong>
           </div>
         </div>
       )}
 
-      <div className="page-head-row">
-        <div>
-          <h1 className="page-title">Build a Tier List</h1>
-          <p className="page-sub">
-            Drop images, paste from clipboard, or pick a template. Host live with friends or rank
-            solo right away.
-          </p>
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={handleSurpriseTopic}>
-          <Shuffle size={15} aria-hidden="true" />
-          <span>Surprise Topic</span>
-        </button>
-      </div>
-
-      <form className="create-studio-grid" onSubmit={(e) => void handleCreate(e)}>
-        {/* PRIMARY COLUMN (65%): Visual Contender Studio */}
-        <section className="panel-card studio-primary-col">
-          <div className="panel-head">
-            <h2>
-              Contenders <span className="mono-dim">({items.length}/40)</span>
-            </h2>
-            <div className="pool-head-actions">
-              <label className="btn btn-secondary btn-xs upload-label">
-                <Upload size={13} aria-hidden="true" />
-                <span>Upload Photos</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files ?? []);
-                    if (files.length > 0) void ingestImageFiles(files);
-                    e.target.value = '';
-                  }}
-                  className="sr-only"
-                />
-              </label>
-
-              <button
-                type="button"
-                className={`btn btn-xs ${autoPhotos ? 'btn-secondary' : 'btn-ghost'}`}
-                aria-pressed={autoPhotos}
-                onClick={() => {
-                  const next = !autoPhotos;
-                  setAutoPhotos(next);
-                  if (next) hydrateMissingPhotos(items, false);
-                }}
-              >
-                <Wand2 size={13} aria-hidden="true" />
-                <span>
-                  {resolvingImages ? 'Fetching…' : `Auto-Photos: ${autoPhotos ? 'ON' : 'OFF'}`}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setShowBulkPaste((v) => !v)}
-              >
-                <ListPlus size={13} aria-hidden="true" />
-                <span>Paste List</span>
-              </button>
-
-              {items.length > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => {
-                    setItems([]);
-                    setPackId(null);
-                    setSourcePackId(null);
-                    setTemplateValue('custom');
-                  }}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-
-          <ItemAutocomplete
-            onSelect={handleAddItem}
-            existingNames={existingNames}
-            placeholder="Search any franchise, movie, brand, or type a contender…"
+      {/* Top Builder Bar: Inline Title + Countdown + Desktop Share PNG / Launch Room */}
+      <header className="builder-top-bar">
+        <div className="builder-title-wrap">
+          <input
+            type="text"
+            className="builder-title-input"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              markDirty();
+            }}
+            placeholder="Untitled Tier List"
+            aria-label="Board title"
+            maxLength={90}
           />
+        </div>
 
-          {/* Compact Drop Bar + Live Photo Upload Budget Meter */}
-          <div className="studio-drop-strip">
-            <label className="studio-drop-trigger">
-              <ImagePlus size={16} aria-hidden="true" />
-              <span>
-                <strong>Drop photos anywhere</strong>, press <kbd>Ctrl+V</kbd> to paste images, or{' '}
-                <u>browse files</u>
-              </span>
-              <input
-                type="file"
-                multiple
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  if (files.length > 0) void ingestImageFiles(files);
-                  e.target.value = '';
-                }}
-                className="sr-only"
-              />
-            </label>
-
-            <div className="photo-budget-pill">
-              <span className="mono-dim">
-                {batchProgress
-                  ? `Compressing ${batchProgress.done}/${batchProgress.total}…`
-                  : `${inlineImageCount}/${maxInlineForSession} uploaded`}
-              </span>
-              {!isAuthenticated && inlineImageCount > 0 && (
+        <div className="builder-timer-group">
+          <div className="timer-pill-row" role="group" aria-label="Countdown timer">
+            {TIMER_PRESETS.map((sec) => {
+              const active = timerSeconds === sec;
+              return (
                 <button
+                  key={sec}
                   type="button"
-                  className="text-link-btn budget-upgrade-link"
-                  onClick={() =>
-                    openAuthModal('Sign in free to upload up to 40 photos and save boards forever.')
-                  }
+                  className={`timer-pill ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setTimerSeconds(sec);
+                    markDirty();
+                  }}
                 >
-                  40 free w/ sign-in
+                  {formatTimerPreset(sec)}
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
+        </div>
 
-          {showBulkPaste && (
-            <div className="bulk-paste-box">
-              <label className="field">
-                <span>Paste one contender per line (or comma-separated)</span>
-                <textarea
-                  rows={4}
-                  value={bulkText}
-                  onChange={(e) => setBulkText(e.target.value)}
-                  placeholder={'Mario Kart\nZelda\nSuper Smash Bros.\nMetroid'}
-                />
-              </label>
-              <div className="bulk-paste-actions">
-                <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkImport}>
-                  Import Items
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setShowBulkPaste(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
+        <div className="builder-top-actions">
+          {!isAuthenticated && inlineImageCount > MAX_GUEST_ROOM_INLINE_IMAGES && (
+            <button
+              type="button"
+              className="text-link-btn builder-guest-cap-note"
+              onClick={() =>
+                openAuthModal(
+                  `Sign in free to host rooms with up to ${MAX_ROOM_INLINE_IMAGES} uploaded photos.`
+                )
+              }
+            >
+              Sign in free to host &gt;{MAX_GUEST_ROOM_INLINE_IMAGES} uploaded photos
+            </button>
           )}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={items.length === 0}
+            onClick={() => setShareOpen(true)}
+          >
+            Share PNG
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={items.length < 4 || submitting}
+            onClick={() => void launchRoomNow()}
+          >
+            {submitting ? 'Launching…' : 'Launch Room'}
+          </button>
+        </div>
+      </header>
 
-          {statusMsg && (
-            <p className="status-banner" role="status">
-              <Check size={14} aria-hidden="true" /> {statusMsg}
-            </p>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {/* Visual 112x112 Contender Card Grid */}
-          {items.length === 0 ? (
-            <div className="studio-empty-stage">
-              <ImagePlus size={30} aria-hidden="true" />
-              <strong>Your board is empty</strong>
-              <p>
-                Drop a folder of images here, paste from clipboard, search above, or choose a
-                Template on the right.
-              </p>
-            </div>
-          ) : (
-            <div className="studio-card-grid">
-              {items.map((item, idx) => {
-                const jewel =
-                  JEWEL_CARD_PALETTE[hashName(item.name) % JEWEL_CARD_PALETTE.length]!;
-                const isContain = item.imageFit === 'contain';
-                return (
-                  <div key={item.localId} className="studio-item-card">
-                    <div
-                      className={`studio-card-art ${item.imageUrl ? 'has-image' : 'is-empty'} ${
-                        isContain ? 'is-fit-contain' : ''
-                      }`}
-                      style={
-                        !item.imageUrl
-                          ? ({
-                              '--tile-jewel-bg': jewel.bg,
-                              '--tile-jewel-accent': jewel.accent,
-                            } as React.CSSProperties)
-                          : undefined
-                      }
-                    >
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          referrerPolicy="no-referrer"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className="studio-add-art-btn"
-                          onClick={() => setEditingImageIdx(idx)}
-                          aria-label={`Add photo for ${item.name}`}
-                        >
-                          <span className="tile-jewel-rail" aria-hidden="true" />
-                          <ImageIcon size={18} aria-hidden="true" />
-                          <span>Add Photo</span>
-                        </button>
-                      )}
-
-                      <div className="studio-card-overlay-tools">
-                        <button
-                          type="button"
-                          className="studio-mini-btn"
-                          onClick={() => setEditingImageIdx(idx)}
-                          title="Search, upload, or crop photo"
-                          aria-label={`Change photo for ${item.name}`}
-                        >
-                          <Pencil size={12} aria-hidden="true" />
-                        </button>
-                        {item.imageUrl && (
-                          <button
-                            type="button"
-                            className="studio-mini-btn"
-                            onClick={() => {
-                              setItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx
-                                    ? {
-                                        ...row,
-                                        imageFit: row.imageFit === 'contain' ? 'cover' : 'contain',
-                                      }
-                                    : row
-                                )
-                              );
-                            }}
-                            title={isContain ? 'Switch to Fill crop' : 'Switch to Logo Fit'}
-                            aria-label={`Toggle image fit for ${item.name}`}
-                          >
-                            {isContain ? (
-                              <Maximize2 size={12} aria-hidden="true" />
-                            ) : (
-                              <Minimize2 size={12} aria-hidden="true" />
-                            )}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="studio-mini-btn is-danger"
-                          onClick={() => {
-                            setItems((prev) => prev.filter((_, i) => i !== idx));
-                            setPackId(null);
-                            setTemplateValue('custom');
-                          }}
-                          title={`Remove ${item.name}`}
-                          aria-label={`Remove ${item.name}`}
-                        >
-                          <Trash2 size={12} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <input
-                      type="text"
-                      className="studio-card-name-input"
-                      value={item.name}
-                      maxLength={80}
-                      aria-label={`Contender ${idx + 1} name`}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setItems((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, id: undefined, name: val } : row
-                          )
-                        );
-                        setPackId(null);
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Action Bar: Host Live OR Rank Solo Immediately */}
-          <div className="create-submit-bar">
-            <div className="create-submit-meta">
-              <span className="mono-dim">
-                {items.length < 4
-                  ? `Add ${4 - items.length} more to start`
-                  : `${items.length} contenders ready`}
-              </span>
-              {!isAuthenticated && (
-                <span className="guest-host-note">
-                  No sign-up needed. Guest rooms stay live 30 days.{' '}
-                  <button
-                    type="button"
-                    className="text-link-btn"
-                    onClick={() => openAuthModal('Sign in to save boards permanently & list publicly.')}
-                  >
-                    Sign in
-                  </button>
-                </span>
-              )}
-            </div>
-
-            <div className="create-submit-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={submitting || items.length < 4}
-                onClick={() => void handleRankSoloNow()}
-              >
-                <Play size={15} aria-hidden="true" />
-                <span>Rank Solo</span>
-              </button>
-
-              <button
-                type="submit"
-                className="btn btn-primary btn-lg"
-                disabled={submitting || items.length < 4}
-              >
-                <Rocket size={17} aria-hidden="true" />
-                <span>{submitting ? 'Launching…' : 'Launch War Room'}</span>
-              </button>
-            </div>
+      {/* Non-blocking unsaved draft banner on cold /create visits */}
+      {pendingDraftBanner && (
+        <div className="builder-draft-banner" role="region" aria-label="Unsaved draft">
+          <span className="builder-draft-banner-text">
+            Resume unsaved draft:{' '}
+            <strong>{pendingDraftBanner.title.trim() || 'Untitled Tier List'}</strong>
+            {pendingDraftBanner.items.length > 0 ? (
+              <span className="mono-dim"> · {pendingDraftBanner.items.length} items</span>
+            ) : areTiersModified(pendingDraftBanner.tiers) ? (
+              <span className="mono-dim"> · Custom tiers</span>
+            ) : null}
+          </span>
+          <div className="builder-draft-banner-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              disabled={dismissingDraft}
+              onClick={() => {
+                restoreDraft(pendingDraftBanner);
+                setPendingDraftBanner(null);
+              }}
+            >
+              Resume
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              disabled={dismissingDraft}
+              onClick={() => {
+                if (dismissingDraft) return;
+                setDismissingDraft(true);
+                void clearCreateDraft().finally(() => {
+                  setDismissingDraft(false);
+                  setPendingDraftBanner(null);
+                });
+              }}
+            >
+              Dismiss
+            </button>
           </div>
-        </section>
+        </div>
+      )}
 
-        {/* SIDEBAR COLUMN (35%): Unified Template, Rules & Direct-Click Tiers */}
-        <aside className="studio-sidebar-col">
-          <section className="panel-card">
-            <div className="panel-head">
-              <h2>Setup &amp; Rules</h2>
-              {isAuthenticated && user?.displayName && (
-                <span className="mono-dim">Host: {user.displayName}</span>
-              )}
-            </div>
+      {/* Collapsed Native Disclosure: Secondary Room & Tier Options */}
+      <details className="builder-options-drawer">
+        <summary className="builder-options-summary">
+          <span className="builder-options-label">Room &amp; Tier Options</span>
+          <span className="builder-options-status mono-dim">
+            {timerLabel} · {autoRevealWhenAllLocked ? 'Auto-reveal' : 'Manual reveal'}
+            {tiersModified ? ' · Custom tiers' : ''}
+          </span>
+        </summary>
 
-            {/* Unified Categorized Template Picker (All 30 Packs + Blank Custom) */}
-            <label className="field">
-              <span>Template</span>
-              <select
-                value={templateValue}
-                onChange={(e) => handleUnifiedTemplateChange(e.target.value)}
-              >
-                <option value="custom">Start Blank / Custom</option>
-                {packsByCategory.map((group) => (
-                  <optgroup key={group.category} label={group.category}>
-                    {group.packs.map((p) => (
-                      <option key={p.id} value={`pack:${p.id}`}>
-                        {p.title} ({p.items.length} items)
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
-            <label className="field">
-              <span>Board Title</span>
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={90}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Greatest Fast Food Chains"
-              />
-            </label>
-
-            <div className={isAuthenticated ? '' : 'two-col-fields'}>
-              {!isAuthenticated && (
-                <label className="field">
-                  <span>Your Name</span>
-                  <input
-                    type="text"
-                    maxLength={32}
-                    value={guestHostName}
-                    onChange={(e) => setGuestHostName(e.target.value)}
-                    placeholder="Host"
-                  />
-                </label>
-              )}
-
-              <label className="field">
-                <span>Category</span>
+        <div className="builder-options-body">
+          <div className="builder-options-fields">
+            {!isAuthenticated && (
+              <label className="field builder-opt-field">
+                <span>Your Name</span>
                 <input
                   type="text"
-                  maxLength={40}
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  placeholder="Food & Drink"
+                  maxLength={32}
+                  autoComplete="nickname"
+                  value={guestHostName}
+                  onChange={(e) => {
+                    const val = e.target.value.slice(0, 32);
+                    setGuestHostName(val);
+                    writeStoredHostName(val);
+                  }}
+                  placeholder="Host"
                 />
-              </label>
-            </div>
-
-            <div className="field">
-              <span>
-                <Timer size={14} aria-hidden="true" /> Countdown
-              </span>
-              <div className="timer-pills">
-                {TIMER_PRESETS.map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    className={`timer-pill ${timerSeconds === sec ? 'is-active' : ''}`}
-                    onClick={() => setTimerSeconds(sec)}
-                  >
-                    {sec === 0 ? 'Untimed' : sec === 90 ? '90s' : `${sec / 60}m`}
-                  </button>
-                ))}
-              </div>
-              {timerSeconds > 0 && (
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={startTimerImmediately}
-                    onChange={(e) => setStartTimerImmediately(e.target.checked)}
-                  />
-                  <span>Start clock immediately</span>
-                </label>
-              )}
-            </div>
-
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={autoRevealWhenAllLocked}
-                onChange={(e) => setAutoRevealWhenAllLocked(e.target.checked)}
-              />
-              <span>Auto-reveal once everyone locks in</span>
-            </label>
-
-            {autoRevealWhenAllLocked && (
-              <label className="field inline-min-players">
-                <span>Wait for at least</span>
-                <select
-                  value={autoRevealMinPlayers}
-                  onChange={(e) => setAutoRevealMinPlayers(Number(e.target.value))}
-                >
-                  {[2, 3, 4, 5, 6, 8, 10].map((n) => (
-                    <option key={n} value={n}>
-                      {n} players
-                    </option>
-                  ))}
-                </select>
               </label>
             )}
 
-            <label className={`checkbox-row ${!isAuthenticated ? 'is-muted-option' : ''}`}>
+            <label className="field builder-opt-field">
+              <span>Category</span>
+              <select
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  markDirty();
+                }}
+              >
+                <option value="Custom">Custom</option>
+                {SUGGESTION_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+                {category &&
+                  category !== 'Custom' &&
+                  !(SUGGESTION_CATEGORIES as readonly string[]).includes(category) && (
+                    <option value={category}>{category}</option>
+                  )}
+              </select>
+            </label>
+          </div>
+
+          <div className="builder-options-toggles">
+            <label className="checkbox-row">
               <input
                 type="checkbox"
-                checked={isAuthenticated ? isPublic : false}
-                disabled={!isAuthenticated}
-                onChange={(e) => setIsPublic(e.target.checked)}
+                checked={autoPhotos}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setAutoPhotos(next);
+                  if (next) hydrateMissingPhotos(items);
+                }}
               />
-              <span>
-                List publicly after reveal
-                {!isAuthenticated && (
-                  <em className="inline-hint-note"> (sign in to publish)</em>
-                )}
-              </span>
+              <span>Auto-fetch photos for typed items</span>
             </label>
-          </section>
 
-          {/* Direct-Click Interactive Tier Chips + Anchored Popover */}
-          <section className="panel-card">
-            <div className="panel-head">
-              <h2>
-                <Palette size={15} aria-hidden="true" /> Tiers
-              </h2>
-              {tiersModified ? (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => {
-                    setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
-                    setEditingTierKey(null);
+            {timerSeconds > 0 && (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={startTimerImmediately}
+                  onChange={(e) => {
+                    setStartTimerImmediately(e.target.checked);
+                    markDirty();
                   }}
-                >
-                  <RotateCcw size={12} aria-hidden="true" />
-                  <span>Reset</span>
-                </button>
-              ) : (
-                <span className="mono-dim">Click any tier to edit</span>
+                />
+                <span>Start clock immediately</span>
+              </label>
+            )}
+
+            <div className="builder-autoreveal-row">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={autoRevealWhenAllLocked}
+                  onChange={(e) => {
+                    setAutoRevealWhenAllLocked(e.target.checked);
+                    markDirty();
+                  }}
+                />
+                <span>Auto-reveal once everyone locks in</span>
+              </label>
+
+              {autoRevealWhenAllLocked && (
+                <label className="builder-min-players-field">
+                  <span className="mono-dim">Min players</span>
+                  <input
+                    type="number"
+                    className="builder-min-players-input"
+                    min={2}
+                    max={20}
+                    value={autoRevealMinPlayers}
+                    onChange={(e) => {
+                      const num = Number(e.target.value);
+                      if (!Number.isNaN(num)) {
+                        setAutoRevealMinPlayers(Math.max(1, Math.min(20, Math.round(num))));
+                        markDirty();
+                      }
+                    }}
+                    onBlur={() =>
+                      setAutoRevealMinPlayers((v) => Math.max(2, Math.min(20, v || 2)))
+                    }
+                  />
+                </label>
               )}
             </div>
 
-            <div ref={tierWrapRef} className="tier-chips-anchor-wrap">
-              <div className="tier-preview-strip" role="group" aria-label="Customize tiers">
-                {tiers.map((t) => {
-                  const isEditing = editingTierKey === t.key;
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      className={`tier-preview-chip is-interactive ${isEditing ? 'is-editing' : ''}`}
-                      style={
-                        {
-                          backgroundColor: t.color,
-                          color: t.textColor,
-                          anchorName: `--tier-chip-${t.key}`,
-                        } as React.CSSProperties
-                      }
-                      aria-expanded={isEditing}
-                      aria-label={`Edit ${t.label} tier`}
-                      onClick={() =>
-                        setEditingTierKey((prev) => (prev === t.key ? null : t.key))
-                      }
-                    >
-                      <span>{t.label}</span>
-                      <Pencil size={10} className="tier-chip-pencil" aria-hidden="true" />
-                    </button>
-                  );
-                })}
+            {isAuthenticated && (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => {
+                    setIsPublic(e.target.checked);
+                    markDirty();
+                  }}
+                />
+                <span>List publicly after reveal</span>
+              </label>
+            )}
+          </div>
+
+          {crowdMatchCount > 0 && (
+            <div className="builder-options-crowd">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={items.length < 4}
+                onClick={() => void handleCompareVsCrowd()}
+              >
+                Compare vs. Crowd →
+              </button>
+            </div>
+          )}
+        </div>
+      </details>
+
+      {error && (
+        <p className="form-error builder-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {/* Live Interactive S–F Board + Anchored Inline Tier Stamp Popover */}
+      <div className="builder-board-stage">
+        {activeTierObj && activeTierIdx >= 0 && (
+          <div
+            ref={tierPopoverRef}
+            className="tier-edit-popover"
+            role="region"
+            aria-label={`Edit ${activeTierObj.key} tier`}
+            data-editing-tier={activeTierObj.key}
+          >
+            <div className="tier-edit-popover-head">
+              <span className="tier-edit-popover-title">
+                <span
+                  className="tier-edit-swatch-dot"
+                  style={{ backgroundColor: activeTierObj.color }}
+                  aria-hidden="true"
+                />
+                Editing {activeTierObj.key}-Tier
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setEditingTierKey(null)}
+                aria-label="Close tier editor"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="tier-edit-fields">
+              <label className="field">
+                <span>Label</span>
+                <input
+                  type="text"
+                  maxLength={12}
+                  value={activeTierObj.label}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTiers((prev) =>
+                      prev.map((row, i) => (i === activeTierIdx ? { ...row, label: val } : row))
+                    );
+                    markDirty();
+                  }}
+                />
+              </label>
+
+              <label className="field">
+                <span>Subtitle</span>
+                <input
+                  type="text"
+                  maxLength={18}
+                  value={activeTierObj.subtitle}
+                  placeholder="e.g. TOP"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setTiers((prev) =>
+                      prev.map((row, i) => (i === activeTierIdx ? { ...row, subtitle: val } : row))
+                    );
+                    markDirty();
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="tier-edit-colors">
+              <span className="mono-dim">Color</span>
+              <div className="color-swatches-mini">
+                {TIER_COLOR_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className={`swatch-dot ${
+                      activeTierObj.color.toUpperCase() === hex.toUpperCase() ? 'is-selected' : ''
+                    }`}
+                    style={{ backgroundColor: hex }}
+                    aria-label={`Set ${activeTierObj.key} tier color to ${hex}`}
+                    onClick={() => {
+                      setTiers((prev) =>
+                        prev.map((row, i) =>
+                          i === activeTierIdx
+                            ? { ...row, color: hex, textColor: pickContrastInk(hex) }
+                            : row
+                        )
+                      );
+                      markDirty();
+                    }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={activeTierObj.color}
+                  aria-label={`Custom color for ${activeTierObj.key} tier`}
+                  onChange={(e) => {
+                    const hex = e.target.value;
+                    setTiers((prev) =>
+                      prev.map((row, i) =>
+                        i === activeTierIdx
+                          ? { ...row, color: hex, textColor: pickContrastInk(hex) }
+                          : row
+                      )
+                    );
+                    markDirty();
+                  }}
+                />
               </div>
-
-              {activeTierObj && activeTierIdx >= 0 && (
-                <div
-                  className="tier-inline-popover"
-                  role="region"
-                  aria-label={`Edit ${activeTierObj.key} tier`}
-                  style={
-                    {
-                      positionAnchor: `--tier-chip-${activeTierObj.key}`,
-                    } as React.CSSProperties
-                  }
-                >
-                  <div className="tier-popover-head">
-                    <span className="mono-dim">
-                      <Sparkles size={12} aria-hidden="true" /> Editing {activeTierObj.key}-Tier
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => setEditingTierKey(null)}
-                      aria-label="Close tier editor"
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="two-col-fields">
-                    <label className="field">
-                      <span>Label</span>
-                      <input
-                        type="text"
-                        maxLength={12}
-                        value={activeTierObj.label}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTiers((prev) =>
-                            prev.map((row, i) =>
-                              i === activeTierIdx ? { ...row, label: val } : row
-                            )
-                          );
-                        }}
-                      />
-                    </label>
-
-                    <label className="field">
-                      <span>Subtitle</span>
-                      <input
-                        type="text"
-                        maxLength={18}
-                        value={activeTierObj.subtitle}
-                        placeholder="e.g. GOAT"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTiers((prev) =>
-                            prev.map((row, i) =>
-                              i === activeTierIdx ? { ...row, subtitle: val } : row
-                            )
-                          );
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="tier-popover-colors">
-                    <span className="mono-dim">Color</span>
-                    <div className="color-swatches-mini">
-                      {TIER_COLOR_SWATCHES.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          className={`swatch-dot ${
-                            activeTierObj.color.toUpperCase() === hex.toUpperCase()
-                              ? 'is-selected'
-                              : ''
-                          }`}
-                          style={{ backgroundColor: hex }}
-                          aria-label={`Set ${activeTierObj.key} tier color to ${hex}`}
-                          onClick={() =>
-                            setTiers((prev) =>
-                              prev.map((row, i) =>
-                                i === activeTierIdx
-                                  ? { ...row, color: hex, textColor: pickContrastInk(hex) }
-                                  : row
-                              )
-                            )
-                          }
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        value={activeTierObj.color}
-                        aria-label={`Custom color for ${activeTierObj.key} tier`}
-                        onChange={(e) => {
-                          const hex = e.target.value;
-                          setTiers((prev) =>
-                            prev.map((row, i) =>
-                              i === activeTierIdx
-                                ? { ...row, color: hex, textColor: pickContrastInk(hex) }
-                                : row
-                            )
-                          );
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="tier-popover-foot">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => {
-                        const def = DEFAULT_TIER_CONFIGS[activeTierIdx];
-                        if (!def) return;
-                        setTiers((prev) =>
-                          prev.map((row, i) => (i === activeTierIdx ? { ...def } : row))
-                        );
-                      }}
-                    >
-                      Reset {activeTierObj.key}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-xs"
-                      onClick={() => setEditingTierKey(null)}
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
-          </section>
-        </aside>
-      </form>
+
+            <div className="tier-edit-popover-foot">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => {
+                  setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
+                  setEditingTierKey(null);
+                  markDirty();
+                }}
+              >
+                Reset Tiers
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={() => setEditingTierKey(null)}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        )}
+
+        <TierBoardRanking
+          items={boardItems}
+          tiers={tiers}
+          placements={placements}
+          placementOrder={placementOrder}
+          onChangePlacements={(next) => {
+            setPlacements(next);
+            markDirty();
+          }}
+          onChangePlacementOrder={(next) => {
+            setPlacementOrder(next);
+            markDirty();
+          }}
+          allowEmptyBoard={true}
+          hideMobileDock={true}
+          editorialArt={isEditorialPack(packId)}
+          onClickTierStamp={(tierKey) =>
+            setEditingTierKey((prev) => (prev === tierKey ? null : tierKey))
+          }
+          onRemoveItem={removeItemByLocalId}
+          unrankedHeaderSlot={templatePickerStrip}
+          selectedItemActions={renderSelectedItemBar}
+          unrankedFooterSlot={ingestZone}
+        />
+      </div>
+
+      {/* Ephemeral auto-clearing feedback toast (2.5s) */}
+      {toastMsg && (
+        <div className="builder-toast" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Mobile sticky bottom action bar (shown via CSS on <640px) */}
+      <div className="builder-mobile-bar" role="region" aria-label="Board actions">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          disabled={items.length === 0}
+          onClick={() => setShareOpen(true)}
+        >
+          Share PNG
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={items.length < 4 || submitting}
+          onClick={() => void launchRoomNow()}
+        >
+          {submitting ? 'Launching…' : 'Launch Room'}
+        </button>
+      </div>
 
       {editingItem && editingImageIdx !== null && (
         <ImageCropModal
           open={true}
+          itemKey={editingItem.localId}
           itemName={editingItem.name}
+          itemIndex={editingImageIdx}
+          itemCount={items.length}
           currentImageUrl={editingItem.imageUrl}
           currentImageFit={editingItem.imageFit}
           expectedInlineCount={Math.max(inlineImageCount, 12)}
-          onSave={(imageUrl, imageFit) => {
+          isAuthenticated={isAuthenticated}
+          onSave={(imageUrl, imageFit, nextName) => {
+            const targetIdx = editingImageIdx;
+            const trimmedNext = nextName?.trim();
+            let renamed = false;
             setItems((prev) =>
-              prev.map((row, idx) =>
-                idx === editingImageIdx ? { ...row, imageUrl, imageFit } : row
-              )
+              prev.map((row, idx) => {
+                if (idx !== targetIdx) return row;
+                const nameChanged = Boolean(trimmedNext && trimmedNext !== row.name);
+                if (nameChanged) renamed = true;
+                return {
+                  ...row,
+                  ...(nameChanged ? { id: undefined, name: trimmedNext, hideLabel: false } : {}),
+                  imageUrl,
+                  imageFit,
+                  ...(!imageUrl ? { hideLabel: false } : {}),
+                };
+              })
             );
+            if (renamed) setPackId(null);
+            markDirty();
+          }}
+          onNavigate={(delta) => {
+            setEditingImageIdx((prev) => {
+              if (prev === null || items.length === 0) return null;
+              return (prev + delta + items.length) % items.length;
+            });
           }}
           onClose={() => setEditingImageIdx(null)}
         />
       )}
+
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        customPosterInput={customPosterInput}
+        personalPlacementOrder={placementOrder}
+      />
     </div>
   );
 }

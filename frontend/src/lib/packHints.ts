@@ -1,4 +1,25 @@
+import { getStarterPack } from '../../../shared/packs';
 import type { PackItemSeed, StarterPack, SuggestionCategory } from '../../../shared/types';
+
+export const CATEGORY_COVER_ART: Record<
+  SuggestionCategory,
+  { url: string; fit: 'cover' | 'contain' }
+> = {
+  Sports: { url: '/art/packs/nba-legends/lebron-james.webp', fit: 'cover' },
+  'Food & Drink': { url: '/art/packs/breakfast-foods/belgian-waffles.webp', fit: 'cover' },
+  'Movies & TV': { url: '/art/packs/sitcom-characters/michael-scott.webp', fit: 'cover' },
+  'Gaming & Music': { url: '/art/packs/music-icons-2000s-2020s/daft-punk.webp', fit: 'cover' },
+  'Group Chat Chaos': {
+    url: '/art/packs/excuses-for-being-late/traffic-was-insane.webp',
+    fit: 'cover',
+  },
+  'Tech & Work': { url: '/art/packs/everyday-luxuries/second-monitor.webp', fit: 'cover' },
+};
+
+export function isEditorialPack(packId: string | null | undefined): boolean {
+  if (!packId) return false;
+  return getStarterPack(packId)?.artStyle === 'editorial';
+}
 
 /**
  * Picks recognizable contenders spanning top crowd favorites, a mid-pack debate

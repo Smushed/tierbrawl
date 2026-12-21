@@ -1,19 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, FolderKanban, LogOut, Moon, Plus, Sun } from 'lucide-react';
+import { ArrowRight, FolderKanban, LogOut, Plus } from 'lucide-react';
 import { getDailySpotlight } from '../../../shared/suggestions';
 import { useAuth } from '../lib/authContext';
-import { useTheme } from '../lib/themeContext';
 import { BrandIcon } from './BrandIcon';
 
 export function Header() {
   const { user, isAuthenticated, openAuthModal, signOutUser } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [joinCode, setJoinCode] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === '/';
+  const isCreateRoute = location.pathname === '/create';
   const isRoomRoute = location.pathname.startsWith('/r/');
+  const isSoloRoute = location.pathname.startsWith('/solo');
+  const isGameRoute = isRoomRoute || isSoloRoute || isCreateRoute;
   const dailySoloHref = useMemo(() => `/solo/${getDailySpotlight().pack.slug}`, []);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
@@ -25,7 +26,9 @@ export function Header() {
   };
 
   return (
-    <header className={`site-header ${isRoomRoute ? 'is-room-route' : ''}`}>
+    <header
+      className={`site-header ${isRoomRoute ? 'is-room-route' : ''} ${isGameRoute ? 'is-game-route' : ''}`}
+    >
       <div className="container header-inner">
         <div className="header-left">
           <Link to="/" className="brand-mark" aria-label="Tier Brawl Home">
@@ -59,7 +62,7 @@ export function Header() {
         </div>
 
         <div className="header-right">
-          {!isHome && (
+          {!isHome && !isCreateRoute && !isRoomRoute && (
             <form className="header-code-form" onSubmit={handleJoinSubmit} role="search">
               <label htmlFor="header-room-code" className="sr-only">
                 Join room by 6-character code
@@ -88,25 +91,13 @@ export function Header() {
             </form>
           )}
 
-          <Link to="/create" className="btn btn-header-host btn-sm">
-            <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
-            <span>Host Room</span>
-          </Link>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon theme-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            data-theme-toggle
-          >
-            {theme === 'dark' ? (
-              <Sun size={16} aria-hidden="true" />
-            ) : (
-              <Moon size={16} aria-hidden="true" />
-            )}
-          </button>
+          {!isCreateRoute && !isSoloRoute && (
+            <Link to="/create?custom=1" className="btn btn-header-host btn-sm">
+              <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
+              <span className="hide-on-xs">Custom Board</span>
+              <span className="show-on-xs">Custom</span>
+            </Link>
+          )}
 
           {isAuthenticated && user ? (
             <div className="header-user">

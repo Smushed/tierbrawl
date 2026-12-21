@@ -1,13 +1,5 @@
-import { useEffect, useState } from 'react';
-import {
-  Check,
-  Copy,
-  Download,
-  ExternalLink,
-  RotateCcw,
-  Share2,
-  X,
-} from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { X } from 'lucide-react';
 import type { RoomPublicResponse, SoloCrowdComparison, TierConfig } from '../../../shared/types';
 import { sendTelemetry } from '../lib/api';
 import {
@@ -16,11 +8,9 @@ import {
   renderPosterCanvas,
   type PosterFormat,
   type PosterInput,
-  type PosterTheme,
 } from '../lib/posterCanvas';
 import {
   buildRoomDiscordSummary,
-  buildSocialShareUrls,
   buildSoloDiscordSummary,
   canNativeShareFiles,
   copyPngBlobToClipboard,
@@ -52,8 +42,6 @@ export function ShareModal({
   soloTiers,
   customPosterInput,
   personalPlacementOrder,
-  onRematch,
-  rematchBusy = false,
 }: ShareModalProps) {
   const dialogRef = useNativeDialog(open, onClose);
 
@@ -63,7 +51,6 @@ export function ShareModal({
   const hasSoloModeSwitch = Boolean(!room && soloComparison && soloCleanPosterInput);
   const [posterMode, setPosterMode] = useState<'consensus' | 'personal'>('consensus');
   const [soloPosterMode, setSoloPosterMode] = useState<'crowd' | 'clean'>('crowd');
-  const [posterTheme, setPosterTheme] = useState<PosterTheme>('dark');
   const [posterFormat, setPosterFormat] = useState<PosterFormat>('feed');
   const [rendering, setRendering] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -79,6 +66,7 @@ export function ShareModal({
   }, [open]);
 
   const roomCode = room?.code ?? null;
+  const roomPackId = room?.packId ?? null;
   const roomRevealedAt = room?.revealedAt ?? null;
   const roomVotesCast = room?.consensus?.totalVotesCast ?? 0;
 
@@ -97,6 +85,7 @@ export function ShareModal({
             {
               code: room.code,
               title: room.title,
+              packId: room.packId,
               tiers: room.tiers,
               items: room.items,
               consensus: room.consensus,
@@ -123,7 +112,7 @@ export function ShareModal({
 
         const rendered = await renderPosterCanvas({
           ...input,
-          theme: posterTheme,
+          theme: 'dark',
           format: posterFormat,
         });
         if (!cancelled) {
@@ -150,8 +139,8 @@ export function ShareModal({
     open,
     posterFormat,
     posterMode,
-    posterTheme,
     roomCode,
+    roomPackId,
     roomRevealedAt,
     roomVotesCast,
     soloCleanPosterInput,
@@ -194,7 +183,6 @@ export function ShareModal({
       ? `I scored ${soloComparison.contrarianScore}/100 Contrarian on ${soloComparison.packTitle} (Tier Brawl)`
       : `${activeCleanInput?.title ?? soloComparison?.packTitle ?? 'My Tier List'} (Tier Brawl)`;
 
-  const socialUrls = buildSocialShareUrls(headline, shareUrl);
   const formatSuffix = posterFormat === 'story' ? '-story' : '';
   const soloSlug = soloComparison?.packId ?? activeCleanInput?.codeOrSlug ?? 'custom';
   const soloModeSuffix = soloComparison && isCleanSoloActive ? '-clean' : '';
@@ -213,13 +201,9 @@ export function ShareModal({
     sendTelemetry('share.copy_png', {
       roomCode: room?.code,
       packId: soloComparison?.packId,
-      meta: { mode: posterMode, theme: posterTheme, format: posterFormat, ok },
+      meta: { mode: posterMode, theme: 'dark', format: posterFormat, ok },
     });
-    flashStatus(
-      ok
-        ? 'PNG poster copied. Paste straight into Discord, X, or iMessage.'
-        : 'Clipboard image copy unavailable in this browser. Use Download PNG below.'
-    );
+    flashStatus(ok ? 'PNG copied.' : 'Clipboard image copy unavailable — use Download PNG.');
   };
 
   const handleDownloadPng = () => {
@@ -228,7 +212,7 @@ export function ShareModal({
     sendTelemetry('share.download_png', {
       roomCode: room?.code,
       packId: soloComparison?.packId,
-      meta: { mode: posterMode, theme: posterTheme, format: posterFormat },
+      meta: { mode: posterMode, theme: 'dark', format: posterFormat },
     });
     flashStatus(`Downloaded ${filename}`);
   };
@@ -241,7 +225,7 @@ export function ShareModal({
       packId: soloComparison?.packId,
       meta: { mode: posterMode, ok },
     });
-    if (ok) flashStatus('Shared via device share sheet.');
+    if (ok) flashStatus('Shared.');
   };
 
   const handleCopyText = async () => {
@@ -251,7 +235,30 @@ export function ShareModal({
       packId: soloComparison?.packId,
       meta: { ok },
     });
-    flashStatus(ok ? 'Discord / iMessage text summary copied.' : 'Copy failed.');
+    flashStatus(ok ? 'Text summary copied.' : 'Copy failed.');
+  };
+
+  const handleBinaryTabKeyDown = <T extends string>(
+    event: KeyboardEvent<HTMLButtonElement>,
+    options: readonly [T, T],
+    current: T,
+    setter: (next: T) => void
+  ) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next =
+      event.key === 'Home'
+        ? options[0]
+        : event.key === 'End'
+          ? options[1]
+          : current === options[0]
+            ? options[1]
+            : options[0];
+    setter(next);
+    const siblings = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+      '[role="tab"]'
+    );
+    siblings?.[next === options[0] ? 0 : 1]?.focus();
   };
 
   return (
@@ -262,12 +269,7 @@ export function ShareModal({
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="dialog-header">
-        <div className="dialog-title-wrap">
-          <span className="dialog-eyebrow">
-            <Share2 size={13} aria-hidden="true" /> POSTER EXPORT
-          </span>
-          <h1 id="share-dialog-title">Share Poster</h1>
-        </div>
+        <h1 id="share-dialog-title">Share Poster</h1>
         <button
           type="button"
           className="btn btn-ghost btn-icon"
@@ -280,36 +282,52 @@ export function ShareModal({
 
       <div className="dialog-body share-body">
         {room && hasPersonalBallot && (
-          <div className="segmented-tabs" role="tablist" aria-label="Poster export mode">
+          <div className="segmented-tabs share-mode-tabs" role="tablist" aria-label="Poster export mode">
             <button
               type="button"
               role="tab"
               aria-selected={posterMode === 'consensus'}
-              className={`seg-tab ${posterMode === 'consensus' ? 'is-active' : ''}`}
+              tabIndex={posterMode === 'consensus' ? 0 : -1}
+              className={`seg-tab share-mode-tab ${posterMode === 'consensus' ? 'is-active' : ''}`}
               onClick={() => setPosterMode('consensus')}
+              onKeyDown={(e) =>
+                handleBinaryTabKeyDown(e, ['consensus', 'personal'], posterMode, setPosterMode)
+              }
             >
-              Group Consensus + Superlatives
+              Group Consensus
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={posterMode === 'personal'}
-              className={`seg-tab ${posterMode === 'personal' ? 'is-active' : ''}`}
+              tabIndex={posterMode === 'personal' ? 0 : -1}
+              className={`seg-tab share-mode-tab ${posterMode === 'personal' ? 'is-active' : ''}`}
               onClick={() => setPosterMode('personal')}
+              onKeyDown={(e) =>
+                handleBinaryTabKeyDown(e, ['consensus', 'personal'], posterMode, setPosterMode)
+              }
             >
-              My Ballot (&ldquo;Roast My Tiers&rdquo;)
+              My Ballot
             </button>
           </div>
         )}
 
         {hasSoloModeSwitch && (
-          <div className="segmented-tabs" role="tablist" aria-label="Solo poster export mode">
+          <div
+            className="segmented-tabs share-mode-tabs"
+            role="tablist"
+            aria-label="Solo poster export mode"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={soloPosterMode === 'crowd'}
-              className={`seg-tab ${soloPosterMode === 'crowd' ? 'is-active' : ''}`}
+              tabIndex={soloPosterMode === 'crowd' ? 0 : -1}
+              className={`seg-tab share-mode-tab ${soloPosterMode === 'crowd' ? 'is-active' : ''}`}
               onClick={() => setSoloPosterMode('crowd')}
+              onKeyDown={(e) =>
+                handleBinaryTabKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
+              }
             >
               My Ballot vs. Crowd
             </button>
@@ -317,8 +335,12 @@ export function ShareModal({
               type="button"
               role="tab"
               aria-selected={soloPosterMode === 'clean'}
-              className={`seg-tab ${soloPosterMode === 'clean' ? 'is-active' : ''}`}
+              tabIndex={soloPosterMode === 'clean' ? 0 : -1}
+              className={`seg-tab share-mode-tab ${soloPosterMode === 'clean' ? 'is-active' : ''}`}
               onClick={() => setSoloPosterMode('clean')}
+              onKeyDown={(e) =>
+                handleBinaryTabKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
+              }
             >
               Clean Ballot
             </button>
@@ -326,9 +348,10 @@ export function ShareModal({
         )}
 
         <div className="share-options-row">
-          <div className="mini-seg" role="group" aria-label="Poster format">
+          <div className="mini-seg share-format-switch" role="group" aria-label="Poster format">
             <button
               type="button"
+              aria-pressed={posterFormat === 'feed'}
               className={`mini-seg-btn ${posterFormat === 'feed' ? 'is-active' : ''}`}
               onClick={() => setPosterFormat('feed')}
             >
@@ -336,27 +359,11 @@ export function ShareModal({
             </button>
             <button
               type="button"
+              aria-pressed={posterFormat === 'story'}
               className={`mini-seg-btn ${posterFormat === 'story' ? 'is-active' : ''}`}
               onClick={() => setPosterFormat('story')}
             >
               Story Card (9:16)
-            </button>
-          </div>
-
-          <div className="mini-seg" role="group" aria-label="Poster theme">
-            <button
-              type="button"
-              className={`mini-seg-btn ${posterTheme === 'dark' ? 'is-active' : ''}`}
-              onClick={() => setPosterTheme('dark')}
-            >
-              Dark Studio
-            </button>
-            <button
-              type="button"
-              className={`mini-seg-btn ${posterTheme === 'light' ? 'is-active' : ''}`}
-              onClick={() => setPosterTheme('light')}
-            >
-              Light Print
             </button>
           </div>
         </div>
@@ -376,7 +383,7 @@ export function ShareModal({
         {failedExternalCount > 0 && (
           <p className="field-hint" role="note">
             {failedExternalCount} external image URL{failedExternalCount === 1 ? '' : 's'} blocked
-            browser PNG export. Upload or paste images directly to include them.
+            PNG export.
           </p>
         )}
 
@@ -387,8 +394,7 @@ export function ShareModal({
             disabled={!posterBlob || rendering}
             onClick={() => void handleCopyPng()}
           >
-            <Copy size={16} aria-hidden="true" />
-            <span>Copy PNG Poster</span>
+            Copy PNG
           </button>
 
           <button
@@ -397,8 +403,7 @@ export function ShareModal({
             disabled={!posterBlob || rendering}
             onClick={handleDownloadPng}
           >
-            <Download size={16} aria-hidden="true" />
-            <span>Download PNG</span>
+            Download PNG
           </button>
 
           {canNativeShareFiles() && (
@@ -408,83 +413,24 @@ export function ShareModal({
               disabled={!posterBlob || rendering}
               onClick={() => void handleNativeShare()}
             >
-              <Share2 size={16} aria-hidden="true" />
-              <span>Share Sheet</span>
+              Share Sheet
             </button>
           )}
         </div>
 
-        <div className="share-status-live" role="status" aria-live="polite">
-          {statusMsg && (
-            <span className="status-pill-inline">
-              <Check size={14} aria-hidden="true" /> {statusMsg}
-            </span>
-          )}
-        </div>
-
-        <div className="share-secondary-grid">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCopyText()}>
-            <Copy size={14} aria-hidden="true" />
-            <span>Copy Discord / iMessage Summary</span>
+        <div className="share-secondary-row">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm share-copy-text-btn"
+            onClick={() => void handleCopyText()}
+          >
+            Copy Text Summary
           </button>
 
-          {onRematch && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={rematchBusy}
-              onClick={onRematch}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              <span>{rematchBusy ? 'Cloning…' : '1-Click Rematch / Clone'}</span>
-            </button>
-          )}
+          <div className="share-status-live" role="status" aria-live="polite">
+            {statusMsg && <span className="share-status-text">{statusMsg}</span>}
+          </div>
         </div>
-
-        <div className="social-intents">
-          <a
-            href={socialUrls.x}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="social-chip"
-            onClick={() => sendTelemetry('share.social_click', { roomCode: room?.code, meta: { network: 'x' } })}
-          >
-            <span>Post to X</span>
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-          <a
-            href={socialUrls.whatsapp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="social-chip"
-            onClick={() => sendTelemetry('share.social_click', { roomCode: room?.code, meta: { network: 'whatsapp' } })}
-          >
-            <span>WhatsApp</span>
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-          <a
-            href={socialUrls.imessage}
-            className="social-chip"
-            onClick={() => sendTelemetry('share.social_click', { roomCode: room?.code, meta: { network: 'imessage' } })}
-          >
-            <span>iMessage / SMS</span>
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-          <a
-            href={socialUrls.reddit}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="social-chip"
-            onClick={() => sendTelemetry('share.social_click', { roomCode: room?.code, meta: { network: 'reddit' } })}
-          >
-            <span>Reddit</span>
-            <ExternalLink size={12} aria-hidden="true" />
-          </a>
-        </div>
-        <p className="share-paste-tip">
-          Tip: Click <strong>Copy PNG Poster</strong> first, then press <strong>Ctrl+V</strong> /{' '}
-          <strong>Cmd+V</strong> directly into Discord, X, or iMessage.
-        </p>
       </div>
     </dialog>
   );

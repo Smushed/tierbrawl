@@ -19,21 +19,21 @@ export interface TierConfig {
 }
 
 export const DEFAULT_TIER_CONFIGS: TierConfig[] = [
-  { key: 'S', label: 'S', subtitle: 'APEX', color: '#D92D42', textColor: '#FFFFFF' },
-  { key: 'A', label: 'A', subtitle: 'ELITE', color: '#F97316', textColor: '#0B0D12' },
-  { key: 'B', label: 'B', subtitle: 'SOLID', color: '#F5C518', textColor: '#0B0D12' },
-  { key: 'C', label: 'C', subtitle: 'MID', color: '#22C55E', textColor: '#0B0D12' },
-  { key: 'D', label: 'D', subtitle: 'ROUGH', color: '#2563EB', textColor: '#FFFFFF' },
-  { key: 'F', label: 'F', subtitle: 'TRASH', color: '#475063', textColor: '#F5F7FB' },
+  { key: 'S', label: 'S', subtitle: 'TOP', color: '#EE342C', textColor: '#FFFFFF' },
+  { key: 'A', label: 'A', subtitle: 'HIGH', color: '#FF7A1A', textColor: '#0A0A0C' },
+  { key: 'B', label: 'B', subtitle: 'MID+', color: '#FFB800', textColor: '#0A0A0C' },
+  { key: 'C', label: 'C', subtitle: 'MID', color: '#29C766', textColor: '#0A0A0C' },
+  { key: 'D', label: 'D', subtitle: 'LOW', color: '#2D88FF', textColor: '#FFFFFF' },
+  { key: 'F', label: 'F', subtitle: 'TRASH', color: '#525260', textColor: '#F5F5F0' },
 ];
 
 export const TIER_COLOR_SWATCHES = [
-  '#D92D42',
-  '#F97316',
-  '#F5C518',
-  '#22C55E',
-  '#2563EB',
-  '#475063',
+  '#EE342C',
+  '#FF7A1A',
+  '#FFB800',
+  '#29C766',
+  '#2D88FF',
+  '#525260',
   '#EC4899',
   '#06B6D4',
   '#8B5CF6',
@@ -61,6 +61,8 @@ export interface TierItem {
   subtitle?: string;
   imageUrl?: string;
   imageFit?: ImageFitMode;
+  /** When true, raw uploaded photo tiles omit visible text captions while keeping name for a11y/SEO */
+  hideLabel?: boolean;
 }
 
 export type BallotPlacements = Record<string, TierKey>;
@@ -389,6 +391,22 @@ export interface CatalogSuggestion {
   subtitle?: string;
   imageUrl?: string;
   source: 'pack' | 'wikipedia';
+}
+
+export type ImageSearchKind = 'all' | 'photo' | 'logo';
+
+export interface ImageSearchResult {
+  title: string;
+  url: string;
+  source?: 'pack' | 'wikipedia' | 'commons' | 'openverse' | 'pexels';
+  isLogo?: boolean;
+}
+
+export interface ImageSearchResponse {
+  images: ImageSearchResult[];
+  page: number;
+  hasMore: boolean;
+  total: number;
 }
 
 export interface PrivacyPreferences {

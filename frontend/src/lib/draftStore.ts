@@ -1,4 +1,9 @@
-import type { ImageFitMode, TierConfig, TimerPreset } from '../../../shared/types';
+import type {
+  BallotPlacements,
+  ImageFitMode,
+  TierConfig,
+  TimerPreset,
+} from '../../../shared/types';
 
 export interface StoredDraftItem {
   localId: string;
@@ -7,6 +12,7 @@ export interface StoredDraftItem {
   subtitle?: string;
   imageUrl?: string;
   imageFit?: ImageFitMode;
+  hideLabel?: boolean;
 }
 
 export interface CreateRoomDraft {
@@ -22,6 +28,8 @@ export interface CreateRoomDraft {
   isPublic: boolean;
   tiers: TierConfig[];
   items: StoredDraftItem[];
+  placements?: BallotPlacements;
+  placementOrder?: string[];
   updatedAt: number;
 }
 
@@ -32,12 +40,20 @@ const CUSTOM_SOLO_KEY = 'custom_solo_v1';
 const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 let memoryFallbackDrafts = new Map<string, unknown>();
+let cachedDb: IDBDatabase | null = null;
+let openingDbPromise: Promise<IDBDatabase | null> | null = null;
 
 function openDraftDb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) {
     return Promise.resolve(null);
   }
-  return new Promise((resolve) => {
+  if (cachedDb) {
+    return Promise.resolve(cachedDb);
+  }
+  if (openingDbPromise) {
+    return openingDbPromise;
+  }
+  openingDbPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
       const req = window.indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -46,34 +62,79 @@ function openDraftDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          if (cachedDb === db) cachedDb = null;
+        };
+        db.onclose = () => {
+          if (cachedDb === db) cachedDb = null;
+        };
+        cachedDb = db;
+        openingDbPromise = null;
+        resolve(db);
+      };
+      req.onerror = () => {
+        openingDbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        openingDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      openingDbPromise = null;
       resolve(null);
+    }
+  });
+  return openingDbPromise;
+}
+
+export function warmDraftDb(): void {
+  void openDraftDb();
+}
+
+function runWriteTx(
+  db: IDBDatabase,
+  op: (store: IDBObjectStore) => void
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      op(tx.objectStore(STORE_NAME));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      if (cachedDb === db) cachedDb = null;
+      resolve(false);
     }
   });
 }
 
-async function idbPut(key: string, value: unknown): Promise<void> {
+function idbPut(key: string, value: unknown): Promise<void> {
   memoryFallbackDrafts.set(key, value);
-  const db = await openDraftDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(value, key);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      db.close();
-      resolve();
-    }
+  if (cachedDb) {
+    const db = cachedDb;
+    // Start IDB readwrite transaction synchronously on the current tick so unmount/pagehide flushes commit
+    return runWriteTx(db, (store) => {
+      store.put(value, key);
+    }).then(async (ok) => {
+      if (ok) return;
+      const freshDb = await openDraftDb();
+      if (freshDb) {
+        await runWriteTx(freshDb, (store) => {
+          store.put(value, key);
+        });
+      }
+    });
+  }
+  return openDraftDb().then(async (db) => {
+    if (!db) return;
+    await runWriteTx(db, (store) => {
+      store.put(value, key);
+    });
   });
 }
 
@@ -87,40 +148,45 @@ async function idbGet<T>(key: string): Promise<T | null> {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get(key);
       req.onsuccess = () => {
-        db.close();
-        resolve((req.result as T | undefined) ?? (memoryFallbackDrafts.get(key) as T | undefined) ?? null);
+        const result = (req.result as T | undefined) ?? null;
+        if (result === null) {
+          memoryFallbackDrafts.delete(key);
+        } else {
+          memoryFallbackDrafts.set(key, result);
+        }
+        resolve(result);
       };
       req.onerror = () => {
-        db.close();
         resolve((memoryFallbackDrafts.get(key) as T | undefined) ?? null);
       };
     } catch {
-      db.close();
+      if (cachedDb === db) cachedDb = null;
       resolve((memoryFallbackDrafts.get(key) as T | undefined) ?? null);
     }
   });
 }
 
-async function idbDelete(key: string): Promise<void> {
+function idbDelete(key: string): Promise<void> {
   memoryFallbackDrafts.delete(key);
-  const db = await openDraftDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(key);
-      tx.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
-    } catch {
-      db.close();
-      resolve();
-    }
+  if (cachedDb) {
+    const db = cachedDb;
+    return runWriteTx(db, (store) => {
+      store.delete(key);
+    }).then(async (ok) => {
+      if (ok) return;
+      const freshDb = await openDraftDb();
+      if (freshDb) {
+        await runWriteTx(freshDb, (store) => {
+          store.delete(key);
+        });
+      }
+    });
+  }
+  return openDraftDb().then(async (db) => {
+    if (!db) return;
+    await runWriteTx(db, (store) => {
+      store.delete(key);
+    });
   });
 }
 

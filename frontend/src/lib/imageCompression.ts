@@ -10,6 +10,8 @@ export interface CompressTileOptions {
   focalY?: number; // 0 (top) to 100 (bottom), default 28
   /** Total expected inline photo count in the board for adaptive per-tile budget */
   expectedInlineCount?: number;
+  /** Guests have a tighter 135 KB total encoded char cap for up to 10 hosted photos */
+  isAuthenticated?: boolean;
 }
 
 export interface CompressedTileImage {
@@ -18,18 +20,33 @@ export interface CompressedTileImage {
   fit: ImageFitMode;
 }
 
+const GENERIC_UPLOAD_STEM_RE =
+  /^(?:(?:img|image|photo|screenshot|screen[-_ ]?shot|pxl|dsc|dcim|pic|capture|clipboard|pasted|unnamed|download|file|highres)[-_ ]*\d*|\d[\d_-]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{12,})$/i;
+
+export function isGenericUploadFilename(filename: string): boolean {
+  const stem = filename.replace(/\.[a-z0-9]{2,5}$/i, '').trim();
+  if (!stem) return true;
+  return GENERIC_UPLOAD_STEM_RE.test(stem);
+}
+
 /**
  * Clean up filenames like `zelda_botw_cover-01.png` -> `Zelda Botw Cover`
+ * Generic camera/clipboard filenames fall back to `Photo N` (paired with hideLabel: true).
  */
-export function smartTitleFromFilename(filename: string): string {
+export function smartTitleFromFilename(filename: string, fallbackIndex?: number): string {
   const withoutExt = filename.replace(/\.[a-z0-9]{2,5}$/i, '');
+  if (isGenericUploadFilename(filename)) {
+    return fallbackIndex && fallbackIndex > 0 ? `Photo ${fallbackIndex}` : 'Photo';
+  }
   const cleaned = withoutExt
     .replace(/^(img|image|photo|screenshot|pxl|dsc|pic)[-_ ]*\d*[-_ ]*/i, '')
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (!cleaned) return 'Item';
+  if (!cleaned) {
+    return fallbackIndex && fallbackIndex > 0 ? `Photo ${fallbackIndex}` : 'Photo';
+  }
   return cleaned
     .split(' ')
     .map((word) => {
@@ -101,7 +118,7 @@ function drawCroppedToCanvas(
     const dy = (size - dh) / 2;
     ctx.drawImage(img, dx, dy, dw, dh);
   } else {
-    ctx.fillStyle = '#12151E';
+    ctx.fillStyle = '#101012';
     ctx.fillRect(0, 0, size, size);
     const baseSide = Math.min(nw, nh);
     const cropSide = baseSide / safeZoom;
@@ -131,9 +148,13 @@ export async function compressTileImageFile(
   const focalY = options.focalY ?? 28;
   const expectedCount = Math.max(1, options.expectedInlineCount ?? 12);
 
-  // Adaptive per-tile target keeps 40-photo boards cleanly under the 360 KB room cap
+  // Adaptive per-tile target keeps 40-photo boards under 360 KB and 10-photo guest rooms under 135 KB encoded
   const roomSafePerTile = Math.floor((MAX_ROOM_INLINE_TOTAL_BYTES - 16 * 1024) / expectedCount);
-  const targetBytes = Math.max(6_500, Math.min(14_500, MAX_INLINE_IMAGE_BYTES - 512, roomSafePerTile));
+  const guestSafeCeiling = options.isAuthenticated === false ? 9_600 : 14_500;
+  const targetBytes = Math.max(
+    6_000,
+    Math.min(guestSafeCeiling, MAX_INLINE_IMAGE_BYTES - 512, roomSafePerTile)
+  );
 
   const img = await loadBlobAsImage(file);
 
