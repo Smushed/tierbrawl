@@ -103,9 +103,12 @@ export interface ReactionChirp {
   authorName: string;
   authorKey: string;
   targetParticipantId?: string | null;
+  targetParticipantName?: string | null;
   targetItemId?: string | null;
   createdAt: number;
 }
+
+export type RoomReaction = ReactionChirp;
 
 export interface FanVoteRecord {
   voterKey: string;
@@ -132,8 +135,13 @@ export interface RoomDocument {
   category: string;
   packId: string | null;
   isPublic: boolean;
+  allowLateJoin: boolean;
   lobbyLocked: boolean;
   streamerMode?: boolean;
+  /** Moderation tracking fields — strictly internal, NEVER serialized publicly. */
+  reportCount?: number;
+  reportedByHashes?: string[];
+  delisted?: boolean;
   ownerUid: string | null;
   ownerGuestId?: string | null;
   expiresAt?: number | null;
@@ -232,6 +240,18 @@ export interface ConsensusReport {
   averageAgreementPct: number;
 }
 
+export interface RoomViewerState {
+  isAuthenticated: boolean;
+  isHost: boolean;
+  participantId: string | null;
+  displayName: string | null;
+  lockedIn: boolean;
+  lateJoinEligible: boolean;
+  lateJoinBlind: boolean;
+  placements: BallotPlacements;
+  placementOrder?: string[];
+}
+
 export interface RoomPublicResponse {
   code: string;
   title: string;
@@ -239,6 +259,7 @@ export interface RoomPublicResponse {
   category: string;
   packId: string | null;
   isPublic: boolean;
+  allowLateJoin: boolean;
   lobbyLocked: boolean;
   streamerMode?: boolean;
   hostDisplayName: string;
@@ -259,15 +280,7 @@ export interface RoomPublicResponse {
   showtimeStage?: number | null;
   version: number;
   serverNow: number;
-  viewer: {
-    isAuthenticated: boolean;
-    isHost: boolean;
-    participantId: string | null;
-    displayName: string | null;
-    lockedIn: boolean;
-    placements: BallotPlacements;
-    placementOrder?: string[];
-  };
+  viewer: RoomViewerState;
   progress: {
     joinedCount: number;
     lockedCount: number;
@@ -419,6 +432,33 @@ export interface ImageSearchResponse {
   total: number;
 }
 
+export interface CreateRoomRequest {
+  title: string;
+  description?: string;
+  category?: string;
+  packId?: string | null;
+  isPublic?: boolean;
+  allowLateJoin?: boolean;
+  streamerMode?: boolean;
+  hostDisplayName?: string;
+  timerSeconds?: number;
+  startTimerImmediately?: boolean;
+  autoRevealWhenAllLocked?: boolean;
+  autoRevealMinPlayers?: number;
+  tiers?: TierConfig[];
+  items: Array<{
+    id?: string;
+    name: string;
+    subtitle?: string;
+    imageUrl?: string;
+    imageFit?: ImageFitMode;
+    hideLabel?: boolean;
+  }>;
+  hostPlacements?: BallotPlacements;
+  hostPlacementOrder?: string[];
+  clonedFromCode?: string | null;
+}
+
 export interface KickParticipantRequest {
   participantId: string;
 }
@@ -436,6 +476,16 @@ export interface RematchRoomRequest {
 
 export interface ShowtimeUpdateRequest {
   stage: number | null;
+}
+
+export interface ReportRoomRequest {
+  reason?: string;
+}
+
+export interface ReportRoomResponse {
+  reported: boolean;
+  reportCount: number;
+  delisted: boolean;
 }
 
 export interface ResolveImageMeta {

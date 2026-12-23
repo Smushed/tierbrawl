@@ -33,7 +33,9 @@ import { api, ApiError, clearRoomEtagCache } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { isEditorialPack } from '../lib/packHints';
 import { copyTextToClipboard } from '../lib/share';
+import { playSound } from '../lib/soundEffects';
 import { useNativeDialog } from '../lib/useNativeDialog';
+import '../styles/board.css';
 
 const LAST_JOIN_NAME_KEY = 'tb_last_join_name';
 
@@ -186,6 +188,9 @@ export function RoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [retryCode, setRetryCode] = useState('');
   const [roomAnnouncement, setRoomAnnouncement] = useState('');
+  const [peeking, setPeeking] = useState(false);
+  const peekingRef = useRef(false);
+  peekingRef.current = peeking;
 
   // Join gate state (remembers nickname across Round 2 rematches for 1-click rejoin)
   const [joinName, setJoinName] = useState(() => readStoredJoinName());
@@ -238,15 +243,25 @@ export function RoomPage() {
   const clockOffsetRef = useRef<number>(0);
   const roomVersionRef = useRef<number>(-1);
   const syncedStreamerCodeRef = useRef<string | null>(null);
-  const prevProgressRef = useRef<{ lockedCount: number; phase: RoomPhase | null }>({
+  const prevProgressRef = useRef<{
+    lockedCount: number;
+    phase: RoomPhase | null;
+    lateJoinBlind: boolean;
+  }>({
     lockedCount: -1,
     phase: null,
+    lateJoinBlind: false,
   });
   const saveTimerRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const saveSeqRef = useRef(0);
   const latestPlacementsRef = useRef<BallotPlacements>({});
   const latestOrderRef = useRef<string[]>([]);
+  const showtimeInflightRef = useRef(false);
+  const pendingShowtimeStageRef = useRef<{ hasPending: boolean; stage: number | null }>({
+    hasPending: false,
+    stage: null,
+  });
 
   const announceRoom = useCallback((msg: string) => {
     setRoomAnnouncement('');
@@ -278,7 +293,7 @@ export function RoomPage() {
     if (room) {
       const shownCode = streamerMode ? '••••••' : room.code;
       document.title =
-        room.phase === 'revealed'
+        room.phase === 'revealed' && !room.viewer.lateJoinBlind
           ? `${room.title} — Consensus | Tier Brawl`
           : `${room.title} (#${shownCode}) | Tier Brawl`;
     } else if (notFound) {
@@ -296,11 +311,18 @@ export function RoomPage() {
     }
   }, [viewerLockedIn]);
 
-  // Announce lock-in milestones and reveal transitions via persistent aria-live region
+  // Announce lock-in milestones and reveal transitions via persistent aria-live region + SFX
   useEffect(() => {
     if (!room) return;
     const prev = prevProgressRef.current;
-    if (prev.phase === 'ranking' && room.phase === 'revealed') {
+    const revealedNow =
+      (prev.phase === 'ranking' && room.phase === 'revealed' && !room.viewer.lateJoinBlind) ||
+      (prev.phase === 'revealed' &&
+        prev.lateJoinBlind &&
+        !room.viewer.lateJoinBlind &&
+        room.viewer.lockedIn);
+    if (revealedNow) {
+      playSound('reveal');
       announceRoom('Consensus revealed! Viewing group tier board.');
     } else if (
       prev.lockedCount >= 0 &&
@@ -314,6 +336,7 @@ export function RoomPage() {
     prevProgressRef.current = {
       lockedCount: room.progress.lockedCount,
       phase: room.phase,
+      lateJoinBlind: Boolean(room.viewer.lateJoinBlind),
     };
   }, [announceRoom, room]);
 
@@ -338,7 +361,11 @@ export function RoomPage() {
       return nextRoom;
     });
 
-    if (forcePlacements || (!dirtyRef.current && !isSameVersion) || (nextRoom.phase === 'revealed' && !isSameVersion)) {
+    if (
+      forcePlacements ||
+      (!dirtyRef.current && !isSameVersion) ||
+      (nextRoom.phase === 'revealed' && !nextRoom.viewer.lateJoinBlind && !isSameVersion)
+    ) {
       setPlacements(nextRoom.viewer.placements);
       latestPlacementsRef.current = nextRoom.viewer.placements;
       const nextOrd = nextRoom.viewer.placementOrder;
@@ -353,10 +380,11 @@ export function RoomPage() {
   }, []);
 
   const fetchRoom = useCallback(
-    async (useEtag = true, forcePlacements = false) => {
+    async (useEtag = true, forcePlacements = false, peekOverride?: boolean) => {
       if (!upperCode) return;
+      const shouldPeek = peekOverride ?? peekingRef.current;
       try {
-        const res = await api.getRoom(upperCode, useEtag);
+        const res = await api.getRoom(upperCode, { useEtag, peek: shouldPeek });
         setNotFound(false);
         setError(null);
         applyServerRoom(res.room, forcePlacements);
@@ -382,8 +410,11 @@ export function RoomPage() {
     dirtyRef.current = false;
     roomVersionRef.current = -1;
     syncedStreamerCodeRef.current = null;
-    prevProgressRef.current = { lockedCount: -1, phase: null };
+    prevProgressRef.current = { lockedCount: -1, phase: null, lateJoinBlind: false };
     saveSeqRef.current += 1;
+    peekingRef.current = false;
+    setPeeking(false);
+    pendingShowtimeStageRef.current = { hasPending: false, stage: null };
     setRoom(null);
     setNotFound(false);
     setPlacements({});
@@ -685,6 +716,9 @@ export function RoomPage() {
       if (seq === saveSeqRef.current) {
         dirtyRef.current = false;
         setSaveState('saved');
+        if (lock && res.room.phase === 'ranking') {
+          playSound('lock');
+        }
         applyServerRoom(res.room, true);
       }
     } catch (err) {
@@ -810,15 +844,46 @@ export function RoomPage() {
 
   const handleSetShowtimeStage = useCallback(
     async (stage: number | null) => {
+      pendingShowtimeStageRef.current = { hasPending: true, stage };
+      if (showtimeInflightRef.current) return;
+      showtimeInflightRef.current = true;
       try {
-        const res = await api.setShowtimeStage(upperCode, stage);
-        applyServerRoom(res.room, false);
-      } catch {
-        // Non-blocking: local Showtime still works cleanly even if sync call fails
+        while (pendingShowtimeStageRef.current.hasPending) {
+          const nextStage = pendingShowtimeStageRef.current.stage;
+          pendingShowtimeStageRef.current.hasPending = false;
+          try {
+            const res = await api.setShowtimeStage(upperCode, nextStage);
+            applyServerRoom(res.room, false);
+          } catch {
+            // Non-blocking: local Showtime still works cleanly even if sync call fails
+          }
+        }
+      } finally {
+        showtimeInflightRef.current = false;
       }
     },
     [applyServerRoom, upperCode]
   );
+
+  const handleReportRoom = useCallback(
+    async (reason?: string) => {
+      return api.reportRoom(upperCode, reason);
+    },
+    [upperCode]
+  );
+
+  const handlePeekResults = useCallback(async () => {
+    setActionBusy(true);
+    setError(null);
+    peekingRef.current = true;
+    setPeeking(true);
+    clearRoomEtagCache(upperCode);
+    try {
+      await fetchRoom(false, true, true);
+    } finally {
+      setActionBusy(false);
+    }
+  }, [fetchRoom, upperCode]);
 
   const handleRematch = async (options?: { packId?: string }) => {
     setRematchBusy(true);
@@ -928,8 +993,8 @@ export function RoomPage() {
     );
   }
 
-  // ---- PHASE: REVEALED ----
-  if (room.phase === 'revealed') {
+  // ---- PHASE: REVEALED (not in async blind late-join mode) ----
+  if (room.phase === 'revealed' && !room.viewer.lateJoinBlind) {
     return (
       <div className="container page-pad">
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -949,6 +1014,7 @@ export function RoomPage() {
           onKickParticipant={room.viewer.isHost ? handleKickParticipant : undefined}
           kickBusy={actionBusy}
           onSetShowtimeStage={room.viewer.isHost ? handleSetShowtimeStage : undefined}
+          onReportRoom={handleReportRoom}
           onRematch={(opts) => void handleRematch(opts)}
           rematchBusy={rematchBusy}
         />
@@ -979,22 +1045,36 @@ export function RoomPage() {
     );
   }
 
-  // ---- PHASE: BLIND RANKING - JOIN GATE (if viewer hasn't joined yet) ----
+  // ---- PHASE: BLIND RANKING OR ASYNC LATE-JOIN GATE (viewer hasn't joined yet) ----
+  const isAsyncLateJoin =
+    room.phase === 'revealed' && Boolean(room.viewer.lateJoinEligible && room.viewer.lateJoinBlind);
+
   if (!room.viewer.participantId) {
     return (
       <div className="container page-pad join-gate-wrap">
         <section className="panel-card join-gate-card">
           <div className="join-gate-badges">
             <span className="pill pill-blind">
-              <EyeOff size={13} aria-hidden="true" /> BLIND RANKING
+              <EyeOff size={13} aria-hidden="true" />{' '}
+              {isAsyncLateJoin ? 'BLIND CATCH-UP' : 'BLIND RANKING'}
             </span>
             <span className="pill pill-stone">#{room.code}</span>
           </div>
 
           <h1 className="join-gate-title">{room.title}</h1>
           <p className="join-gate-sub">
-            Host: <strong>{room.hostDisplayName}</strong> · {room.items.length} items ·{' '}
-            {room.progress.lockedCount}/{room.progress.joinedCount} locked
+            {isAsyncLateJoin ? (
+              <>
+                Group already revealed ({room.progress.lockedCount}{' '}
+                {room.progress.lockedCount === 1 ? 'ballot' : 'ballots'} locked) — rank blind to
+                unlock &amp; join the consensus!
+              </>
+            ) : (
+              <>
+                Host: <strong>{room.hostDisplayName}</strong> · {room.items.length} items ·{' '}
+                {room.progress.lockedCount}/{room.progress.joinedCount} locked
+              </>
+            )}
           </p>
 
           <form className="join-gate-form" onSubmit={(e) => void handleJoin(e)}>
@@ -1035,6 +1115,21 @@ export function RoomPage() {
             )}
           </form>
 
+          {isAsyncLateJoin && (
+            <div className="join-gate-alt">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={actionBusy}
+                onClick={() => void handlePeekResults()}
+                data-peek-results-btn
+              >
+                <Eye size={14} aria-hidden="true" />
+                <span>Skip &amp; Peek Results</span>
+              </button>
+            </div>
+          )}
+
           {!isAuthenticated && (
             <div className="join-gate-alt">
               <span>Have an account?</span>
@@ -1052,7 +1147,8 @@ export function RoomPage() {
     );
   }
 
-  // ---- PHASE: BLIND RANKING - ACTIVE WAR ROOM ----
+  // ---- PHASE: BLIND RANKING OR ASYNC BLIND CATCH-UP WORKSPACE ----
+  const isLateJoinCatchUp = room.phase === 'revealed' && Boolean(room.viewer.lateJoinBlind);
   const isLocked = room.viewer.lockedIn;
   const placedCount = Object.keys(placements).length;
   const allPlaced = room.items.length > 0 && placedCount === room.items.length;
@@ -1188,7 +1284,7 @@ export function RoomPage() {
             <span>{copiedInvite ? (isTouchInvite ? 'Shared' : 'Copied') : 'Invite'}</span>
           </button>
 
-          {room.viewer.isHost && (
+          {room.viewer.isHost && !isLateJoinCatchUp && (
             <button
               type="button"
               className={`btn btn-sm ${everyoneLocked ? 'btn-primary' : 'btn-secondary'}`}
@@ -1357,6 +1453,24 @@ export function RoomPage() {
         </div>
       </section>
 
+      {isLateJoinCatchUp && (
+        <div className="late-join-banner" role="status" data-late-join-banner>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+            <EyeOff size={15} aria-hidden="true" />
+            <span>
+              <strong>Blind Catch-Up</strong> — lock in your picks to unlock &amp; update the group
+              consensus!
+            </span>
+          </div>
+          <div className="late-join-actions">
+            <span className="mono-dim">
+              {room.progress.lockedCount} {room.progress.lockedCount === 1 ? 'ballot' : 'ballots'}{' '}
+              already in
+            </span>
+          </div>
+        </div>
+      )}
+
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -1404,6 +1518,9 @@ export function RoomPage() {
         shuffleSeed={room.packId ? room.code : undefined}
         onChangePlacements={handlePlacementsChange}
         onChangePlacementOrder={handlePlacementOrderChange}
+        dockCompleteTitle={
+          isLateJoinCatchUp ? 'Ready to unlock the group consensus?' : undefined
+        }
         dockPrimaryAction={
           !isLocked ? (
             <button
@@ -1412,7 +1529,7 @@ export function RoomPage() {
               disabled={actionBusy || placedCount === 0}
               onClick={() => void handleToggleLock(true)}
             >
-              <span>Lock In</span>
+              <span>{isLateJoinCatchUp ? 'Lock & Unlock' : 'Lock In'}</span>
             </button>
           ) : null
         }
@@ -1430,7 +1547,7 @@ export function RoomPage() {
                 onClick={() => void handleToggleLock(true)}
                 data-lock-btn
               >
-                <span>Lock In</span>
+                <span>{isLateJoinCatchUp ? 'Lock In & Unlock' : 'Lock In'}</span>
               </button>
             ) : (
               <span className="ballot-sealed-status">Ballot sealed</span>

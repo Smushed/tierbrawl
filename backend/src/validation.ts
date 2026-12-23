@@ -118,6 +118,7 @@ export const createRoomSchema = z
     category: cleanString(1, 40).optional().default('Custom'),
     packId: cleanString(1, 60).nullable().optional().default(null),
     isPublic: z.boolean().optional().default(false),
+    allowLateJoin: z.boolean().optional().default(true),
     streamerMode: z.boolean().optional().default(false),
     hostDisplayName: cleanString(1, 32).optional(),
     timerSeconds: z
@@ -216,6 +217,10 @@ export const lobbyLockSchema = z.object({
 
 export const showtimeSchema = z.object({
   stage: z.number().int().min(0).max(6).nullable(),
+});
+
+export const reportRoomSchema = z.object({
+  reason: cleanString(0, 200).optional(),
 });
 
 export const reactionChirpSchema = z.object({

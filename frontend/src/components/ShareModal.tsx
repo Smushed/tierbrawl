@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import type { RoomPublicResponse, SoloCrowdComparison, TierConfig } from '../../../shared/types';
+import '../styles/reveal.css';
 import { sendTelemetry } from '../lib/api';
 import type { PosterFormat, PosterInput } from '../lib/posterCanvas';
 import {

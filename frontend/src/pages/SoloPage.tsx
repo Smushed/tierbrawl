@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Flame, Shuffle, Swords, X } from 'lucide-react';
+import '../styles/board.css';
+import '../styles/reveal.css';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {

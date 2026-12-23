@@ -11,6 +11,51 @@ async function assertNoHorizontalOverflow(page: Page, label: string) {
   ).toBeLessThanOrEqual(dims.innerWidth);
 }
 
+/** Computes WCAG 2.2 contrast between an element's computed text color and its nearest opaque background. */
+async function computedContrast(page: Page, selector: string): Promise<number[]> {
+  return page.evaluate((sel) => {
+    const parse = (c: string): [number, number, number, number] | null => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const parts = m[1]!.split(/[\s,/]+/).filter(Boolean).map(Number);
+      return [parts[0]!, parts[1]!, parts[2]!, parts[3] ?? 1];
+    };
+    const lum = ([r, g, b]: number[]) => {
+      const f = (v: number) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+    };
+    return [...document.querySelectorAll<HTMLElement>(sel)]
+      .filter((el) => el.offsetParent !== null)
+      .map((el) => {
+        const fg = parse(getComputedStyle(el).color)!;
+        let node: HTMLElement | null = el;
+        let bg: [number, number, number, number] | null = null;
+        while (node) {
+          const c = parse(getComputedStyle(node).backgroundColor);
+          if (c && c[3] > 0.99) {
+            bg = c;
+            break;
+          }
+          node = node.parentElement;
+        }
+        const bgc = bg ?? [16, 16, 18, 1];
+        const l1 = lum(fg);
+        const l2 = lum(bgc);
+        return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 100) / 100;
+      });
+  }, selector);
+}
+
+async function assertMinContrast(page: Page, selector: string, label: string, min = 4.5) {
+  const ratios = await computedContrast(page, selector);
+  for (const r of ratios) {
+    expect(r, `${label} (${selector}) contrast ${r}:1 must be >= ${min}:1`).toBeGreaterThanOrEqual(min);
+  }
+}
+
 test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Poll, 9:16 story PNG, & rematch', async ({
   browser,
   baseURL,
@@ -21,13 +66,16 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     hasTouch: true,
     isMobile: true,
   });
+  const lateCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 
   const hostPage = await hostCtx.newPage();
   const guestPage = await guestCtx.newPage();
+  const latePage = await lateCtx.newPage();
 
   const pageErrors: string[] = [];
   hostPage.on('pageerror', (err) => pageErrors.push(`HOST: ${err.message}`));
   guestPage.on('pageerror', (err) => pageErrors.push(`GUEST: ${err.message}`));
+  latePage.on('pageerror', (err) => pageErrors.push(`LATE: ${err.message}`));
 
   try {
     // 1. Host signs in locally & launches a 6-item room via blank board-first /create + Paste List
@@ -96,6 +144,9 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
       'In-N-Out Burger'
     );
     await assertNoHorizontalOverflow(guestPage, 'reveal-mobile');
+    // CSS cascade-layer regression guard: inverse/gold buttons must keep readable ink on reveal
+    await assertMinContrast(guestPage, '.btn-ink, .btn-primary', 'guest-reveal-buttons');
+    await assertMinContrast(hostPage, '.btn-ink, .btn-primary', 'host-reveal-buttons');
 
     // 5. Vote breakdown modal renders both players' votes
     await hostPage.locator('.tier-board button.item-tile').first().click();
@@ -148,6 +199,42 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await showtimeBtn.click();
     await expect(hostPage.locator('.showtime-control-bar')).toHaveCount(0);
 
+    // 8b. Phase 1 Polish: SFX toggle, 1-tap targeted drama chirp, Report Room dialog, & Async Blind-Until-You-Vote catch-up
+    const sfxToggle = hostPage.locator('[data-sfx-toggle]');
+    await expect(sfxToggle).toHaveAttribute('aria-pressed', 'true');
+    await sfxToggle.click();
+    await expect(sfxToggle).toHaveAttribute('aria-pressed', 'false');
+    await sfxToggle.click();
+    await expect(sfxToggle).toHaveAttribute('aria-pressed', 'true');
+
+    await hostPage.locator('[data-drama-chirp="BASED"]').click();
+    await expect(
+      hostPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Live Chirps \(2\)/i })
+    ).toBeVisible();
+
+    await hostPage.getByRole('button', { name: 'More room actions' }).click();
+    await hostPage.locator('[data-report-room-btn]').click();
+    const reportDialog = hostPage.locator('dialog.report-dialog');
+    await expect(reportDialog).toBeVisible();
+    await reportDialog.locator('[data-submit-report-btn]').click();
+    await expect(reportDialog).toContainText('your report has been logged');
+    await hostPage.keyboard.press('Escape');
+    await expect(reportDialog).not.toBeVisible();
+
+    await latePage.goto(roomUrl);
+    await expect(latePage.locator('.join-gate-card')).toContainText('BLIND CATCH-UP');
+    await expect(latePage.locator('[data-peek-results-btn]')).toBeVisible();
+    await expect(latePage.locator('.tier-board.is-revealed')).toHaveCount(0);
+    await latePage.locator('input[placeholder*="Jordan"]').fill('LateMaya');
+    await latePage.getByRole('button', { name: /Enter Blind Ranking/i }).click();
+    await expect(latePage.locator('[data-late-join-banner]')).toBeVisible();
+    for (const key of ['s', 'a', 'b', 'c', 'd', 'f']) {
+      await latePage.keyboard.press(key);
+    }
+    await latePage.locator('[data-lock-btn]').click();
+    await expect(latePage.locator('.tier-board.is-revealed')).toBeVisible();
+    await expect(latePage.locator('.reveal-meta-line')).toContainText('3 ballots');
+
     // 9. Next Round modal launches a new pack room & broadcasts live Jump In banner to squad
     await hostPage.locator('[data-next-round-btn]').click();
     const nextRoundDialog = hostPage.locator('dialog[aria-labelledby="next-round-dialog-title"]');
@@ -168,6 +255,7 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
   } finally {
     await hostCtx.close();
     await guestCtx.close();
+    await lateCtx.close();
   }
 });
 
@@ -393,7 +481,11 @@ test('Solo vs. crowd scoring, zero-ad/zero-data-sale privacy page, Escape modal 
     await page.locator('[data-kick-participant]').click();
     await expect(page.locator('[data-lock-progress]')).toContainText('0/1');
 
-    // Reveal room and verify Escape closes lazily-mounted Vote Breakdown modal cleanly
+    // Unlock lobby, reveal room, verify Escape closes lazily-mounted Vote Breakdown modal, and verify unjoined outsider Skip & Peek Results
+    await page.locator('[data-room-overflow-btn]').click();
+    await page.locator('[data-lobby-lock-btn]').click();
+    await page.keyboard.press('Escape');
+
     await page.locator('[data-reveal-now-btn]').click();
     await page.locator('dialog.confirm-dialog [data-confirm-reveal-btn]').click();
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
@@ -402,6 +494,11 @@ test('Solo vs. crowd scoring, zero-ad/zero-data-sale privacy page, Escape modal 
     await expect(inspectDialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(inspectDialog).not.toBeVisible();
+
+    await outsiderPage.goto(roomUrl);
+    await expect(outsiderPage.locator('[data-peek-results-btn]')).toBeVisible();
+    await outsiderPage.locator('[data-peek-results-btn]').click();
+    await expect(outsiderPage.locator('.tier-board.is-revealed')).toBeVisible();
 
     // 4. Rewritten Privacy Policy has zero ads / zero Do-Not-Sell toggle & clean 404 NotFoundPage works
     await page.goto(`${baseURL}/privacy`);
@@ -728,6 +825,9 @@ test('Home hero hierarchy/navigation, permanent + Custom Board links, and Indexe
     await expect(page.locator('.builder-topic-toggle')).toBeVisible();
 
     await page.locator('.timer-pill', { hasText: '90s' }).click();
+    // CSS cascade-layer regression guard: active gold pills/tabs keep dark ink (WCAG 2.2 AA)
+    await assertMinContrast(page, '.timer-pill.is-active', 'create-active-timer-pill');
+    await assertMinContrast(page, '.btn-ink, .btn-primary', 'create-primary-buttons');
     await page.locator('.tier-stamp.is-editable').first().click();
     const tierEditDialog = page.locator('dialog.tier-dialog');
     await expect(tierEditDialog).toBeVisible();

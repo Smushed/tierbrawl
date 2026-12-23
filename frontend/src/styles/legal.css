@@ -1,0 +1,309 @@
+@layer base, layout, components, utilities;
+
+@layer components {
+
+  .legal-page {
+    max-inline-size: 860px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .legal-updated {
+    margin: -0.35rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+  }
+
+  .legal-prose h2 {
+    font-size: 1.4rem;
+    margin-block: 1.35rem 0.45rem;
+    color: var(--ink-primary);
+  }
+
+  .legal-prose h2:first-child {
+    margin-block-start: 0;
+  }
+
+  .legal-prose p,
+  .legal-prose li {
+    color: var(--ink-soft);
+    font-size: 0.93rem;
+    line-height: 1.6;
+  }
+
+  .legal-prose a {
+    color: var(--arcade-gold);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .privacy-pledge-card {
+    border-color: var(--jade-border);
+    background: var(--jade-tint);
+  }
+
+  .privacy-pledge-lead {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    color: var(--ink-primary);
+  }
+
+  .privacy-pledge-lead strong {
+    color: var(--jade-ink);
+  }
+
+  .danger-card h2 svg,
+  .form-success svg {
+    flex-shrink: 0;
+  }
+
+  .danger-card {
+    border-color: var(--signal-border);
+  }
+
+  .danger-card h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 1.32rem;
+    color: var(--signal-ink);
+    margin-block-end: 0.4rem;
+  }
+
+  .danger-card p {
+    margin: 0 0 0.85rem;
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+  }
+
+  .danger-confirm-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  /* Credits Page & Responsive Attribution Table */
+  .credits-page {
+    max-inline-size: 1040px;
+  }
+
+  .credits-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+    padding: 1rem 1.2rem;
+  }
+
+  .credits-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .credits-stat-num {
+    font-family: var(--font-display);
+    font-size: 1.85rem;
+    font-weight: 800;
+    line-height: 1.05;
+    color: var(--arcade-gold);
+  }
+
+  .credits-stat-label {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+  }
+
+  .credits-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.85rem;
+    padding: 1rem 1.2rem;
+  }
+
+  .credits-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .credits-filter-field label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .credits-count-line {
+    margin: -0.25rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+  }
+
+  .credits-table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    max-block-size: min(640px, 72vh);
+    padding: 0;
+    container-type: inline-size;
+  }
+
+  .credits-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.84rem;
+    --col-pack: 'Pack';
+    --col-license: 'License';
+    --col-author: 'Author / Credit';
+    --col-source: 'Source';
+  }
+
+  .credits-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  .credits-table thead th {
+    background: var(--bg-elevated);
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: start;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 2px solid #000000;
+    white-space: nowrap;
+  }
+
+  .credits-table tbody th,
+  .credits-table tbody td {
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    text-align: start;
+    color: var(--ink-soft);
+  }
+
+  .credits-table tbody th {
+    font-weight: 700;
+    color: var(--ink-primary);
+    background: var(--bg-surface);
+  }
+
+  .credits-item-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .credits-thumb {
+    width: 32px;
+    height: 32px;
+    border: 1px solid #000000;
+    object-fit: cover;
+    background: var(--bg-recessed);
+    flex-shrink: 0;
+  }
+
+  .credits-license-tag {
+    display: inline-block;
+    padding: 2px 6px;
+    border: 1px solid var(--border-control);
+    border-radius: 0;
+    background: var(--bg-recessed);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+
+  .credits-source-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--arcade-gold);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .credits-source-link:hover {
+    text-decoration: underline;
+  }
+
+  .credits-source-muted {
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  @container (width < 640px) {
+    .credits-table,
+    .credits-table thead,
+    .credits-table tbody,
+    .credits-table tr,
+    .credits-table th,
+    .credits-table td {
+      display: block;
+    }
+
+    .credits-table thead {
+      display: none;
+    }
+
+    .credits-table tbody tr {
+      border-bottom: 2px solid #000000;
+      padding-block-end: 0.55rem;
+    }
+
+    .credits-table tbody th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .credits-table tbody td {
+      border-bottom: 0;
+      padding: 0.35rem 0.9rem;
+    }
+
+    .credits-table tbody td::before {
+      display: inline-block;
+      margin-inline-end: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .credits-table tbody td:nth-child(2)::before {
+      content: var(--col-pack) ':';
+    }
+
+    .credits-table tbody td:nth-child(3)::before {
+      content: var(--col-license) ':';
+    }
+
+    .credits-table tbody td:nth-child(4)::before {
+      content: var(--col-author) ':';
+    }
+
+    .credits-table tbody td:nth-child(5)::before {
+      content: var(--col-source) ':';
+    }
+  }
+
+
+}

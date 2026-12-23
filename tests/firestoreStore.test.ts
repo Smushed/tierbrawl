@@ -154,6 +154,25 @@ function createFakeFirestore() {
       for (const apply of writes) apply();
       return result;
     },
+    batch() {
+      const ops: Array<() => void> = [];
+      return {
+        set(
+          ref: ReturnType<typeof makeDocRef>,
+          data: Record<string, unknown>,
+          opts?: { merge?: boolean }
+        ) {
+          ops.push(() => {
+            const col = getCol(ref.__col);
+            col.set(ref.__id, opts?.merge ? applyMerge(col.get(ref.__id), data) : applyMerge(undefined, data));
+          });
+          return this;
+        },
+        async commit() {
+          for (const op of ops) op();
+        },
+      };
+    },
   };
 
   return { db: db as unknown as Firestore, collections, readLog };
@@ -168,6 +187,7 @@ function makeRoomDoc(overrides: Partial<RoomDocument> = {}): RoomDocument {
     category: 'Food & Drink',
     packId: 'fast-food-chains',
     isPublic: false,
+    allowLateJoin: true,
     lobbyLocked: false,
     ownerUid: null,
     ownerGuestId: 'guest-1',
@@ -416,4 +436,89 @@ test('FirestoreStore duplicate guest-seat claim leaves zero orphaned seats, audi
       (v) => !v.voterKey.includes('user-1') && /^deleted:[a-f0-9]{16}$/.test(v.voterKey)
     )
   );
+});
+
+test('FirestoreStore 1-doc meta/pack_stats_summary reduces discovery to 1 read, handles backfill + atomic increments, and clears public cache on delist', async () => {
+  const { db, collections, readLog } = createFakeFirestore();
+  const packIds = ['fast-food-chains', 'pizza-toppings', 'all-time-movies'];
+
+  // Seed legacy per-pack stats WITHOUT meta/pack_stats_summary to test first-time backfill
+  collections.set(
+    'pack_stats',
+    new Map([
+      [
+        'fast-food-chains',
+        { packId: 'fast-food-chains', roomsCompleted: 4, soloCompleted: 9, updatedAt: 100, items: {} },
+      ],
+    ])
+  );
+
+  const store1 = new FirestoreStore('tierbrawl-test', db);
+  readLog.length = 0;
+  const backfilled = await store1.getAllPackCrowdStats(packIds);
+  assert.deepEqual(backfilled['fast-food-chains'], { roomsCompleted: 4, soloCompleted: 9 });
+  assert.deepEqual(backfilled['pizza-toppings'], { roomsCompleted: 0, soloCompleted: 0 });
+  assert.ok(
+    collections.get('meta')?.has('pack_stats_summary'),
+    'Bootstrap fallback must backfill meta/pack_stats_summary'
+  );
+
+  // Cold-start second store instance reads ONLY 1 single doc (meta/pack_stats_summary) even under concurrent calls!
+  const store2 = new FirestoreStore('tierbrawl-test', db);
+  readLog.length = 0;
+  const [sA, sB, sC] = await Promise.all([
+    store2.getAllPackCrowdStats(packIds),
+    store2.getAllPackCrowdStats(packIds),
+    store2.getAllPackCrowdStats(packIds),
+  ]);
+  assert.deepEqual(sA['fast-food-chains'], { roomsCompleted: 4, soloCompleted: 9 });
+  assert.deepEqual(sB['fast-food-chains'], { roomsCompleted: 4, soloCompleted: 9 });
+  assert.deepEqual(sC['fast-food-chains'], { roomsCompleted: 4, soloCompleted: 9 });
+  assert.deepEqual(readLog, ['meta/pack_stats_summary']);
+
+  // Atomic batch increment on solo submission updates both pack_stats/{packId} and meta/pack_stats_summary
+  await store2.recordSoloPackSubmission('pizza-toppings', { 'pizza-toppings-garlic-7': 'S' });
+  const store3 = new FirestoreStore('tierbrawl-test', db);
+  readLog.length = 0;
+  const afterSolo = await store3.getAllPackCrowdStats(packIds);
+  assert.deepEqual(readLog, ['meta/pack_stats_summary']);
+  assert.deepEqual(afterSolo['pizza-toppings'], { roomsCompleted: 0, soloCompleted: 1 });
+
+  // Late-join incremental ballot (roomIncrement: 0) updates item votes without double-counting roomsCompleted
+  const pubRoom = makeRoomDoc({
+    code: 'DLST23',
+    packId: 'pizza-toppings',
+    isPublic: true,
+    phase: 'revealed',
+    revealedAt: Date.now(),
+    expiresAt: null,
+  });
+  await store3.createRoom(pubRoom);
+  await store3.mutateRoom('DLST23', (r) => {
+    r.version += 1;
+    return {
+      room: r,
+      result: undefined,
+      crowdDelta: {
+        packId: 'pizza-toppings',
+        itemScores: [{ itemId: 'pizza-toppings-garlic-7', scoreSum: 4, voteCount: 1 }],
+        roomIncrement: 0,
+      },
+    };
+  });
+  const pizzaDoc = await store3.getPackCrowdStats('pizza-toppings');
+  assert.equal(pizzaDoc?.roomsCompleted, 0, 'Late-join roomIncrement: 0 must not bump roomsCompleted');
+  assert.equal(pizzaDoc?.items['pizza-toppings-garlic-7']?.voteCount, 2);
+
+  // Delisting a cached public room immediately invalidates publicRoomsCache
+  const beforeDelist = await store3.listPublicRevealedRooms(10);
+  assert.deepEqual(beforeDelist.map((r) => r.code), ['DLST23']);
+  await store3.mutateRoom('DLST23', (r) => {
+    r.delisted = true;
+    r.isPublic = false;
+    r.version += 1;
+    return { room: r, result: undefined };
+  });
+  const afterDelist = await store3.listPublicRevealedRooms(10);
+  assert.deepEqual(afterDelist, []);
 });

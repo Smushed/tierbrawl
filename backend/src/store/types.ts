@@ -29,12 +29,19 @@ export interface ClaimGuestResult {
   duplicateVotesDropped: number;
 }
 
+export interface PackCrowdSummary {
+  roomsCompleted: number;
+  soloCompleted: number;
+}
+
 export interface RoomMutationOutcome<T = void> {
   room: RoomDocument;
   result: T;
   crowdDelta?: {
     packId: string;
     itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>;
+    /** Defaults to 1 for initial room reveal; set 0 for incremental late-join ballot lock-in. */
+    roomIncrement?: number;
   };
 }
 
@@ -64,6 +71,7 @@ export interface DataStore {
   clearGuestLinks(guestId: string): Promise<void>;
 
   getPackCrowdStats(packId: string): Promise<PackCrowdStatsDoc | null>;
+  getAllPackCrowdStats(packIds: string[]): Promise<Record<string, PackCrowdSummary>>;
   recordSoloPackSubmission(
     packId: string,
     placements: Record<string, TierKey>

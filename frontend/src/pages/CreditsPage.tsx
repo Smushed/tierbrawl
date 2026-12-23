@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import '../styles/legal.css';
 import { STARTER_PACKS } from '../../../shared/packs';
 
 interface AttributionItem {

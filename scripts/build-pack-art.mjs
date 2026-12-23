@@ -45,6 +45,15 @@ const COMMONS_FILE_OVERRIDES = {
   'fast-food-chains-taco-bell-7': 'File:A modern Taco Bell restaurant in Hiawassee, Georgia.jpg',
   'fast-food-chains-domino-s-18': "File:Domino's pizza logo.svg",
   'fast-food-chains-little-caesars-25': 'File:Little Caesars Pizza Edmonton Callingwood July 2023.jpg',
+  'fast-food-chains-panda-express-16':
+    'File:Exterior of a modern Panda Express fast-food restaurant in Capitol Heights, Maryland 06.jpg',
+  'pizza-toppings-garlic-7': 'File:Garlic bulbs and cloves.jpg',
+  'everyday-luxuries-automatic-soap-dispenser-25': 'File:Automatic Soap Dispenser.JPG',
+  'product-roadmap-triage-soc-2-audit-readiness-8':
+    'File:Internet Security Padlock for VPN & Online Privacy.jpg',
+  'product-roadmap-triage-ai-copilot-quick-actions-16': 'File:EPROM Microchip SuperMacro.jpg',
+  'excuses-for-being-late-dog-threw-up-right-at-the-door-5': 'File:At Sticker Lumis Golden.JPG',
+  'excuses-for-being-late-i-m-5-mins-away-still-in-shower-16': 'File:Showerhead.JPG',
   'worst-inconveniences-bit-the-inside-of-your-cheek-twice-2': 'File:Whole apple and bitten apple.jpg',
   'programming-languages-dart-19': 'File:Dart programming language logo.svg',
   'programming-languages-haskell-20': 'File:Haskell-Logo.svg',
@@ -513,7 +522,10 @@ async function main() {
         if (overrideTarget && entry.file !== overrideTarget) continue;
         const shouldPreserve =
           (onlyPackId && entry.packId !== onlyPackId) ||
-          entry.source === 'Wikimedia Commons';
+          entry.source === 'Wikimedia Commons' ||
+          (refreshItemIds.size > 0 &&
+            !editorialOnly &&
+            entry.source === 'Tier Brawl Editorial Studio');
         if (shouldPreserve && entry.asset) {
           const absPath = path.join(ROOT, 'frontend/public', entry.asset);
           if (fs.existsSync(absPath)) {
@@ -581,7 +593,9 @@ async function main() {
     const publicUrl = `/art/packs/${pack.id}/${fileSlug}.webp`;
     // Reuse preserved tile if not regenerating this pack
     const preserved =
-      (onlyPackId && pack.id !== onlyPackId) || pack.artStyle !== 'editorial'
+      (onlyPackId && pack.id !== onlyPackId) ||
+      pack.artStyle !== 'editorial' ||
+      (refreshItemIds.size > 0 && !editorialOnly)
         ? existingEntriesByItemId.get(item.id)
         : null;
     if (preserved) {
@@ -625,8 +639,11 @@ async function main() {
             downloadedCount += 1;
             usedCommons = true;
           }
+        } else {
+          console.warn(`Commons download HTTP ${res.status} for ${item.id}: ${candidate.url}`);
         }
-      } catch {
+      } catch (err) {
+        console.warn(`Commons download error for ${item.id}:`, err instanceof Error ? err.message : err);
         // Fall through to first-party illustration or bespoke editorial card
       }
     }

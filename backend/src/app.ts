@@ -18,9 +18,11 @@ import {
   TIER_WEIGHTS,
   type BallotPlacements,
   type FanPollSummary,
+  type ParticipantRecord,
   type PublicParticipant,
   type ReactionChirp,
   type ReactionKind,
+  type ReportRoomResponse,
   type RoomDocument,
   type RoomPublicResponse,
   type TierItem,
@@ -68,6 +70,7 @@ import {
   normalizeTierOrder,
   reactionChirpSchema,
   rematchSchema,
+  reportRoomSchema,
   resolveImagesSchema,
   saveBallotSchema,
   showtimeSchema,
@@ -83,6 +86,9 @@ const MAX_PARTICIPANTS_PER_ROOM = 60;
 const MAX_REACTIONS_PER_ROOM = 80;
 const MAX_FAN_VOTES_PER_ROOM = 500;
 const MAX_GUESTS_PER_IP_PER_ROOM = 3;
+const CHIRP_COOLDOWN_MS = 2_000;
+const REPORT_DELIST_THRESHOLD = 3;
+const MAX_REPORT_HASHES_PER_ROOM = 50;
 const TIMER_GRACE_MS = 1_500;
 const GUEST_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const BLIND_OG_CACHE_TTL_MS = 15_000;
@@ -141,6 +147,33 @@ function buildCrowdDeltaForReveal(
       scoreSum: agg.scoreSum,
       voteCount: agg.voteCount,
     })),
+  };
+}
+
+function buildCrowdDeltaForBallot(
+  room: RoomDocument,
+  placements: BallotPlacements
+): RoomMutationOutcome['crowdDelta'] | undefined {
+  if (!room.packId) return undefined;
+  const pack = getStarterPack(room.packId);
+  if (!pack) return undefined;
+  const validPackItemIds = new Set(pack.items.map((i) => i.id));
+
+  const itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }> = [];
+  for (const [itemId, tier] of Object.entries(placements)) {
+    if (!validPackItemIds.has(itemId)) continue;
+    if (!(tier in TIER_WEIGHTS)) continue;
+    itemScores.push({
+      itemId,
+      scoreSum: TIER_WEIGHTS[tier],
+      voteCount: 1,
+    });
+  }
+  if (itemScores.length === 0) return undefined;
+  return {
+    packId: room.packId,
+    itemScores,
+    roomIncrement: 0,
   };
 }
 
@@ -216,15 +249,54 @@ function sanitizePlacementOrder(
   return clean;
 }
 
-export function serializeRoomForViewer(
+function isUnlockedLateJoinParticipant(
   room: RoomDocument,
-  identity: RequestIdentity
-): RoomPublicResponse {
-  const isRevealed = room.phase === 'revealed';
+  seat: ParticipantRecord | null
+): boolean {
+  if (!seat || seat.lockedIn || seat.isHost) return false;
+  if (room.phase !== 'revealed' || room.revealedAt === null) return false;
+  return seat.joinedAt > room.revealedAt;
+}
+
+function computeLateJoinState(
+  room: RoomDocument,
+  identity: RequestIdentity,
+  peek = false
+): {
+  viewerSeat: ParticipantRecord | null;
+  isHost: boolean;
+  lateJoinEligible: boolean;
+  lateJoinBlind: boolean;
+} {
   const viewerSeat = findViewerParticipant(room, identity);
   const isHost = isRoomHost(room, identity) || Boolean(viewerSeat?.isHost);
+  const allowLateJoin = room.allowLateJoin !== false;
+  const lateJoinEligible =
+    room.phase === 'revealed' &&
+    allowLateJoin &&
+    !room.lobbyLocked &&
+    !isHost &&
+    (!viewerSeat || isUnlockedLateJoinParticipant(room, viewerSeat));
+  const lateJoinBlind = lateJoinEligible && !(peek && !viewerSeat);
+  return { viewerSeat, isHost, lateJoinEligible, lateJoinBlind };
+}
+
+export function serializeRoomForViewer(
+  room: RoomDocument,
+  identity: RequestIdentity,
+  options?: { peek?: boolean }
+): RoomPublicResponse {
+  const isRevealed = room.phase === 'revealed';
+  const { viewerSeat, isHost, lateJoinEligible, lateJoinBlind } = computeLateJoinState(
+    room,
+    identity,
+    Boolean(options?.peek)
+  );
+  const showRevealData = isRevealed && !lateJoinBlind;
+  const participantNamesById = new Map(room.participants.map((p) => [p.id, p.displayName]));
 
   // CRITICAL BLIND REDACTION: Never attach opponent placements or placementOrder when phase !== 'revealed'
+  // OR when viewer is in late-join blind mode (or for an in-progress unlocked late-joiner's draft picks).
   const participants: PublicParticipant[] = room.participants.map((p) => {
     const isYou = viewerSeat?.id === p.id;
     const base: PublicParticipant = {
@@ -237,7 +309,7 @@ export function serializeRoomForViewer(
       lockedAt: p.lockedAt,
       placedCount: Object.keys(p.placements).length,
     };
-    if (isRevealed) {
+    if (showRevealData && p.lockedIn) {
       base.placements = { ...p.placements };
       if (Array.isArray(p.placementOrder) && p.placementOrder.length > 0) {
         base.placementOrder = [...p.placementOrder];
@@ -246,14 +318,16 @@ export function serializeRoomForViewer(
     return base;
   });
 
-  const consensus = isRevealed
+  const consensus = showRevealData
     ? computeConsensusReport(
         room.items,
-        room.participants.map((p) => ({
-          participantId: p.id,
-          displayName: p.displayName,
-          placements: p.placements,
-        })),
+        room.participants
+          .filter((p) => p.lockedIn)
+          .map((p) => ({
+            participantId: p.id,
+            displayName: p.displayName,
+            placements: p.placements,
+          })),
         room.tiers
       )
     : null;
@@ -265,15 +339,19 @@ export function serializeRoomForViewer(
     RIGGED: 0,
   };
   const publicReactions: ReactionChirp[] = [];
-  if (isRevealed) {
+  if (showRevealData) {
     for (const r of room.reactions) {
       reactionCounts[r.kind] = (reactionCounts[r.kind] ?? 0) + 1;
+      const targetName =
+        r.targetParticipantName ??
+        (r.targetParticipantId ? (participantNamesById.get(r.targetParticipantId) ?? null) : null);
       publicReactions.push({
         id: r.id,
         kind: r.kind,
         authorName: r.authorName,
         authorKey: 'redacted',
         targetParticipantId: r.targetParticipantId ?? null,
+        targetParticipantName: targetName,
         targetItemId: r.targetItemId ?? null,
         createdAt: r.createdAt,
       });
@@ -281,7 +359,7 @@ export function serializeRoomForViewer(
   }
 
   let fanPoll: FanPollSummary | null = null;
-  if (isRevealed) {
+  if (showRevealData) {
     const best: Record<string, number> = {};
     const unhinged: Record<string, number> = {};
     let totalBestVotes = 0;
@@ -318,6 +396,7 @@ export function serializeRoomForViewer(
     category: room.category,
     packId: room.packId,
     isPublic: room.isPublic,
+    allowLateJoin: room.allowLateJoin !== false,
     lobbyLocked: Boolean(room.lobbyLocked),
     ...(room.streamerMode ? { streamerMode: true } : {}),
     hostDisplayName: room.hostDisplayName,
@@ -335,7 +414,7 @@ export function serializeRoomForViewer(
     clonedFromCode: room.clonedFromCode,
     nextRoomCode: room.nextRoomCode ?? null,
     nextRoomTitle: room.nextRoomTitle ?? null,
-    showtimeStage: room.showtimeStage ?? null,
+    showtimeStage: showRevealData ? (room.showtimeStage ?? null) : null,
     version: room.version,
     serverNow: Date.now(),
     viewer: {
@@ -344,6 +423,8 @@ export function serializeRoomForViewer(
       participantId: viewerSeat?.id ?? null,
       displayName: viewerSeat?.displayName ?? identity.user?.displayName ?? null,
       lockedIn: viewerSeat?.lockedIn ?? false,
+      lateJoinEligible,
+      lateJoinBlind,
       placements: viewerSeat ? { ...viewerSeat.placements } : {},
       ...(viewerSeat?.placementOrder ? { placementOrder: [...viewerSeat.placementOrder] } : {}),
     },
@@ -638,11 +719,14 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   const roomReadLimiter = makeLimiter(5 * 60 * 1000, 300);
   const ssrRoomReadLimiter = makeLimiter(5 * 60 * 1000, 120);
   const socialLimiter = makeLimiter(5 * 60 * 1000, 60);
+  const reportRoomLimiter = makeLimiter(15 * 60 * 1000, 20);
   const catalogLimiter = makeLimiter(5 * 60 * 1000, 90);
   const telemetryLimiter = makeLimiter(5 * 60 * 1000, 120);
 
   // Per-(IP, roomCode) distinct-guest anti-stuffing cap (max 3 distinct guests per IP per room)
   const roomIpGuestTracker = new LruCache<string, Set<string>>(4_000, 2 * 60 * 60 * 1000);
+  // Per-(roomCode, authorKey) 2-second chirp cooldown cache
+  const chirpCooldownTracker = new LruCache<string, number>(8_000, 10_000);
 
   function assertIpRoomGuestCapacity(
     req: Request,
@@ -966,10 +1050,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/api/packs',
     asyncHandler(async (_req, res) => {
       const spotlight = getDailySpotlight();
-      const statsEntries = await Promise.all(
-        STARTER_PACKS.map(async (p) => [p.id, await store.getPackCrowdStats(p.id)] as const)
-      );
-      const statsById = Object.fromEntries(statsEntries);
+      const statsById = await store.getAllPackCrowdStats(STARTER_PACKS.map((p) => p.id));
 
       res.setHeader('Cache-Control', 'public, max-age=60');
       res.json({
@@ -1232,6 +1313,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           category: input.category,
           packId: input.packId && getStarterPack(input.packId) ? input.packId : null,
           isPublic: isGuestHost ? false : input.isPublic,
+          allowLateJoin: input.allowLateJoin,
           lobbyLocked: false,
           ...(input.streamerMode ? { streamerMode: true } : {}),
           ownerUid: nextIdentity.user?.uid ?? null,
@@ -1375,14 +1457,19 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         effectiveIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
       }
 
-      // Viewer-scoped ETag so polling uses 304 Not Modified without leaking across users
-      const viewerSeat = findViewerParticipant(room, effectiveIdentity);
+      // Viewer-scoped ETag so polling uses 304 Not Modified without leaking across users or peek state
+      const peek = req.query.peek === '1' || req.query.peek === 'true';
+      const { viewerSeat, lateJoinEligible, lateJoinBlind } = computeLateJoinState(
+        room,
+        effectiveIdentity,
+        peek
+      );
       const viewerScope = effectiveIdentity.user
         ? `u:${effectiveIdentity.user.uid}`
         : effectiveIdentity.guestId
           ? `g:${effectiveIdentity.guestId}`
           : 'anon';
-      const etagRaw = `${room.code}:v${room.version}:${room.phase}:${viewerScope}:${viewerSeat?.updatedAt ?? 0}`;
+      const etagRaw = `${room.code}:v${room.version}:${room.phase}:${viewerScope}:${viewerSeat?.updatedAt ?? 0}:lj${lateJoinBlind ? 1 : 0}:${lateJoinEligible ? 1 : 0}`;
       const etag = `W/"${crypto.createHash('sha1').update(etagRaw).digest('base64url')}"`;
 
       res.setHeader('Cache-Control', 'private, no-cache');
@@ -1394,7 +1481,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         return;
       }
 
-      res.json({ room: serializeRoomForViewer(room, effectiveIdentity) });
+      res.json({ room: serializeRoomForViewer(room, effectiveIdentity, { peek }) });
     })
   );
 
@@ -1456,6 +1543,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         code,
         (room) => {
           const ts = Date.now();
+          let revealCrowdDelta: RoomMutationOutcome['crowdDelta'];
+          let justTimerRevealed = false;
           if (
             room.phase === 'ranking' &&
             room.timerEndsAt !== null &&
@@ -1463,34 +1552,55 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           ) {
             const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
             if (hasAnyVote) {
-              const crowdDelta = transitionToRevealed(room, ts);
+              revealCrowdDelta = transitionToRevealed(room, ts);
               room.version += 1;
               room.updatedAt = ts;
-              return { room, result: 'timer_revealed', crowdDelta };
+              justTimerRevealed = true;
             }
           }
 
           // Check if already in room (existing members can always reconnect even when lobby is locked)
           const existing = findViewerParticipant(room, nextIdentity);
           if (existing) {
-            if (room.phase === 'ranking') {
+            const canRenameLate =
+              room.allowLateJoin !== false &&
+              !room.lobbyLocked &&
+              isUnlockedLateJoinParticipant(room, existing);
+            if (room.phase === 'ranking' || canRenameLate) {
               existing.displayName = displayName;
               existing.updatedAt = ts;
               room.version += 1;
               room.updatedAt = ts;
             }
-            return { room, result: 'rejoined' };
+            return {
+              room,
+              result: justTimerRevealed ? 'timer_revealed' : 'rejoined',
+              crowdDelta: revealCrowdDelta,
+            };
           }
 
           if (room.phase !== 'ranking') {
-            throw new HttpError(
-              409,
-              'ROOM_ALREADY_REVEALED',
-              'This room has already revealed its consensus board. You can view the results and vote in the fan poll!'
-            );
-          }
-
-          if (room.lobbyLocked) {
+            if (room.allowLateJoin === false) {
+              if (justTimerRevealed) {
+                return { room, result: 'timer_revealed', crowdDelta: revealCrowdDelta };
+              }
+              throw new HttpError(
+                409,
+                'ROOM_ALREADY_REVEALED',
+                'This room has already revealed its consensus board. You can view the results and vote in the fan poll!'
+              );
+            }
+            if (room.lobbyLocked) {
+              if (justTimerRevealed) {
+                return { room, result: 'timer_revealed', crowdDelta: revealCrowdDelta };
+              }
+              throw new HttpError(
+                403,
+                'LOBBY_LOCKED',
+                'The host has locked this lobby. New players cannot join right now.'
+              );
+            }
+          } else if (room.lobbyLocked) {
             throw new HttpError(
               403,
               'LOBBY_LOCKED',
@@ -1506,17 +1616,22 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             );
           }
 
+          const joinTs =
+            room.phase === 'revealed' && room.revealedAt !== null
+              ? Math.max(ts, room.revealedAt + 1)
+              : ts;
+
           room.participants.push({
             id: `p-${crypto.randomBytes(6).toString('hex')}`,
             displayName,
             uid: nextIdentity.user?.uid ?? null,
             guestId: nextIdentity.user ? null : guestId,
             isHost: false,
-            joinedAt: ts,
+            joinedAt: joinTs,
             lockedIn: false,
             lockedAt: null,
             placements: {},
-            updatedAt: ts,
+            updatedAt: joinTs,
           });
 
           if (nextIdentity.user) {
@@ -1531,7 +1646,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
           room.version += 1;
           room.updatedAt = ts;
-          return { room, result: 'joined' };
+          return { room, result: 'joined', crowdDelta: revealCrowdDelta };
         },
         { mayReveal: true }
       );
@@ -1594,11 +1709,16 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         code,
         (room) => {
           const now = Date.now();
-          if (room.phase !== 'ranking') {
+          const seat = findViewerParticipant(room, identity);
+          const isLateJoinActive =
+            room.allowLateJoin !== false &&
+            !room.lobbyLocked &&
+            !isRoomHost(room, identity) &&
+            isUnlockedLateJoinParticipant(room, seat);
+
+          if (room.phase !== 'ranking' && !isLateJoinActive) {
             throw new HttpError(409, 'ALREADY_REVEALED', 'Consensus has already been revealed.');
           }
-
-          const seat = findViewerParticipant(room, identity);
           if (!seat) {
             throw new HttpError(403, 'NOT_IN_ROOM', 'Join the room first to rank items.');
           }
@@ -1611,7 +1731,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           }
 
           const pastGrace =
-            room.timerEndsAt !== null && now > room.timerEndsAt + TIMER_GRACE_MS;
+            room.phase === 'ranking' &&
+            room.timerEndsAt !== null &&
+            now > room.timerEndsAt + TIMER_GRACE_MS;
           if (!pastGrace) {
             seat.placements = sanitizePlacementsForRoom(room, parsed.data.placements);
             const cleanOrder = sanitizePlacementOrder(
@@ -1625,7 +1747,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             seat.updatedAt = now;
           }
 
-          if (room.timerEndsAt !== null && now >= room.timerEndsAt) {
+          if (room.phase === 'ranking' && room.timerEndsAt !== null && now >= room.timerEndsAt) {
             const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
             if (hasAnyVote) {
               const crowdDelta = transitionToRevealed(room, now);
@@ -1694,20 +1816,34 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       const outcome = await store.mutateRoom<{
         autoRevealed: boolean;
         timerRevealed: boolean;
+        lateJoinCompleted: boolean;
       }>(
         code,
         (room) => {
           const now = Date.now();
-          if (room.phase !== 'ranking') {
+          const seat = findViewerParticipant(room, identity);
+          const isLateJoinActive =
+            room.allowLateJoin !== false &&
+            !room.lobbyLocked &&
+            !isRoomHost(room, identity) &&
+            isUnlockedLateJoinParticipant(room, seat);
+
+          if (room.phase !== 'ranking' && !isLateJoinActive) {
             throw new HttpError(409, 'ALREADY_REVEALED', 'Consensus has already been revealed.');
           }
-
-          const seat = findViewerParticipant(room, identity);
           if (!seat) {
             throw new HttpError(403, 'NOT_IN_ROOM', 'Join the room before locking in.');
           }
+          if (isLateJoinActive && !parsed.data.lockedIn) {
+            throw new HttpError(
+              409,
+              'ALREADY_REVEALED',
+              'Lock in your blind ballot to unlock consensus results.'
+            );
+          }
 
           if (
+            room.phase === 'ranking' &&
             room.timerEndsAt !== null &&
             now > room.timerEndsAt + TIMER_GRACE_MS
           ) {
@@ -1718,7 +1854,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               room.updatedAt = now;
               return {
                 room,
-                result: { autoRevealed: false, timerRevealed: true },
+                result: { autoRevealed: false, timerRevealed: true, lateJoinCompleted: false },
                 crowdDelta,
               };
             }
@@ -1762,22 +1898,28 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
           let crowdDelta: RoomMutationOutcome['crowdDelta'];
           let autoRevealed = false;
-          const minPlayers = Math.max(2, room.autoRevealMinPlayers ?? 2);
-          if (
-            parsed.data.lockedIn &&
-            room.autoRevealWhenAllLocked === true &&
-            room.participants.length >= minPlayers &&
-            room.participants.every((p) => p.lockedIn)
-          ) {
-            crowdDelta = transitionToRevealed(room, now);
-            autoRevealed = true;
+          const lateJoinCompleted = isLateJoinActive && parsed.data.lockedIn;
+
+          if (lateJoinCompleted) {
+            crowdDelta = buildCrowdDeltaForBallot(room, seat.placements);
+          } else {
+            const minPlayers = Math.max(2, room.autoRevealMinPlayers ?? 2);
+            if (
+              parsed.data.lockedIn &&
+              room.autoRevealWhenAllLocked === true &&
+              room.participants.length >= minPlayers &&
+              room.participants.every((p) => p.lockedIn)
+            ) {
+              crowdDelta = transitionToRevealed(room, now);
+              autoRevealed = true;
+            }
           }
 
           room.version += 1;
           room.updatedAt = now;
           return {
             room,
-            result: { autoRevealed, timerRevealed: false },
+            result: { autoRevealed, timerRevealed: false, lateJoinCompleted },
             crowdDelta,
           };
         },
@@ -1789,11 +1931,16 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       }
 
       logEvt(res, {
-        event: parsed.data.lockedIn ? 'ballot.locked' : 'ballot.unlocked',
+        event: outcome.result.lateJoinCompleted
+          ? 'ballot.late_join_locked'
+          : parsed.data.lockedIn
+            ? 'ballot.locked'
+            : 'ballot.unlocked',
         roomCode: outcome.room.code,
         meta: {
           autoRevealed: outcome.result.autoRevealed,
           timerRevealed: outcome.result.timerRevealed,
+          lateJoinCompleted: outcome.result.lateJoinCompleted,
         },
       });
 
@@ -2115,7 +2262,24 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       }
 
       const now = Date.now();
-      const outcome = await store.mutateRoom<ReactionChirp>(code, (room) => {
+      const cooldownKey = `${code}:${authorKey}`;
+      const cachedLastChirpAt = chirpCooldownTracker.get(cooldownKey);
+      if (cachedLastChirpAt !== undefined && now - cachedLastChirpAt < CHIRP_COOLDOWN_MS) {
+        const retryAfterMs = Math.max(1, CHIRP_COOLDOWN_MS - (now - cachedLastChirpAt));
+        res.setHeader('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
+        res.status(429).json({
+          error: {
+            code: 'CHIRP_COOLDOWN',
+            message: 'Slow down — wait 2 seconds between chirps.',
+            retryAfterMs,
+          },
+          retryAfterMs,
+        });
+        return;
+      }
+
+      let cooldownRetryAfterMs: number | null = null;
+      const outcome = await store.mutateRoom<ReactionChirp | null>(code, (room) => {
         if (room.phase !== 'revealed') {
           throw new HttpError(
             409,
@@ -2124,6 +2288,32 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           );
         }
         const seat = findViewerParticipant(room, identity);
+        if (
+          room.allowLateJoin !== false &&
+          !room.lobbyLocked &&
+          !isRoomHost(room, identity) &&
+          isUnlockedLateJoinParticipant(room, seat)
+        ) {
+          throw new HttpError(
+            409,
+            'BLIND_LOCK_REQUIRED',
+            'Lock in your blind ballot before firing chirps.'
+          );
+        }
+
+        // Cross-instance 2-second per-viewer chirp cooldown check on persisted room reactions
+        for (let i = room.reactions.length - 1; i >= 0; i -= 1) {
+          const prev = room.reactions[i]!;
+          if (prev.authorKey === authorKey) {
+            const elapsed = now - prev.createdAt;
+            if (elapsed < CHIRP_COOLDOWN_MS) {
+              cooldownRetryAfterMs = Math.max(1, CHIRP_COOLDOWN_MS - elapsed);
+              return null;
+            }
+            break;
+          }
+        }
+
         const authorName = (
           seat?.displayName ||
           parsed.data.authorName ||
@@ -2133,11 +2323,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           .trim()
           .slice(0, 32);
 
-        const targetParticipantId =
-          parsed.data.targetParticipantId &&
-          room.participants.some((p) => p.id === parsed.data.targetParticipantId)
-            ? parsed.data.targetParticipantId
-            : null;
+        const targetParticipant = parsed.data.targetParticipantId
+          ? (room.participants.find((p) => p.id === parsed.data.targetParticipantId) ?? null)
+          : null;
+        const targetParticipantId = targetParticipant?.id ?? null;
+        const targetParticipantName = targetParticipant?.displayName ?? null;
         const targetItemId =
           parsed.data.targetItemId && room.items.some((i) => i.id === parsed.data.targetItemId)
             ? parsed.data.targetItemId
@@ -2149,6 +2339,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           authorName,
           authorKey,
           targetParticipantId,
+          targetParticipantName,
           targetItemId,
           createdAt: now,
         };
@@ -2169,9 +2360,29 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         return { room, result: chirp };
       });
 
-      if (!outcome) {
+      if (cooldownRetryAfterMs !== null) {
+        chirpCooldownTracker.set(
+          cooldownKey,
+          now - (CHIRP_COOLDOWN_MS - cooldownRetryAfterMs),
+          10_000
+        );
+        res.setHeader('Retry-After', String(Math.ceil(cooldownRetryAfterMs / 1000)));
+        res.status(429).json({
+          error: {
+            code: 'CHIRP_COOLDOWN',
+            message: 'Slow down — wait 2 seconds between chirps.',
+            retryAfterMs: cooldownRetryAfterMs,
+          },
+          retryAfterMs: cooldownRetryAfterMs,
+        });
+        return;
+      }
+
+      if (!outcome || !outcome.result) {
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
+
+      chirpCooldownTracker.set(cooldownKey, now, 10_000);
 
       if (!identity.user && identity.guestId) {
         recordIpRoomGuest(req, outcome.room.code, identity.guestId);
@@ -2188,7 +2399,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         },
       });
 
-      res.status(201).json({ room: serializeRoomForViewer(outcome.room, identity) });
+      res.status(201).json({
+        room: serializeRoomForViewer(outcome.room, identity, { peek: true }),
+      });
     })
   );
 
@@ -2226,6 +2439,19 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       const outcome = await store.mutateRoom<void>(code, (room) => {
         if (room.phase !== 'revealed') {
           throw new HttpError(409, 'NOT_REVEALED_YET', 'Fan poll opens after Consensus Reveal.');
+        }
+        const seat = findViewerParticipant(room, identity);
+        if (
+          room.allowLateJoin !== false &&
+          !room.lobbyLocked &&
+          !isRoomHost(room, identity) &&
+          isUnlockedLateJoinParticipant(room, seat)
+        ) {
+          throw new HttpError(
+            409,
+            'BLIND_LOCK_REQUIRED',
+            'Lock in your blind ballot before voting in the fan poll.'
+          );
         }
         const targetExists = room.participants.some(
           (p) => p.id === parsed.data.targetParticipantId
@@ -2286,7 +2512,95 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         },
       });
 
-      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
+      res.json({ room: serializeRoomForViewer(outcome.room, identity, { peek: true }) });
+    })
+  );
+
+  // ---- Public Room Moderation (Report & Auto-Delist at 3 Unique Reporters) ----
+  app.post(
+    '/api/rooms/:code/report',
+    reportRoomLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const parsed = reportRoomSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          parsed.error.issues[0]?.message ?? 'Invalid report payload.'
+        );
+      }
+
+      const { identity } = await resolveContext(req);
+      // Deduplicate by signed-in UID or client IP (so 1 IP cannot multi-tab delist a room)
+      const reporterRaw = identity.user
+        ? `uid:${identity.user.uid}`
+        : `ip:${resolveRequestClientIp(req)}`;
+      const reporterHash = crypto
+        .createHmac('sha256', config.guestCookieSecret)
+        .update(`report:${code}:${reporterRaw}`)
+        .digest('hex')
+        .slice(0, 24);
+
+      const outcome = await store.mutateRoom<ReportRoomResponse>(code, (room) => {
+        const existingHashes = Array.isArray(room.reportedByHashes)
+          ? [...room.reportedByHashes]
+          : [];
+        const currentCount =
+          typeof room.reportCount === 'number' ? room.reportCount : existingHashes.length;
+
+        if (existingHashes.includes(reporterHash)) {
+          return {
+            room,
+            result: {
+              reported: false,
+              reportCount: currentCount,
+              delisted: Boolean(room.delisted),
+            },
+          };
+        }
+
+        if (existingHashes.length < MAX_REPORT_HASHES_PER_ROOM) {
+          existingHashes.push(reporterHash);
+        }
+        const nextCount = currentCount + 1;
+        room.reportedByHashes = existingHashes;
+        room.reportCount = nextCount;
+        if (nextCount >= REPORT_DELIST_THRESHOLD) {
+          room.delisted = true;
+          room.isPublic = false;
+        }
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return {
+          room,
+          result: {
+            reported: true,
+            reportCount: nextCount,
+            delisted: Boolean(room.delisted),
+          },
+        };
+      });
+
+      if (!outcome) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+
+      logEvt(res, {
+        event: 'room.reported',
+        roomCode: outcome.room.code,
+        meta: {
+          reported: outcome.result.reported,
+          reportCount: outcome.result.reportCount,
+          delisted: outcome.result.delisted,
+          hasReason: Boolean(parsed.data.reason),
+        },
+      });
+
+      res.json(outcome.result);
     })
   );
 
@@ -2396,6 +2710,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           category: nextPack ? nextPack.category : sourceRoom.category,
           packId: nextPack ? nextPack.id : sourceRoom.packId,
           isPublic: effectiveIsPublic,
+          allowLateJoin: sourceRoom.allowLateJoin !== false,
           lobbyLocked: false,
           ...(sourceRoom.streamerMode ? { streamerMode: true } : {}),
           ownerUid: nextIdentity.user?.uid ?? null,

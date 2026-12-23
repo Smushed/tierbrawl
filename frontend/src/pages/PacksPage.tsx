@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, Plus, Search, Shuffle, Users, X } from 'lucide-react';
+import '../styles/packs.css';
 import { STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { StarterPack, SuggestionCategory } from '../../../shared/types';

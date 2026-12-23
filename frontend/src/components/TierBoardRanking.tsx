@@ -32,6 +32,8 @@ import {
   RotateCcw,
   SkipForward,
   Undo2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   TIER_KEYS,
@@ -40,7 +42,14 @@ import {
   type TierItem,
   type TierKey,
 } from '../../../shared/types';
+import {
+  isSoundEnabled,
+  playSound,
+  setSoundEnabled,
+  subscribeSoundEnabled,
+} from '../lib/soundEffects';
 import { useTileLabelMode, type TileLabelMode } from '../lib/useTileLabelMode';
+import '../styles/board.css';
 import { ItemTile } from './ItemTile';
 
 export interface TierBoardRankingProps {
@@ -470,6 +479,7 @@ export function TierBoardRanking({
   const [toast, setToast] = useState<{ text: string; undoSnapshot?: HistorySnapshot } | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(() => isSoundEnabled());
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const lastDraggedIdRef = useRef<string | null>(null);
@@ -478,6 +488,8 @@ export function TierBoardRanking({
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
   const shortcutsPopoverId = useId();
   const { labelMode, setLabelMode } = useTileLabelMode();
+
+  useEffect(() => subscribeSoundEnabled(setSfxEnabled), []);
 
   const announce = useCallback((message: string) => {
     setLiveAnnouncement('');
@@ -685,6 +697,7 @@ export function TierBoardRanking({
       const itemName = itemById.get(itemId)?.name ?? 'Item';
       if (targetTier !== null) {
         const tierLabel = tierByKey.get(targetTier)?.label ?? targetTier;
+        playSound('place');
         announce(`${itemName} placed in ${tierLabel}-Tier`);
         if (options?.showFeedback) {
           showToast(`${itemName} → ${tierLabel}-Tier`, 1200);
@@ -1226,6 +1239,22 @@ export function TierBoardRanking({
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            className={`btn btn-ghost btn-icon sfx-toggle-btn ${sfxEnabled ? 'is-active' : ''}`}
+            aria-pressed={sfxEnabled}
+            aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            title={sfxEnabled ? 'Sound effects on' : 'Sound effects muted'}
+            onClick={() => {
+              const next = !sfxEnabled;
+              setSoundEnabled(next);
+              if (next) playSound('place');
+            }}
+            data-sfx-toggle
+          >
+            {sfxEnabled ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
+          </button>
 
           {hasAnyImages && !editorialArt && (
             <button

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import '../styles/packs.css';
 import { TIER_KEYS, TIMER_PRESETS } from '../../../shared/types';
 import type { BallotPlacements, StarterPack, TierKey, TimerPreset } from '../../../shared/types';
 import { api, ApiError } from '../lib/api';
@@ -60,6 +61,7 @@ export function QuickHostModal({
   const [guestName, setGuestName] = useState<string>(() => readStoredHostName());
   const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(0);
   const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(true);
+  const [allowLateJoin, setAllowLateJoin] = useState(true);
   const [carryPicks, setCarryPicks] = useState(true);
   const [streamerMode, setStreamerMode] = useState(false);
   const [launching, setLaunching] = useState(false);
@@ -83,6 +85,7 @@ export function QuickHostModal({
     if (!isOpen || !pack) return;
     setTimerSeconds(0);
     setAutoRevealWhenAllLocked(true);
+    setAllowLateJoin(true);
     setCarryPicks(initialPickCount > 0);
     setStreamerMode(false);
     setError(null);
@@ -114,7 +117,10 @@ export function QuickHostModal({
         ? (initialPlacementOrder ?? []).filter((id) => validIds.has(id))
         : undefined;
 
-      const payload: Parameters<typeof api.createRoom>[0] & { streamerMode?: boolean } = {
+      const payload: Parameters<typeof api.createRoom>[0] & {
+        streamerMode?: boolean;
+        allowLateJoin?: boolean;
+      } = {
         title: pack.title,
         description: pack.tagline,
         category: pack.category,
@@ -123,6 +129,7 @@ export function QuickHostModal({
         timerSeconds,
         startTimerImmediately: timerSeconds > 0,
         autoRevealWhenAllLocked,
+        allowLateJoin,
         ...(carryActive ? { hostPlacements: validInitialPlacements } : {}),
         ...(carryActive && cleanOrder && cleanOrder.length > 0
           ? { hostPlacementOrder: cleanOrder }
@@ -253,6 +260,15 @@ export function QuickHostModal({
                   onChange={(e) => setAutoRevealWhenAllLocked(e.target.checked)}
                 />
                 <span>Auto-reveal once everyone locks in</span>
+              </label>
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={allowLateJoin}
+                  onChange={(e) => setAllowLateJoin(e.target.checked)}
+                />
+                <span>Allow late friends to rank blind</span>
               </label>
 
               {initialPickCount > 0 && (

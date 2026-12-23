@@ -74,7 +74,8 @@ export function buildPageMeta(
       };
     }
 
-    const indexable = room.isPublic && room.phase === 'revealed' && Boolean(room.packId);
+    const indexable =
+      room.isPublic && !room.delisted && room.phase === 'revealed' && Boolean(room.packId);
     const title =
       room.phase === 'revealed'
         ? `${room.title}: Consensus Reveal | Tier Brawl`
@@ -503,14 +504,16 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 </svg>`;
   }
 
-  // Revealed consensus board OG preview: show S, A, and F for maximum debate contrast!
+  // Revealed consensus board OG preview: include only locked-in ballots so in-progress late-joiners stay blind
   const report = computeConsensusReport(
     room.items,
-    room.participants.map((p) => ({
-      participantId: p.id,
-      displayName: p.displayName,
-      placements: p.placements,
-    })),
+    room.participants
+      .filter((p) => p.lockedIn)
+      .map((p) => ({
+        participantId: p.id,
+        displayName: p.displayName,
+        placements: p.placements,
+      })),
     room.tiers
   );
 

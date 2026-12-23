@@ -303,6 +303,7 @@ test('Room state machine, host-only authorization, reveal rules, ballot sanitiza
       {
         title: 'Squad Showdown',
         packId: 'fast-food-chains',
+        allowLateJoin: false,
         timerSeconds: 90,
         items: FOUR_ITEMS,
       },
@@ -597,10 +598,16 @@ test('Countdown timer expiry auto-reveal respects TIMER_GRACE_MS parity across G
     assert.equal(((await getExpired.json()) as { room: any }).room.phase, 'revealed');
     assert.equal((await srv.store.getPackCrowdStats('fast-food-chains'))?.roomsCompleted, 1);
 
-    // Room 4: POST /join past timerEndsAt + TIMER_GRACE_MS auto-reveals persistently and rejects new joiner (409)
+    // Room 4: POST /join past timerEndsAt + TIMER_GRACE_MS auto-reveals persistently and rejects new joiner (409) when allowLateJoin is false
     const { json: created4 } = await createRoom(
       srv.baseUrl,
-      { title: 'Join Auto Reveal Room', timerSeconds: 90, startTimerImmediately: true, items: FOUR_ITEMS },
+      {
+        title: 'Join Auto Reveal Room',
+        allowLateJoin: false,
+        timerSeconds: 90,
+        startTimerImmediately: true,
+        items: FOUR_ITEMS,
+      },
       { token: host.token }
     );
     const code4 = created4.room.code as string;
@@ -1971,6 +1978,309 @@ test('POST /api/rooms carries sanitized hostPlacements & hostPlacementOrder whil
       'item-gamma-3': 'S',
     });
     assert.deepEqual(guestHostView.viewer.placementOrder, ['item-gamma-3', 'item-alpha-1']);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Async Group-Chat Mode (Blind-Until-You-Vote): redacts latecomers until lock-in, supports ?peek=1 only pre-join, updates consensus & crowd stats', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'AsyncHost');
+    const { res: createRes, json: created } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Group Chat Catch-Up',
+        packId: 'fast-food-chains',
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    assert.equal(createRes.status, 201);
+    assert.equal(created.room.allowLateJoin, true, 'allowLateJoin should default to true');
+    const code = created.room.code as string;
+
+    // Host and original player lock in & reveal
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'S', 'fast-food-chains-subway-27': 'F' },
+      }),
+    });
+    const p2 = await joinAsGuest(srv.baseUrl, code, 'EarlyFriend');
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL', Cookie: p2.cookie },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'S', 'fast-food-chains-subway-27': 'D' },
+      }),
+    });
+    const revRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(revRes.status, 200);
+    const { room: hostRevealed } = (await revRes.json()) as { room: any };
+    assert.equal(hostRevealed.viewer.lateJoinBlind, false);
+    assert.equal(hostRevealed.consensus.activeBallotCount, 2);
+
+    // 1. Fresh latecomer GET without ?peek=1 is strictly blind-redacted (zero leaks!)
+    const blindGet = await fetch(`${srv.baseUrl}/api/rooms/${code}`);
+    assert.equal(blindGet.status, 200);
+    const blindEtag = blindGet.headers.get('etag');
+    const { room: blindView } = (await blindGet.json()) as { room: any };
+    assert.equal(blindView.phase, 'revealed');
+    assert.equal(blindView.viewer.lateJoinEligible, true);
+    assert.equal(blindView.viewer.lateJoinBlind, true);
+    assert.equal(blindView.consensus, null);
+    assert.deepEqual(blindView.reactions, []);
+    assert.equal(blindView.fanPoll, null);
+    assert.equal(blindView.showtimeStage, null);
+    for (const p of blindView.participants) {
+      assert.equal('placements' in p, false, 'Late-join blind view must redact opponent placements');
+      assert.equal('placementOrder' in p, false);
+    }
+
+    // 2. Unjoined spectator passing ?peek=1 sees full revealed consensus with a distinct ETag
+    const peekGet = await fetch(`${srv.baseUrl}/api/rooms/${code}?peek=1`);
+    assert.equal(peekGet.status, 200);
+    assert.notEqual(peekGet.headers.get('etag'), blindEtag);
+    const { room: peekView } = (await peekGet.json()) as { room: any };
+    assert.equal(peekView.viewer.lateJoinEligible, true);
+    assert.equal(peekView.viewer.lateJoinBlind, false);
+    assert.equal(peekView.consensus.activeBallotCount, 2);
+
+    // 3. Latecomer joins revealed room -> remains strictly blind even if attempting ?peek=1!
+    const lateUser = await signInLocalDev(srv.baseUrl, 'discord', 'LateFriend');
+    const lateJoinRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lateUser.token}` },
+      body: JSON.stringify({ displayName: 'LateFriend' }),
+    });
+    assert.equal(lateJoinRes.status, 200);
+    const { room: joinedBlind } = (await lateJoinRes.json()) as { room: any };
+    assert.equal(joinedBlind.viewer.lateJoinBlind, true);
+    assert.equal(joinedBlind.consensus, null);
+
+    const cheatPeek = await fetch(`${srv.baseUrl}/api/rooms/${code}?peek=1`, {
+      headers: { Authorization: `Bearer ${lateUser.token}` },
+    });
+    const { room: cheatView } = (await cheatPeek.json()) as { room: any };
+    assert.equal(cheatView.viewer.lateJoinBlind, true, 'Joined unlocked latecomer cannot bypass blind mode via ?peek=1');
+    assert.equal(cheatView.consensus, null);
+
+    // 4. Latecomer saves draft ballot via PUT /ballot -> stays blind, AND draft is hidden from host!
+    const lateDraftRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lateUser.token}` },
+      body: JSON.stringify({
+        placements: { 'fast-food-chains-in-n-out-burger-1': 'F', 'fast-food-chains-subway-27': 'S' },
+      }),
+    });
+    assert.equal(lateDraftRes.status, 200);
+    const { room: lateDraftView } = (await lateDraftRes.json()) as { room: any };
+    assert.equal(lateDraftView.viewer.lateJoinBlind, true);
+    assert.equal(lateDraftView.viewer.placements['fast-food-chains-in-n-out-burger-1'], 'F');
+
+    const hostDuringLateDraft = (
+      await (await fetch(`${srv.baseUrl}/api/rooms/${code}`, { headers: { Authorization: `Bearer ${host.token}` } })).json()
+    ).room;
+    assert.equal(hostDuringLateDraft.consensus.activeBallotCount, 2);
+    const lateSeatInHostView = hostDuringLateDraft.participants.find((p: any) => p.displayName === 'LateFriend');
+    assert.equal('placements' in lateSeatInHostView, false, 'Unlocked latecomer drafts must stay hidden from revealed players');
+
+    // Latecomer cannot post chirps or fan-votes before locking in
+    const prematureChirp = await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lateUser.token}` },
+      body: JSON.stringify({ kind: 'CRIMINAL' }),
+    });
+    assert.equal(prematureChirp.status, 409);
+
+    // 5. Latecomer locks in -> unlocks full consensus INCLUDING their ballot + incremental crowd stats!
+    const lateLockRes = await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lateUser.token}` },
+      body: JSON.stringify({ lockedIn: true }),
+    });
+    assert.equal(lateLockRes.status, 200);
+    const { room: unlocked } = (await lateLockRes.json()) as { room: any };
+    assert.equal(unlocked.viewer.lateJoinBlind, false);
+    assert.equal(unlocked.viewer.lateJoinEligible, false);
+    assert.equal(unlocked.viewer.lockedIn, true);
+    assert.equal(unlocked.consensus.activeBallotCount, 3);
+    assert.equal(unlocked.consensus.itemsById['fast-food-chains-in-n-out-burger-1'].voteCount, 3);
+
+    const statsAfterLate = await srv.store.getPackCrowdStats('fast-food-chains');
+    assert.equal(statsAfterLate?.roomsCompleted, 1, 'Late-join lock-in must not double-count roomsCompleted');
+    assert.equal(statsAfterLate?.items['fast-food-chains-in-n-out-burger-1']?.voteCount, 3);
+
+    // 6. Locking lobby blocks further latecomers with 403 LOBBY_LOCKED
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock-lobby`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ locked: true }),
+    });
+    const blockedLate = await fetch(`${srv.baseUrl}/api/rooms/${code}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({ displayName: 'LockedOut' }),
+    });
+    assert.equal(blockedLate.status, 403);
+    assert.equal(((await blockedLate.json()) as any).error.code, 'LOBBY_LOCKED');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Targeted Live Chirps populate targetParticipantName and enforce 2-second per-viewer CHIRP_COOLDOWN (429)', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'ChirpHost');
+    const friend = await signInLocalDev(srv.baseUrl, 'discord', 'ChirpFriend');
+    const { json: created } = await createRoom(
+      srv.baseUrl,
+      { title: 'Chirp Arena', items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code = created.room.code as string;
+    const hostSeatId = created.room.viewer.participantId as string;
+
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'F' } }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+
+    // Friend fires targeted chirp at host -> targetParticipantName populated
+    const chirp1 = await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${friend.token}` },
+      body: JSON.stringify({
+        kind: 'CRIMINAL',
+        targetParticipantId: hostSeatId,
+        targetItemId: FOUR_ITEMS[0]!.id,
+      }),
+    });
+    assert.equal(chirp1.status, 201);
+    const { room: after1 } = (await chirp1.json()) as { room: any };
+    assert.equal(after1.reactions.length, 1);
+    assert.equal(after1.reactions[0].targetParticipantId, hostSeatId);
+    assert.equal(after1.reactions[0].targetParticipantName, 'ChirpHost');
+
+    // Immediate second chirp from same viewer hits 429 CHIRP_COOLDOWN with retryAfterMs
+    const chirp2 = await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${friend.token}` },
+      body: JSON.stringify({ kind: 'RIGGED' }),
+    });
+    assert.equal(chirp2.status, 429);
+    const err2 = (await chirp2.json()) as any;
+    assert.equal(err2.error.code, 'CHIRP_COOLDOWN');
+    assert.ok(typeof err2.retryAfterMs === 'number' && err2.retryAfterMs > 0);
+    assert.ok(chirp2.headers.get('retry-after'));
+
+    // Different viewer (host) can chirp immediately without being blocked
+    const hostChirp = await fetch(`${srv.baseUrl}/api/rooms/${code}/reactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ kind: 'BASED' }),
+    });
+    assert.equal(hostChirp.status, 201);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('POST /api/rooms/:code/report deduplicates per reporter and auto-delists public rooms at 3 reports', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'PublicHost');
+    const r1 = await signInLocalDev(srv.baseUrl, 'google', 'ReporterOne');
+    const r2 = await signInLocalDev(srv.baseUrl, 'discord', 'ReporterTwo');
+    const r3 = await signInLocalDev(srv.baseUrl, 'google', 'ReporterThree');
+
+    const { json: created } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Public Starter Pack Room',
+        packId: 'fast-food-chains',
+        isPublic: true,
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    const code = created.room.code as string;
+
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [FOUR_ITEMS[0]!.id]: 'S' } }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${code}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+
+    // Appears in public discovery & sitemap before reporting
+    const pubBefore = (await (await fetch(`${srv.baseUrl}/api/rooms/public`)).json()) as { rooms: any[] };
+    assert.ok(pubBefore.rooms.some((r) => r.code === code));
+    const sitemapBefore = await (await fetch(`${srv.baseUrl}/sitemap.xml`)).text();
+    assert.ok(sitemapBefore.includes(`/r/${code}`));
+
+    // Report #1 + duplicate Report #1 (deduplicated)
+    const rep1 = await fetch(`${srv.baseUrl}/api/rooms/${code}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r1.token}` },
+      body: JSON.stringify({ reason: 'Spam title' }),
+    });
+    assert.equal(rep1.status, 200);
+    assert.deepEqual(await rep1.json(), { reported: true, reportCount: 1, delisted: false });
+
+    const rep1Dup = await fetch(`${srv.baseUrl}/api/rooms/${code}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r1.token}` },
+      body: JSON.stringify({ reason: 'Spam title again' }),
+    });
+    assert.equal(rep1Dup.status, 200);
+    assert.deepEqual(await rep1Dup.json(), { reported: false, reportCount: 1, delisted: false });
+
+    // Internal moderation fields are NEVER leaked on GET /api/rooms/:code
+    const roomCheckText = await (
+      await fetch(`${srv.baseUrl}/api/rooms/${code}`, { headers: { Authorization: `Bearer ${host.token}` } })
+    ).text();
+    assert.equal(roomCheckText.includes('reportedByHashes'), false);
+    assert.equal(roomCheckText.includes('reportCount'), false);
+
+    // Report #2 -> not delisted yet
+    const rep2 = await fetch(`${srv.baseUrl}/api/rooms/${code}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r2.token}` },
+      body: JSON.stringify({ reason: 'Off-topic' }),
+    });
+    assert.deepEqual(await rep2.json(), { reported: true, reportCount: 2, delisted: false });
+
+    // Report #3 -> auto-delisted & removed from /api/rooms/public, sitemap.xml, and SSR indexing!
+    const rep3 = await fetch(`${srv.baseUrl}/api/rooms/${code}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${r3.token}` },
+      body: JSON.stringify({ reason: 'Abusive' }),
+    });
+    assert.deepEqual(await rep3.json(), { reported: true, reportCount: 3, delisted: true });
+
+    const pubAfter = (await (await fetch(`${srv.baseUrl}/api/rooms/public`)).json()) as { rooms: any[] };
+    assert.equal(pubAfter.rooms.some((r) => r.code === code), false);
+    const sitemapAfter = await (await fetch(`${srv.baseUrl}/sitemap.xml`)).text();
+    assert.equal(sitemapAfter.includes(`/r/${code}`), false);
+    const ssrAfter = await (await fetch(`${srv.baseUrl}/r/${code}`)).text();
+    assert.match(ssrAfter, /content="noindex, nofollow"/);
   } finally {
     await srv.close();
   }

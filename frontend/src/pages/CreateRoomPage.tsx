@@ -23,6 +23,7 @@ import { ItemAutocomplete } from '../components/ItemAutocomplete';
 import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
 import { TierEditModal } from '../components/TierEditModal';
+import '../styles/create.css';
 
 const ImageCropModal = React.lazy(() =>
   import('../components/ImageCropModal').then((m) => ({ default: m.ImageCropModal }))
@@ -207,6 +208,7 @@ export function CreateRoomPage() {
   const [startTimerImmediately, setStartTimerImmediately] = useState(false);
   const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(false);
   const [autoRevealMinPlayers, setAutoRevealMinPlayers] = useState(2);
+  const [allowLateJoin, setAllowLateJoin] = useState(true);
   const [isPublic, setIsPublic] = useState(false);
   const [streamerMode, setStreamerMode] = useState(false);
   const [tiers, setTiers] = useState<TierConfig[]>(() => structuredClone(DEFAULT_TIER_CONFIGS));
@@ -499,6 +501,7 @@ export function CreateRoomPage() {
       setStartTimerImmediately(false);
       setAutoRevealWhenAllLocked(false);
       setAutoRevealMinPlayers(2);
+      setAllowLateJoin(true);
       setIsPublic(false);
       setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
       setItems(nextItems);
@@ -533,6 +536,7 @@ export function CreateRoomPage() {
     setStartTimerImmediately(false);
     setAutoRevealWhenAllLocked(false);
     setAutoRevealMinPlayers(2);
+    setAllowLateJoin(true);
     setIsPublic(false);
     setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
     setItems([]);
@@ -854,6 +858,7 @@ export function CreateRoomPage() {
           setStartTimerImmediately(false);
           setAutoRevealWhenAllLocked(false);
           setAutoRevealMinPlayers(2);
+          setAllowLateJoin(room.allowLateJoin ?? true);
           setIsPublic(room.isPublic);
           setItems(
             room.items.map((it, idx) => ({
@@ -916,6 +921,7 @@ export function CreateRoomPage() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [
+    allowLateJoin,
     autoRevealMinPlayers,
     autoRevealWhenAllLocked,
     category,
@@ -1336,6 +1342,7 @@ export function CreateRoomPage() {
         category: category.trim() || 'Custom',
         packId: effectivePackId,
         isPublic: isAuthenticated ? isPublic : false,
+        allowLateJoin,
         ...(streamerMode ? { streamerMode: true } : {}),
         hostDisplayName: isAuthenticated ? undefined : cleanGuestName || undefined,
         timerSeconds,
@@ -1391,6 +1398,7 @@ export function CreateRoomPage() {
       setSubmitting(false);
     }
   }, [
+    allowLateJoin,
     autoRevealMinPlayers,
     autoRevealWhenAllLocked,
     category,
@@ -1981,6 +1989,18 @@ export function CreateRoomPage() {
                 </label>
               )}
             </div>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={allowLateJoin}
+                onChange={(e) => {
+                  setAllowLateJoin(e.target.checked);
+                  markDirty();
+                }}
+              />
+              <span>Allow late joiners to rank blind after reveal</span>
+            </label>
 
             <label className="checkbox-row">
               <input

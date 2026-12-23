@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T20:09:50.597Z",
+  "generatedAt": "2026-12-23T21:08:57.380Z",
   "totalItems": 634,
   "wikimediaCommonsFreeCount": 444,
   "originalIllustrationCount": 0,
@@ -1148,10 +1148,10 @@
       "name": "Automatic Soap Dispenser",
       "asset": "/art/packs/everyday-luxuries/automatic-soap-dispenser.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Soap dispenser 2017 C1.jpg",
-      "license": "CC0",
-      "author": "Fructibus",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Soap_dispenser_2017_C1.jpg"
+      "file": "File:Automatic Soap Dispenser.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Snowfalcon: I, the photographer, release all rights to this photograph worldwide.",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Automatic_Soap_Dispenser.JPG"
     },
     {
       "itemId": "everyday-luxuries-bidet-attachment-6",
@@ -1423,10 +1423,10 @@
       "name": "\"Dog threw up right at the door\"",
       "asset": "/art/packs/excuses-for-being-late/dog-threw-up-right-at-the-door.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Golden Retriever Dukedestiny01 drvd.jpg",
-      "license": "Public domain",
-      "author": "Dukedestiny01.jpg : \"Janneke Vreugdenhil\" derivative work: Anka Friedrich ([[User talk:Ankaaswe Trix Friedrich| talk ]])",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg"
+      "file": "File:At Sticker Lumis Golden.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Marlies Kloet",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:At_Sticker_Lumis_Golden.JPG"
     },
     {
       "itemId": "excuses-for-being-late-got-stuck-behind-a-school-bus-7",
@@ -1478,10 +1478,10 @@
       "name": "\"I'm 5 mins away\" (still in shower)",
       "asset": "/art/packs/excuses-for-being-late/i-m-5-mins-away-still-in-shower.webp",
       "source": "Wikimedia Commons",
-      "file": "File:IMG Duschender.jpg",
-      "license": "CC0",
-      "author": "Mitumial",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:IMG_Duschender.jpg"
+      "file": "File:Showerhead.JPG",
+      "license": "CC BY-SA 3.0",
+      "author": "Wikimedia Commons",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Showerhead.JPG"
     },
     {
       "itemId": "excuses-for-being-late-lost-my-keys-11",
@@ -1775,10 +1775,10 @@
       "name": "Panda Express",
       "asset": "/art/packs/fast-food-chains/panda-express.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Panda Express Storefront (48128044623).jpg",
-      "license": "CC BY 2.0",
-      "author": "Ajay Suresh from New York, NY, USA",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Panda_Express_Storefront_(48128044623).jpg"
+      "file": "File:Exterior of a modern Panda Express fast-food restaurant in Capitol Heights, Maryland 06.jpg",
+      "license": "CC BY 4.0",
+      "author": "Harrison Keely",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Exterior_of_a_modern_Panda_Express_fast-food_restaurant_in_Capitol_Heights,_Maryland_06.jpg"
     },
     {
       "itemId": "fast-food-chains-popeyes-4",
@@ -2523,6 +2523,17 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Coors_Field_July_2015.jpg"
     },
     {
+      "itemId": "mlb-ballparks-daikin-park-17",
+      "packId": "mlb-ballparks",
+      "name": "Daikin Park",
+      "asset": "/art/packs/mlb-ballparks/daikin-park.webp",
+      "source": "Wikimedia Commons",
+      "file": "File:Houston, Texas (2024) - 09.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Another Believer",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Houston,_Texas_(2024)_-_09.jpg"
+    },
+    {
       "itemId": "mlb-ballparks-dodger-stadium-7",
       "packId": "mlb-ballparks",
       "name": "Dodger Stadium",
@@ -2554,17 +2565,6 @@
       "license": "CC BY-SA 4.0",
       "author": "Chibears85",
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kauffman2017.jpg"
-    },
-    {
-      "itemId": "mlb-ballparks-minute-maid-park-17",
-      "packId": "mlb-ballparks",
-      "name": "Minute Maid Park",
-      "asset": "/art/packs/mlb-ballparks/minute-maid-park.webp",
-      "source": "Wikimedia Commons",
-      "file": "File:Houston, Texas (2024) - 09.jpg",
-      "license": "CC BY-SA 4.0",
-      "author": "Another Believer",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Houston,_Texas_(2024)_-_09.jpg"
     },
     {
       "itemId": "mlb-ballparks-oracle-park-2",
@@ -4258,10 +4258,10 @@
       "name": "Garlic",
       "asset": "/art/packs/pizza-toppings/garlic.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Allium sativum Woodwill 1793.jpg",
-      "license": "Public domain",
-      "author": "https://web.archive.org/web/20050304045828/http://www.meemelink.com/prints%20pages/16759.Liliaceae%20-%20Allium%20sativu",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Allium_sativum_Woodwill_1793.jpg"
+      "file": "File:Garlic bulbs and cloves.jpg",
+      "license": "CC BY-SA 4.0",
+      "author": "Ivar Leidus",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Garlic_bulbs_and_cloves.jpg"
     },
     {
       "itemId": "pizza-toppings-green-peppers-20",
@@ -4423,10 +4423,10 @@
       "name": "AI Copilot Quick Actions",
       "asset": "/art/packs/product-roadmap-triage/ai-copilot-quick-actions.webp",
       "source": "Wikimedia Commons",
-      "file": "File:HONDA ASIMO.jpg",
+      "file": "File:EPROM Microchip SuperMacro.jpg",
       "license": "CC BY-SA 3.0",
-      "author": "Gnsin",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:HONDA_ASIMO.jpg"
+      "author": "Zephyris",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:EPROM_Microchip_SuperMacro.jpg"
     },
     {
       "itemId": "product-roadmap-triage-api-rate-limiting-abuse-controls-3",
@@ -4577,10 +4577,10 @@
       "name": "SOC 2 Audit Readiness",
       "asset": "/art/packs/product-roadmap-triage/soc-2-audit-readiness.webp",
       "source": "Wikimedia Commons",
-      "file": "File:The checklist for the composting (6881977059).jpg",
+      "file": "File:Internet Security Padlock for VPN & Online Privacy.jpg",
       "license": "CC BY 2.0",
-      "author": "SuSanA Secretariat",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:The_checklist_for_the_composting_(6881977059).jpg"
+      "author": "mikemacmarketing",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Internet_Security_Padlock_for_VPN_%26_Online_Privacy.jpg"
     },
     {
       "itemId": "product-roadmap-triage-zero-downtime-auth-migration-1",

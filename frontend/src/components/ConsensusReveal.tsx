@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { Link } from 'react-router-dom';
 import {
   Check,
+  Flag,
   Flame,
   Lock,
   MoreHorizontal,
@@ -11,6 +12,8 @@ import {
   Shuffle,
   SkipForward,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { STARTER_PACKS } from '../../../shared/packs';
@@ -22,13 +25,22 @@ import {
   type FanPollCategory,
   type ItemConsensus,
   type ReactionKind,
+  type ReportRoomResponse,
   type RoomPublicResponse,
   type TierKey,
 } from '../../../shared/types';
+import { ApiError } from '../lib/api';
 import { isEditorialPack, pickRandomPack } from '../lib/packHints';
 import { copyTextToClipboard } from '../lib/share';
+import {
+  isSoundEnabled,
+  playSound,
+  setSoundEnabled,
+  subscribeSoundEnabled,
+} from '../lib/soundEffects';
 import { useNativeDialog } from '../lib/useNativeDialog';
 import { useTileLabelMode } from '../lib/useTileLabelMode';
+import '../styles/reveal.css';
 import { ItemTile } from './ItemTile';
 
 interface ConsensusRevealProps {
@@ -43,8 +55,23 @@ interface ConsensusRevealProps {
   onKickParticipant?: (participantId: string, displayName: string) => Promise<void>;
   kickBusy?: boolean;
   onSetShowtimeStage?: (stage: number | null) => Promise<void>;
+  onReportRoom?: (reason?: string) => Promise<ReportRoomResponse>;
   onRematch: (options?: { packId?: string }) => void;
   rematchBusy: boolean;
+}
+
+const REPORT_REASONS = [
+  'Offensive or hateful content',
+  'NSFW or graphic images',
+  'Spam or impersonation',
+  'Other',
+] as const;
+
+interface ChirpBurstItem {
+  id: number;
+  kind: ReactionKind;
+  label: string;
+  offsetPct: number;
 }
 
 type RevealPanelKey = 'verdict' | 'chirps' | 'poll' | 'matrix';
@@ -66,6 +93,7 @@ export function ConsensusReveal({
   onKickParticipant,
   kickBusy = false,
   onSetShowtimeStage,
+  onReportRoom,
   onRematch,
   rematchBusy,
 }: ConsensusRevealProps) {
@@ -74,10 +102,16 @@ export function ConsensusReveal({
   const [viewMode, setViewMode] = useState<'consensus' | string>('consensus');
   const [activePanel, setActivePanel] = useState<RevealPanelKey>('verdict');
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
-  const [inspectChirpSent, setInspectChirpSent] = useState<ReactionKind | null>(null);
+  const [inspectTargetParticipantId, setInspectTargetParticipantId] = useState<string | null>(null);
+  const [inspectChirpSent, setInspectChirpSent] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [nextRoundOpen, setNextRoundOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportResult, setReportResult] = useState<ReportRoomResponse | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
   const [selectedNextPackId, setSelectedNextPackId] = useState<string>(() => {
     const firstDifferent = STARTER_PACKS.find((p) => p.id !== room.packId);
     return firstDifferent?.id ?? STARTER_PACKS[0]?.id ?? '';
@@ -85,12 +119,19 @@ export function ConsensusReveal({
   const [busyReaction, setBusyReaction] = useState<ReactionKind | null>(null);
   const [busyVote, setBusyVote] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
+  const [cooldownNote, setCooldownNote] = useState<string | null>(null);
+  const [bursts, setBursts] = useState<ChirpBurstItem[]>([]);
+  const [sfxEnabled, setSfxEnabled] = useState(() => isSoundEnabled());
   const [pollSearch, setPollSearch] = useState('');
   const [showAllPollPlayers, setShowAllPollPlayers] = useState(false);
   const [matrixMode, setMatrixMode] = useState<'outliers' | 'all'>('outliers');
   const [matrixSearch, setMatrixSearch] = useState('');
   const { labelMode, setLabelMode } = useTileLabelMode();
   const inspectChirpTimerRef = useRef<number | null>(null);
+  const cooldownTimerRef = useRef<number | null>(null);
+  const burstSeqRef = useRef(0);
+  const burstTimersRef = useRef<number[]>([]);
+  const seenReactionIdsRef = useRef<Set<string>>(new Set(room.reactions.map((r) => r.id)));
 
   const overflowWrapRef = useRef<HTMLDivElement | null>(null);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -99,6 +140,45 @@ export function ConsensusReveal({
   const panelTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const idPrefix = useId();
   const nextRoundDialogRef = useNativeDialog(nextRoundOpen, () => setNextRoundOpen(false));
+  const reportDialogRef = useNativeDialog(reportOpen, () => setReportOpen(false));
+
+  useEffect(() => subscribeSoundEnabled(setSfxEnabled), []);
+
+  const spawnChirpBurst = useCallback((kind: ReactionKind, targetName?: string | null) => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const id = ++burstSeqRef.current;
+    const offsetPct = 24 + ((id * 19) % 52);
+    const label = targetName ? `${kind} @${targetName}` : kind;
+    setBursts((prev) => [...prev.slice(-5), { id, kind, label, offsetPct }]);
+    const timer = window.setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 1600);
+    burstTimersRef.current.push(timer);
+  }, []);
+
+  // Trigger non-occlusive bursts when new reactions arrive from other players
+  useEffect(() => {
+    const seen = seenReactionIdsRef.current;
+    for (const rx of room.reactions) {
+      if (!seen.has(rx.id)) {
+        seen.add(rx.id);
+        spawnChirpBurst(rx.kind, rx.targetParticipantName ?? null);
+      }
+    }
+  }, [room.reactions, spawnChirpBurst]);
+
+  useEffect(() => {
+    return () => {
+      if (cooldownTimerRef.current !== null) window.clearTimeout(cooldownTimerRef.current);
+      for (const t of burstTimersRef.current) window.clearTimeout(t);
+      burstTimersRef.current = [];
+    };
+  }, []);
 
   // Synced + manual-step Showtime Reveal drama mode (F -> S tier countdown + sealed verdict envelopes)
   const [localShowtimeStep, setLocalShowtimeStep] = useState<number | null>(() =>
@@ -108,6 +188,7 @@ export function ConsensusReveal({
   const [dismissedSyncedShowtime, setDismissedSyncedShowtime] = useState(false);
   const [unveiledAwards, setUnveiledAwards] = useState<Set<string>>(() => new Set());
   const prevServerShowtimeRef = useRef<number | null | undefined>(room.showtimeStage);
+  const hostExitedLocallyRef = useRef(false);
 
   const serverShowtime =
     room.showtimeStage !== null && room.showtimeStage !== undefined ? room.showtimeStage : null;
@@ -115,16 +196,23 @@ export function ConsensusReveal({
   useEffect(() => {
     const prev = prevServerShowtimeRef.current;
     prevServerShowtimeRef.current = serverShowtime;
-    if (serverShowtime !== null && (prev === null || prev === undefined)) {
+    if (serverShowtime === null) {
+      hostExitedLocallyRef.current = false;
+      if (prev !== null && prev !== undefined && !room.viewer.isHost) {
+        setLocalShowtimeStep(null);
+      }
+      return;
+    }
+    if (prev === null || prev === undefined) {
       // Fresh synced Showtime started by host
       setDismissedSyncedShowtime(false);
       setUnveiledAwards(new Set());
       setViewMode('consensus');
+      if (room.viewer.isHost && !hostExitedLocallyRef.current) {
+        setLocalShowtimeStep(serverShowtime);
+      }
     }
-    if (room.viewer.isHost && serverShowtime !== null && localShowtimeStep === null) {
-      setLocalShowtimeStep(serverShowtime);
-    }
-  }, [localShowtimeStep, room.viewer.isHost, serverShowtime]);
+  }, [room.viewer.isHost, serverShowtime]);
 
   const showtimeStep: number | null =
     !room.viewer.isHost && serverShowtime !== null && !dismissedSyncedShowtime
@@ -159,6 +247,7 @@ export function ConsensusReveal({
   const advanceShowtimeStep = useCallback(() => {
     if (showtimeStep === null || showtimeStep >= SHOWTIME_ORDER.length) return;
     const next = computeNextNonEmptyStep(showtimeStep);
+    playSound('unveil');
     setLocalShowtimeStep(next);
     if (room.viewer.isHost && onSetShowtimeStage) {
       void onSetShowtimeStage(next);
@@ -245,6 +334,7 @@ export function ConsensusReveal({
   };
 
   const startShowtime = () => {
+    hostExitedLocallyRef.current = false;
     setViewMode('consensus');
     setActivePanel('verdict');
     setUnveiledAwards(new Set());
@@ -257,6 +347,7 @@ export function ConsensusReveal({
   };
 
   const skipShowtime = () => {
+    hostExitedLocallyRef.current = true;
     setLocalShowtimeStep(null);
     setShowtimePaused(false);
     setUnveiledAwards(new Set());
@@ -286,6 +377,7 @@ export function ConsensusReveal({
 
   useEffect(() => {
     setInspectChirpSent(null);
+    setInspectTargetParticipantId(null);
     if (inspectChirpTimerRef.current !== null) {
       window.clearTimeout(inspectChirpTimerRef.current);
       inspectChirpTimerRef.current = null;
@@ -346,11 +438,16 @@ export function ConsensusReveal({
     fromInspectModal = false
   ) => {
     setSocialError(null);
+    setCooldownNote(null);
     setBusyReaction(kind);
     try {
       await onPostReaction({ kind, targetItemId, targetParticipantId });
+      playSound('chirp');
+      const targetName = targetParticipantId
+        ? (room.participants.find((p) => p.id === targetParticipantId)?.displayName ?? null)
+        : null;
       if (fromInspectModal) {
-        setInspectChirpSent(kind);
+        setInspectChirpSent(targetName ? `${kind} @${targetName} sent!` : `${kind} sent!`);
         if (inspectChirpTimerRef.current !== null) {
           window.clearTimeout(inspectChirpTimerRef.current);
         }
@@ -360,9 +457,33 @@ export function ConsensusReveal({
         }, 2600);
       }
     } catch (err) {
-      setSocialError(err instanceof Error ? err.message : 'Could not post chirp.');
+      if (err instanceof ApiError && (err.status === 429 || err.code === 'CHIRP_COOLDOWN')) {
+        const msg = err.message || 'Slow down — wait 2 seconds between chirps.';
+        setCooldownNote(msg);
+        if (cooldownTimerRef.current !== null) window.clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = window.setTimeout(() => {
+          setCooldownNote(null);
+          cooldownTimerRef.current = null;
+        }, Math.max(1500, err.retryAfterMs ?? 2200));
+      } else {
+        setSocialError(err instanceof Error ? err.message : 'Could not post chirp.');
+      }
     } finally {
       setBusyReaction(null);
+    }
+  };
+
+  const handleSubmitReport = async () => {
+    if (!onReportRoom || reportBusy) return;
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      const res = await onReportRoom(reportReason);
+      setReportResult(res);
+    } catch (err) {
+      setReportError(err instanceof Error ? err.message : 'Could not submit report.');
+    } finally {
+      setReportBusy(false);
     }
   };
 
@@ -521,6 +642,22 @@ export function ConsensusReveal({
               {rematchBusy ? 'Launching…' : 'Next Round'}
             </button>
 
+            <button
+              type="button"
+              className={`btn btn-ghost btn-icon sfx-toggle-btn ${sfxEnabled ? 'is-active' : ''}`}
+              aria-pressed={sfxEnabled}
+              aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={sfxEnabled ? 'Sound effects on' : 'Sound effects muted'}
+              onClick={() => {
+                const next = !sfxEnabled;
+                setSoundEnabled(next);
+                if (next) playSound('chirp');
+              }}
+              data-sfx-toggle
+            >
+              {sfxEnabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
+            </button>
+
             <div className="reveal-overflow-wrap" ref={overflowWrapRef}>
               <button
                 ref={overflowTriggerRef}
@@ -575,6 +712,22 @@ export function ConsensusReveal({
                   >
                     {copiedLink ? 'Room Link Copied' : 'Copy Room Link'}
                   </button>
+                  {onReportRoom && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reveal-overflow-item"
+                      data-report-room-btn
+                      onClick={() => {
+                        setOverflowOpen(false);
+                        setReportResult(null);
+                        setReportError(null);
+                        setReportOpen(true);
+                      }}
+                    >
+                      Report Room
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -653,16 +806,42 @@ export function ConsensusReveal({
                 {wildestAward.callout}
               </span>
             </div>
-            {wildestAward.subjectItemId && (
-              <button
-                type="button"
-                className="drama-inspect-link"
-                onClick={() => setInspectItemId(wildestAward.subjectItemId!)}
-              >
-                Inspect →
-              </button>
-            )}
+            <div className="drama-chirp-bar" role="group" aria-label="Chirp wildest hot take">
+              {(['CRIMINAL', 'BASED', 'RIGGED'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`btn btn-xs ${REACTION_META[kind].tone}`}
+                  disabled={busyReaction !== null}
+                  onClick={() =>
+                    void triggerReaction(
+                      kind,
+                      wildestAward.subjectItemId ?? null,
+                      wildestAward.subjectParticipantId ?? null
+                    )
+                  }
+                  data-drama-chirp={kind}
+                >
+                  {kind}
+                </button>
+              ))}
+              {wildestAward.subjectItemId && (
+                <button
+                  type="button"
+                  className="drama-inspect-link"
+                  onClick={() => setInspectItemId(wildestAward.subjectItemId!)}
+                >
+                  Inspect →
+                </button>
+              )}
+            </div>
           </div>
+        )}
+
+        {cooldownNote && (
+          <p className="field-hint" role="status" aria-live="polite" data-chirp-cooldown>
+            {cooldownNote}
+          </p>
         )}
       </section>
 
@@ -720,12 +899,33 @@ export function ConsensusReveal({
           </div>
 
           {((hasAnyImages && !isEditorial) ||
+            Boolean(selectedParticipant) ||
             (room.viewer.isHost &&
               onKickParticipant &&
               selectedParticipant &&
               !selectedParticipant.isHost &&
               !selectedParticipant.isYou)) && (
             <div className="board-viewer-controls">
+              {selectedParticipant && !selectedParticipant.isYou && (
+                <div
+                  className="drama-chirp-bar"
+                  role="group"
+                  aria-label={`Chirp ${selectedParticipant.displayName}'s ballot`}
+                >
+                  {(['CRIMINAL', 'BASED'] as const).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      className={`btn btn-xs ${REACTION_META[kind].tone}`}
+                      disabled={busyReaction !== null}
+                      onClick={() => void triggerReaction(kind, null, selectedParticipant.id)}
+                      data-player-chirp={`${kind}:${selectedParticipant.id}`}
+                    >
+                      {kind} @{selectedParticipant.displayName}
+                    </button>
+                  ))}
+                </div>
+              )}
               {room.viewer.isHost &&
                 onKickParticipant &&
                 selectedParticipant &&
@@ -945,9 +1145,10 @@ export function ConsensusReveal({
                         type="button"
                         className={`superlative-card superlative-${award.id} is-envelope-sealed`}
                         data-superlative={award.id}
-                        onClick={() =>
-                          setUnveiledAwards((prev) => new Set([...prev, award.id]))
-                        }
+                        onClick={() => {
+                          playSound('unveil');
+                          setUnveiledAwards((prev) => new Set([...prev, award.id]));
+                        }}
                       >
                         <div className="superlative-top">
                           <span className="superlative-tag">{award.tag}</span>
@@ -1043,10 +1244,21 @@ export function ConsensusReveal({
                           room.items.find((i) => i.id === rx.targetItemId) ??
                           null)
                       : null;
+                    const targetPlayerName =
+                      rx.targetParticipantName ??
+                      (rx.targetParticipantId
+                        ? (room.participants.find((p) => p.id === rx.targetParticipantId)
+                            ?.displayName ?? null)
+                        : null);
                     return (
                       <div key={rx.id} className="reaction-row">
                         <span className={`chirp-tag ${REACTION_META[rx.kind].tone}`}>{rx.kind}</span>
                         <span className="reaction-author">{rx.authorName}</span>
+                        {targetPlayerName && (
+                          <span className="reaction-target">
+                            at <strong>@{targetPlayerName}</strong>
+                          </span>
+                        )}
                         {targetItemObj && (
                           <span className="reaction-target">
                             on{' '}
@@ -1449,9 +1661,22 @@ export function ConsensusReveal({
               <div className="inspect-votes-list">
                 {inspectedItem.votes.map((v) => {
                   const cfg = tierByKey.get(v.tier);
+                  const isTargeted = inspectTargetParticipantId === v.participantId;
                   return (
                     <div key={v.participantId} className="inspect-vote-row">
-                      <span className="inspect-voter">{v.displayName}</span>
+                      <button
+                        type="button"
+                        className={`text-link-btn inspect-voter ${isTargeted ? 'is-active' : ''}`}
+                        aria-pressed={isTargeted}
+                        onClick={() =>
+                          setInspectTargetParticipantId((prev) =>
+                            prev === v.participantId ? null : v.participantId
+                          )
+                        }
+                        title={`Target ${v.displayName} when chirping`}
+                      >
+                        {isTargeted ? `@${v.displayName} ✓` : v.displayName}
+                      </button>
                       <div className="inspect-vote-right">
                         <span className="mono-dim">
                           {Math.abs(v.deltaFromMean) < 0.05
@@ -1476,7 +1701,15 @@ export function ConsensusReveal({
               </div>
 
               <div className="inspect-chirp-bar">
-                <span className="mono-dim">CHIRP THIS PICK:</span>
+                <span className="mono-dim">
+                  {inspectTargetParticipantId
+                    ? `CHIRP @${
+                        inspectedItem.votes.find(
+                          (v) => v.participantId === inspectTargetParticipantId
+                        )?.displayName ?? 'PLAYER'
+                      }:`
+                    : 'CHIRP THIS PICK:'}
+                </span>
                 <div className="inspect-chirp-btns">
                   {REACTION_KINDS.map((kind) => (
                     <button
@@ -1484,7 +1717,14 @@ export function ConsensusReveal({
                       type="button"
                       className={`btn btn-xs ${REACTION_META[kind].tone}`}
                       disabled={busyReaction !== null}
-                      onClick={() => void triggerReaction(kind, inspectedItem.item.id, null, true)}
+                      onClick={() =>
+                        void triggerReaction(
+                          kind,
+                          inspectedItem.item.id,
+                          inspectTargetParticipantId,
+                          true
+                        )
+                      }
                     >
                       {kind}
                     </button>
@@ -1493,7 +1733,12 @@ export function ConsensusReveal({
                 {inspectChirpSent && (
                   <span className="reveal-chirp-sent" role="status" aria-live="polite">
                     <Check size={12} aria-hidden="true" />
-                    <span>{inspectChirpSent} sent!</span>
+                    <span>{inspectChirpSent}</span>
+                  </span>
+                )}
+                {cooldownNote && (
+                  <span className="field-hint" role="status" aria-live="polite">
+                    {cooldownNote}
                   </span>
                 )}
               </div>
@@ -1593,6 +1838,114 @@ export function ConsensusReveal({
           </button>
         </div>
       </dialog>
+      {/* Non-occlusive Floating Chirp Burst Layer */}
+      {bursts.length > 0 && (
+        <div className="chirp-burst-layer" aria-hidden="true">
+          {bursts.map((b) => (
+            <span
+              key={b.id}
+              className={`chirp-burst-pill ${REACTION_META[b.kind].tone}`}
+              style={{ '--burst-x': `${b.offsetPct}%` } as React.CSSProperties}
+            >
+              {b.label}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Report Room Moderation Dialog */}
+      {onReportRoom && (
+        <dialog
+          ref={reportDialogRef}
+          className="native-dialog report-dialog"
+          aria-labelledby="report-dialog-title"
+          {...({ closedby: 'any' } as Record<string, string>)}
+        >
+          <div className="dialog-header">
+            <div className="dialog-title-wrap">
+              <span className="dialog-eyebrow">
+                <Flag size={13} aria-hidden="true" /> TRUST &amp; SAFETY
+              </span>
+              <h2 id="report-dialog-title">Report Room</h2>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => setReportOpen(false)}
+              aria-label="Close report dialog"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="dialog-body">
+            {reportResult ? (
+              <>
+                <p className="confirm-copy" role="status">
+                  Thanks — your report has been logged.
+                  {reportResult.delisted
+                    ? ' This room has been automatically removed from public listings.'
+                    : ''}
+                </p>
+                <div className="confirm-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setReportOpen(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="confirm-copy">
+                  Flag abusive names, graphic images, or spam in room <strong>#{room.code}</strong>.
+                  Rooms flagged multiple times are automatically delisted.
+                </p>
+                <fieldset className="report-reasons">
+                  <legend className="sr-only">Select a reason</legend>
+                  {REPORT_REASONS.map((reason) => (
+                    <label key={reason} className="checkbox-row">
+                      <input
+                        type="radio"
+                        name="report-reason"
+                        value={reason}
+                        checked={reportReason === reason}
+                        onChange={() => setReportReason(reason)}
+                      />
+                      <span>{reason}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                {reportError && (
+                  <p className="form-error" role="alert">
+                    {reportError}
+                  </p>
+                )}
+                <div className="confirm-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setReportOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={reportBusy}
+                    onClick={() => void handleSubmitReport()}
+                    data-submit-report-btn
+                  >
+                    {reportBusy ? 'Submitting…' : 'Submit Report'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

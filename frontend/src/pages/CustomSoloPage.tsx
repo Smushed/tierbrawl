@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Flame } from 'lucide-react';
+import '../styles/board.css';
+import '../styles/reveal.css';
 import {
   computeCustomSoloVsCrowd,
   matchCustomBoardToCatalog,

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Play, Plus, Shuffle, Users } from 'lucide-react';
+import '../styles/home.css';
+import '../styles/packs.css';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { RoomListItem, StarterPack, SuggestionCategory } from '../../../shared/types';

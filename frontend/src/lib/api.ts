@@ -12,6 +12,8 @@ import type {
   PackCrowdStatsDoc,
   ReactionKind,
   RematchRoomRequest,
+  ReportRoomRequest,
+  ReportRoomResponse,
   ResolveImagesResponse,
   RoomListItem,
   RoomPublicResponse,
@@ -26,12 +28,14 @@ import type {
 export class ApiError extends Error {
   public readonly status: number;
   public readonly code: string;
+  public readonly retryAfterMs?: number;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, retryAfterMs?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -106,12 +110,26 @@ async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const errObj = (parsed?.error as { code?: string; message?: string } | undefined) ?? {};
-    throw new ApiError(
-      res.status,
-      errObj.code ?? 'REQUEST_FAILED',
-      errObj.message ?? `Request failed (${res.status})`
-    );
+    const rawErr = parsed?.error;
+    const errObj =
+      typeof rawErr === 'object' && rawErr !== null
+        ? (rawErr as { code?: string; message?: string; retryAfterMs?: number })
+        : undefined;
+    const errCode =
+      typeof rawErr === 'string'
+        ? rawErr
+        : errObj?.code ?? 'REQUEST_FAILED';
+    const errMessage =
+      errObj?.message ??
+      (typeof parsed?.message === 'string' ? parsed.message : undefined) ??
+      `Request failed (${res.status})`;
+    const retryAfterMs =
+      typeof parsed?.retryAfterMs === 'number'
+        ? parsed.retryAfterMs
+        : typeof errObj?.retryAfterMs === 'number'
+          ? errObj.retryAfterMs
+          : undefined;
+    throw new ApiError(res.status, errCode, errMessage, retryAfterMs);
   }
 
   if (options.useEtag) {
@@ -150,6 +168,7 @@ export interface CreateRoomPayload {
   category?: string;
   packId?: string | null;
   isPublic?: boolean;
+  allowLateJoin?: boolean;
   streamerMode?: boolean;
   hostDisplayName?: string;
   timerSeconds?: number;
@@ -237,10 +256,22 @@ export const api = {
       method: 'POST',
       body: payload,
     }),
-  getRoom: (code: string, useEtag = true) =>
-    apiFetch<{ room: RoomPublicResponse }>(`/api/rooms/${encodeURIComponent(code.toUpperCase())}`, {
-      useEtag,
-    }),
+  getRoom: (
+    code: string,
+    useEtagOrOptions: boolean | { useEtag?: boolean; peek?: boolean } = true
+  ) => {
+    const useEtag =
+      typeof useEtagOrOptions === 'boolean'
+        ? useEtagOrOptions
+        : (useEtagOrOptions.useEtag ?? true);
+    const peek =
+      typeof useEtagOrOptions === 'boolean' ? false : Boolean(useEtagOrOptions.peek);
+    const suffix = peek ? '?peek=1' : '';
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}${suffix}`,
+      { useEtag: peek ? false : useEtag }
+    );
+  },
   deleteRoom: (code: string) =>
     apiFetch<{ deleted: boolean; code: string }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}`,
@@ -355,6 +386,13 @@ export const api = {
     const body: ShowtimeUpdateRequest = { stage };
     return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/showtime`,
+      { method: 'POST', body }
+    );
+  },
+  reportRoom: (code: string, reason?: string) => {
+    const body: ReportRoomRequest = reason ? { reason } : {};
+    return apiFetch<ReportRoomResponse>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/report`,
       { method: 'POST', body }
     );
   },

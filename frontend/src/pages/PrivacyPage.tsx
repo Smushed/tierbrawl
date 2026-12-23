@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Trash2 } from 'lucide-react';
+import '../styles/legal.css';
 import { useAuth } from '../lib/authContext';
 
 export function PrivacyPage() {

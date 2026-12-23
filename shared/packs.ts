@@ -543,7 +543,7 @@ export const STARTER_PACKS: StarterPack[] = [
       ['Yankee Stadium', 'Bronx • Monument Park', 1.70, 'Yankee Stadium'],
       ['Truist Park', 'Atlanta • The Battery', 1.37, 'Truist Park'],
       ['Kauffman Stadium', 'Kansas City • Fountains', 0.94, 'Kauffman Stadium'],
-      ['Minute Maid Park', 'Houston • Train Track', 0.50, 'Daikin Park'],
+      ['Daikin Park', 'Houston • Train Track', 0.50, 'Daikin Park'],
       ['Angel Stadium', 'Anaheim • Big A', 0.26, 'Angel Stadium'],
     ],
     { defaultTimerSeconds: 180 }
@@ -981,7 +981,7 @@ export const STARTER_PACKS: StarterPack[] = [
   ),
   makePack(
     'product-roadmap-triage',
-    'Q3 Product & Engineering Roadmap Triage',
+    'Product & Engineering Roadmap Triage',
     'Roadmap Triage',
     'Tech & Work',
     'Team work mode: blind-rank sprint priorities without HiPPO bias!',

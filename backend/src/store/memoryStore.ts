@@ -12,6 +12,7 @@ import {
   type DataStore,
   type DeletionConfirmationDoc,
   type MutateRoomOptions,
+  type PackCrowdSummary,
   type RoomMutationOutcome,
   type StoredUserProfile,
 } from './types.js';
@@ -47,7 +48,12 @@ export class MemoryStore implements DataStore {
     if (existing && !isRoomExpired(existing)) {
       throw makeRoomConflictError(code);
     }
-    const copy = deepClone({ ...room, code, lobbyLocked: Boolean(room.lobbyLocked) });
+    const copy = deepClone({
+      ...room,
+      code,
+      allowLateJoin: room.allowLateJoin !== false,
+      lobbyLocked: Boolean(room.lobbyLocked),
+    });
     this.rooms.set(code, copy);
     return deepClone(copy);
   }
@@ -83,7 +89,12 @@ export class MemoryStore implements DataStore {
     this.rooms.set(upper, deepClone(outcome.room));
 
     if (outcome.crowdDelta && outcome.crowdDelta.itemScores.length > 0) {
-      this.applyCrowdDelta(outcome.crowdDelta.packId, outcome.crowdDelta.itemScores, true);
+      this.applyCrowdDelta(
+        outcome.crowdDelta.packId,
+        outcome.crowdDelta.itemScores,
+        true,
+        outcome.crowdDelta.roomIncrement ?? 1
+      );
     }
 
     return {
@@ -120,7 +131,7 @@ export class MemoryStore implements DataStore {
     for (const room of this.rooms.values()) {
       if (isRoomExpired(room, now)) continue;
       // Only surface starter-pack rooms publicly until image moderation exists
-      if (room.isPublic && room.phase === 'revealed' && Boolean(room.packId)) {
+      if (room.isPublic && !room.delisted && room.phase === 'revealed' && Boolean(room.packId)) {
         items.push(room);
       }
     }
@@ -219,6 +230,7 @@ export class MemoryStore implements DataStore {
           for (const rx of room.reactions) {
             if (rx.targetParticipantId === removedId) {
               rx.targetParticipantId = null;
+              rx.targetParticipantName = null;
             }
           }
           if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
@@ -276,7 +288,8 @@ export class MemoryStore implements DataStore {
   private applyCrowdDelta(
     packId: string,
     itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>,
-    fromRoom: boolean
+    fromRoom: boolean,
+    roomIncrement = fromRoom ? 1 : 0
   ): PackCrowdStatsDoc {
     const existing = this.packStats.get(packId) ?? {
       packId,
@@ -286,7 +299,7 @@ export class MemoryStore implements DataStore {
       items: {},
     };
     const next = deepClone(existing);
-    if (fromRoom) next.roomsCompleted += 1;
+    if (fromRoom) next.roomsCompleted += roomIncrement;
     else next.soloCompleted += 1;
     next.updatedAt = Date.now();
 
@@ -305,6 +318,18 @@ export class MemoryStore implements DataStore {
   async getPackCrowdStats(packId: string): Promise<PackCrowdStatsDoc | null> {
     const found = this.packStats.get(packId);
     return found ? deepClone(found) : null;
+  }
+
+  async getAllPackCrowdStats(packIds: string[]): Promise<Record<string, PackCrowdSummary>> {
+    const out: Record<string, PackCrowdSummary> = {};
+    for (const id of packIds) {
+      const found = this.packStats.get(id);
+      out[id] = {
+        roomsCompleted: found?.roomsCompleted ?? 0,
+        soloCompleted: found?.soloCompleted ?? 0,
+      };
+    }
+    return out;
   }
 
   async recordSoloPackSubmission(
@@ -394,11 +419,13 @@ export class MemoryStore implements DataStore {
         room.auditUids = room.auditUids.filter((id) => id !== uid);
         touched = true;
       }
+      const scrubbedParticipantIds = new Set<string>();
       for (const p of room.participants) {
         if (p.uid === uid || (guestId && p.guestId === guestId)) {
           p.uid = null;
           p.guestId = null;
           p.displayName = 'Deleted User';
+          scrubbedParticipantIds.add(p.id);
           touched = true;
         }
       }
@@ -406,6 +433,10 @@ export class MemoryStore implements DataStore {
         if (r.authorKey === uidKey || (guestKey && r.authorKey === guestKey)) {
           r.authorKey = 'deleted';
           r.authorName = 'Deleted User';
+          touched = true;
+        }
+        if (r.targetParticipantId && scrubbedParticipantIds.has(r.targetParticipantId)) {
+          r.targetParticipantName = 'Deleted User';
           touched = true;
         }
       }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FolderKanban, Lock, Shield, Trash2, Users, X } from 'lucide-react';
+import '../styles/legal.css';
 import type { RoomListItem } from '../../../shared/types';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/authContext';

@@ -15,12 +15,15 @@ import {
   type DataStore,
   type DeletionConfirmationDoc,
   type MutateRoomOptions,
+  type PackCrowdSummary,
   type RoomMutationOutcome,
   type StoredUserProfile,
 } from './types.js';
 
 const ROOMS_COL = 'rooms';
 const PACK_STATS_COL = 'pack_stats';
+const META_COL = 'meta';
+const PACK_STATS_SUMMARY_DOC = 'pack_stats_summary';
 const USERS_COL = 'users';
 const GUEST_LINKS_COL = 'guest_links';
 const DELETIONS_COL = 'deletion_confirmations';
@@ -82,12 +85,17 @@ export class FirestoreStore implements DataStore {
   );
   private readonly guestLinkSeen = new LruCache<string, true>(500, 30 * 60_000);
   private readonly publicRoomsCache = new LruCache<string, RoomListItem[]>(4, 60_000);
+  private readonly packSummaryCache = new LruCache<string, Record<string, PackCrowdSummary>>(
+    2,
+    5 * 60_000
+  );
 
   // Singleflight in-flight coalescing maps to prevent cold-cache read thundering herds
   private readonly inflightRooms = new Map<string, Promise<RoomDocument | null>>();
   private readonly inflightPackStats = new Map<string, Promise<PackCrowdStatsDoc | null>>();
   private readonly inflightUsers = new Map<string, Promise<StoredUserProfile | null>>();
   private readonly inflightPublicRooms = new Map<string, Promise<RoomListItem[]>>();
+  private inflightPackSummary: Promise<Record<string, PackCrowdSummary>> | null = null;
 
   constructor(projectId: string, db?: Firestore) {
     this.db = db ?? getAdminFirestore(projectId);
@@ -111,6 +119,7 @@ export class FirestoreStore implements DataStore {
     pruneRoomAuditUids(room);
     const payload: Record<string, unknown> = {
       ...room,
+      allowLateJoin: room.allowLateJoin !== false,
       lobbyLocked: Boolean(room.lobbyLocked),
     };
     if (typeof room.expiresAt === 'number' && room.expiresAt > 0) {
@@ -127,15 +136,22 @@ export class FirestoreStore implements DataStore {
     if (typeof copy.lobbyLocked !== 'boolean') {
       copy.lobbyLocked = false;
     }
+    if (typeof copy.allowLateJoin !== 'boolean') {
+      copy.allowLateJoin = true;
+    }
     return copy as unknown as RoomDocument;
   }
 
   private async applyPackCrowdIncrement(
     packId: string,
     itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>,
-    fromRoom: boolean
+    fromRoom: boolean,
+    roomIncrement = fromRoom ? 1 : 0
   ): Promise<void> {
     if (itemScores.length === 0) return;
+    const now = Date.now();
+    const roomsInc = fromRoom ? roomIncrement : 0;
+    const soloInc = fromRoom ? 0 : 1;
     const packRef = this.db.collection(PACK_STATS_COL).doc(packId);
     const itemIncrements: Record<string, { scoreSum: FieldValue; voteCount: FieldValue }> = {};
     for (const delta of itemScores) {
@@ -144,22 +160,48 @@ export class FirestoreStore implements DataStore {
         voteCount: FieldValue.increment(delta.voteCount),
       };
     }
-    await packRef.set(
-      {
-        packId,
-        roomsCompleted: FieldValue.increment(fromRoom ? 1 : 0),
-        soloCompleted: FieldValue.increment(fromRoom ? 0 : 1),
-        updatedAt: Date.now(),
-        items: itemIncrements,
-      },
-      { merge: true }
-    );
+
+    const packUpdate = {
+      packId,
+      roomsCompleted: FieldValue.increment(roomsInc),
+      soloCompleted: FieldValue.increment(soloInc),
+      updatedAt: now,
+      items: itemIncrements,
+    };
+
+    if (roomsInc > 0 || soloInc > 0) {
+      const summaryRef = this.db.collection(META_COL).doc(PACK_STATS_SUMMARY_DOC);
+      const batch = this.db.batch();
+      batch.set(packRef, packUpdate, { merge: true });
+      batch.set(
+        summaryRef,
+        {
+          updatedAt: now,
+          packs: {
+            [packId]: {
+              roomsCompleted: FieldValue.increment(roomsInc),
+              soloCompleted: FieldValue.increment(soloInc),
+            },
+          },
+        },
+        { merge: true }
+      );
+      await batch.commit();
+      this.packSummaryCache.clear();
+    } else {
+      await packRef.set(packUpdate, { merge: true });
+    }
     this.packStatsCache.delete(packId);
   }
 
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
-    const docData: RoomDocument = { ...room, code, lobbyLocked: Boolean(room.lobbyLocked) };
+    const docData: RoomDocument = {
+      ...room,
+      code,
+      allowLateJoin: room.allowLateJoin !== false,
+      lobbyLocked: Boolean(room.lobbyLocked),
+    };
     const ref = this.db.collection(ROOMS_COL).doc(code);
     await ref.create(this.toFirestoreRoomPayload(docData));
     this.setRoomCacheMonotonic(code, docData);
@@ -224,21 +266,28 @@ export class FirestoreStore implements DataStore {
       );
       if (isRoomExpired(current)) return null;
 
+      const wasPublic = Boolean(current.isPublic) && !current.delisted;
       const outcome = updater(current);
       if (!outcome) return null;
 
       tx.set(roomRef, this.toFirestoreRoomPayload(outcome.room));
+      const isNowPublic = Boolean(outcome.room.isPublic) && !outcome.room.delisted;
       return {
         room: outcome.room,
         result: outcome.result,
         crowdDelta: outcome.crowdDelta,
+        publicVisibilityChanged: wasPublic !== isNowPublic,
       };
     });
 
     if (!txOutcome) return null;
 
     this.setRoomCacheMonotonic(upper, txOutcome.room);
-    if (txOutcome.room.isPublic && txOutcome.room.phase === 'revealed') {
+    if (
+      (txOutcome.room.isPublic && txOutcome.room.phase === 'revealed') ||
+      txOutcome.room.delisted ||
+      txOutcome.publicVisibilityChanged
+    ) {
       this.publicRoomsCache.clear();
     }
 
@@ -248,7 +297,8 @@ export class FirestoreStore implements DataStore {
         await this.applyPackCrowdIncrement(
           txOutcome.crowdDelta.packId,
           txOutcome.crowdDelta.itemScores,
-          true
+          true,
+          txOutcome.crowdDelta.roomIncrement ?? 1
         );
       } catch {
         // Never fail a committed room reveal on transient aggregate stats errors
@@ -343,6 +393,7 @@ export class FirestoreStore implements DataStore {
         for (const doc of snap.docs) {
           const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
           if (isRoomExpired(data, now)) continue;
+          if (data.delisted) continue;
           // Gate public discovery strictly to starter-pack rooms until image moderation exists
           if (!data.packId) continue;
           list.push(roomToListItem(data, null));
@@ -469,6 +520,7 @@ export class FirestoreStore implements DataStore {
             for (const rx of room.reactions) {
               if (rx.targetParticipantId === removedId) {
                 rx.targetParticipantId = null;
+                rx.targetParticipantName = null;
               }
             }
             if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
@@ -553,6 +605,75 @@ export class FirestoreStore implements DataStore {
       return result ? structuredClone(result) : null;
     } finally {
       this.inflightPackStats.delete(packId);
+    }
+  }
+
+  async getAllPackCrowdStats(packIds: string[]): Promise<Record<string, PackCrowdSummary>> {
+    const projectSummary = (
+      source: Record<string, PackCrowdSummary>
+    ): Record<string, PackCrowdSummary> => {
+      const out: Record<string, PackCrowdSummary> = {};
+      for (const id of packIds) {
+        const entry = source[id];
+        out[id] = {
+          roomsCompleted: entry?.roomsCompleted ?? 0,
+          soloCompleted: entry?.soloCompleted ?? 0,
+        };
+      }
+      return out;
+    };
+
+    const cached = this.packSummaryCache.get('all');
+    if (cached) {
+      return projectSummary(cached);
+    }
+
+    if (this.inflightPackSummary) {
+      return projectSummary(await this.inflightPackSummary);
+    }
+
+    const task = (async (): Promise<Record<string, PackCrowdSummary>> => {
+      const summaryRef = this.db.collection(META_COL).doc(PACK_STATS_SUMMARY_DOC);
+      const snap = await summaryRef.get();
+      if (snap.exists) {
+        const rawPacks = (snap.data()?.packs ?? {}) as Record<
+          string,
+          { roomsCompleted?: unknown; soloCompleted?: unknown }
+        >;
+        const summary: Record<string, PackCrowdSummary> = {};
+        for (const [id, entry] of Object.entries(rawPacks)) {
+          summary[id] = {
+            roomsCompleted: typeof entry?.roomsCompleted === 'number' ? entry.roomsCompleted : 0,
+            soloCompleted: typeof entry?.soloCompleted === 'number' ? entry.soloCompleted : 0,
+          };
+        }
+        this.packSummaryCache.set('all', structuredClone(summary));
+        return summary;
+      }
+
+      // First-time bootstrap fallback: read per-pack docs once and backfill meta/pack_stats_summary
+      const docs = await Promise.all(
+        packIds.map(async (id) => [id, await this.getPackCrowdStats(id)] as const)
+      );
+      const backfill: Record<string, PackCrowdSummary> = {};
+      for (const [id, doc] of docs) {
+        backfill[id] = {
+          roomsCompleted: doc?.roomsCompleted ?? 0,
+          soloCompleted: doc?.soloCompleted ?? 0,
+        };
+      }
+      await summaryRef
+        .set({ updatedAt: Date.now(), packs: backfill }, { merge: true })
+        .catch(() => {});
+      this.packSummaryCache.set('all', structuredClone(backfill));
+      return backfill;
+    })();
+
+    this.inflightPackSummary = task;
+    try {
+      return projectSummary(await task);
+    } finally {
+      this.inflightPackSummary = null;
     }
   }
 
@@ -687,11 +808,13 @@ export class FirestoreStore implements DataStore {
           room.auditUids = room.auditUids.filter((id) => id !== uid);
           touched = true;
         }
+        const scrubbedParticipantIds = new Set<string>();
         for (const p of room.participants) {
           if (p.uid === uid || (guestId && p.guestId === guestId)) {
             p.uid = null;
             p.guestId = null;
             p.displayName = 'Deleted User';
+            scrubbedParticipantIds.add(p.id);
             touched = true;
           }
         }
@@ -699,6 +822,10 @@ export class FirestoreStore implements DataStore {
           if (r.authorKey === uidKey || (guestKey && r.authorKey === guestKey)) {
             r.authorKey = 'deleted';
             r.authorName = 'Deleted User';
+            touched = true;
+          }
+          if (r.targetParticipantId && scrubbedParticipantIds.has(r.targetParticipantId)) {
+            r.targetParticipantName = 'Deleted User';
             touched = true;
           }
         }
