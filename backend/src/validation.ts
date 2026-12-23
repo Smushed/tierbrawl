@@ -9,22 +9,103 @@ import {
 } from '../../shared/types.js';
 import { validateRoomImageBudget } from '../../shared/imageUrl.js';
 
+const XML_ILLEGAL_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+export function stripControlChars(value: string): string {
+  return value.replace(XML_ILLEGAL_CONTROL_RE, '');
+}
+
+function cleanString(
+  minLen: number,
+  maxLen: number,
+  minMsg?: string,
+  maxMsg?: string
+) {
+  let inner = z.string();
+  if (minLen > 0) {
+    inner = minMsg ? inner.min(minLen, minMsg) : inner.min(minLen);
+  }
+  inner = maxMsg ? inner.max(maxLen, maxMsg) : inner.max(maxLen);
+  return z
+    .string()
+    .transform((s) => stripControlChars(s).trim())
+    .pipe(inner);
+}
+
+// Lightweight severe-slur & explicit abuse filter tuned for zero false positives on
+// everyday words / starter-pack titles (avoids Scunthorpe false hits via word boundaries).
+const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
+const LEET_MAP: Record<string, string> = {
+  '@': 'a',
+  '4': 'a',
+  '3': 'e',
+  '1': 'i',
+  '!': 'i',
+  '0': 'o',
+  '$': 's',
+  '5': 's',
+  '7': 't',
+};
+
+function normalizeModerationText(raw: string): string {
+  const lowered = raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(ZERO_WIDTH_RE, '')
+    .toLowerCase();
+  let mapped = '';
+  for (const ch of lowered) {
+    mapped += LEET_MAP[ch] ?? ch;
+  }
+  // Collapse 3+ repeated letters (e.g. "fuuuuck" -> "fuuck") while preserving legitimate doubles
+  return mapped.replace(/([a-z])\1{2,}/g, '$1$1');
+}
+
+// Unambiguous severe slurs matched across letter-normalized text (no \b so handles like
+// "xFaggotx" or "devonnigger" are caught), excluding rare benign substrings via lookbehinds.
+const SUBSTRING_SEVERE_SLUR_RE =
+  /(?:n+i+g+g+(?:e+r+|a+)|f+a+g+g+o+t+|k+i+k+e+|c+h+i+n+k+|w+e+t+b+a+c+k+|t+r+a+n+n+(?:y|i+e+s?)|r+e+t+a+r+d+|(?<!s)c+u+n+t+(?!horpe)|w+h+i+t+e+p+o+w+e+r+|h+e+i+l+h+i+t+l+e+r+|(?<!ashke)n+a+z+i+)/i;
+
+// Unambiguous explicit profanity stems matched inside compound usernames ("fuckdevon", "shitlord", "bitchboy")
+// while excluding benign English words ("shiitake", "mishit", "therapist").
+const SUBSTRING_PROFANITY_STEM_RE =
+  /(?:f+u+c+k+|(?<!m)s+h+i+t+(?!ake)|b+i+t+c+h+|w+h+o+r+e+|s+l+u+t+|(?<!the)r+a+p+i+s+t+)/i;
+
+// Short Scunthorpe-prone tokens strictly require word boundaries (so "spicy", "despicable", "fagan" pass)
+const WORD_BOUNDED_SLUR_RE = /\b(?:s+p+i+c+s?|k+k+k+|f+a+g+s?)\b/i;
+
+export function containsDisallowedLanguage(text: string): boolean {
+  if (!text) return false;
+  const normalized = normalizeModerationText(text);
+  const compactWords = normalized.replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!compactWords) return false;
+  if (WORD_BOUNDED_SLUR_RE.test(compactWords)) {
+    return true;
+  }
+  const lettersOnly = normalized.replace(/[^a-z]+/g, '');
+  if (!lettersOnly) return false;
+  return (
+    SUBSTRING_SEVERE_SLUR_RE.test(lettersOnly) ||
+    SUBSTRING_PROFANITY_STEM_RE.test(lettersOnly)
+  );
+}
+
 const hexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Color must be a 6-digit hex value');
 
 export const tierKeySchema = z.enum(TIER_KEYS);
 
 export const tierConfigSchema = z.object({
   key: tierKeySchema,
-  label: z.string().trim().min(1).max(12),
-  subtitle: z.string().trim().max(18).default(''),
+  label: cleanString(1, 12),
+  subtitle: cleanString(0, 18).optional().default(''),
   color: hexColorSchema,
   textColor: hexColorSchema.default('#090B10'),
 });
 
 export const tierItemInputSchema = z.object({
-  id: z.string().trim().min(1).max(80).optional(),
-  name: z.string().trim().min(1, 'Item name required').max(80, 'Item name max 80 chars'),
-  subtitle: z.string().trim().max(60).optional(),
+  id: cleanString(1, 80).optional(),
+  name: cleanString(1, 80, 'Item name required', 'Item name max 80 chars'),
+  subtitle: cleanString(0, 60).optional(),
   imageUrl: z.string().trim().max(30_000).optional(),
   imageFit: z.enum(['cover', 'contain']).optional(),
   hideLabel: z.boolean().optional(),
@@ -32,12 +113,13 @@ export const tierItemInputSchema = z.object({
 
 export const createRoomSchema = z
   .object({
-    title: z.string().trim().min(2, 'Title must be at least 2 characters').max(90),
-    description: z.string().trim().max(240).optional().default(''),
-    category: z.string().trim().min(1).max(40).optional().default('Custom'),
-    packId: z.string().trim().max(60).nullable().optional().default(null),
+    title: cleanString(2, 90, 'Title must be at least 2 characters'),
+    description: cleanString(0, 240).optional().default(''),
+    category: cleanString(1, 40).optional().default('Custom'),
+    packId: cleanString(1, 60).nullable().optional().default(null),
     isPublic: z.boolean().optional().default(false),
-    hostDisplayName: z.string().trim().min(1).max(32).optional(),
+    streamerMode: z.boolean().optional().default(false),
+    hostDisplayName: cleanString(1, 32).optional(),
     timerSeconds: z
       .number()
       .int()
@@ -54,9 +136,27 @@ export const createRoomSchema = z
       .array(tierItemInputSchema)
       .min(4, 'Add at least 4 items to create a room')
       .max(40, 'Maximum 40 items per room'),
-    clonedFromCode: z.string().trim().max(12).nullable().optional().default(null),
+    hostPlacements: z.record(z.string().min(1).max(80), tierKeySchema).optional(),
+    hostPlacementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
+    clonedFromCode: cleanString(1, 12).nullable().optional().default(null),
   })
   .superRefine((data, ctx) => {
+    if (data.hostDisplayName && containsDisallowedLanguage(data.hostDisplayName)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Please choose a different host display name.',
+        path: ['hostDisplayName'],
+      });
+    }
+
+    if (data.isPublic && containsDisallowedLanguage(data.title)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Public room titles cannot contain slurs or explicit profanity.',
+        path: ['title'],
+      });
+    }
+
     if (data.tiers) {
       const seen = new Set<TierKey>();
       for (const tier of data.tiers) {
@@ -89,7 +189,10 @@ export const createRoomSchema = z
   });
 
 export const joinRoomSchema = z.object({
-  displayName: z.string().trim().min(1, 'Enter a display name').max(32, 'Max 32 characters'),
+  displayName: cleanString(1, 32, 'Enter a display name', 'Max 32 characters').refine(
+    (name) => !containsDisallowedLanguage(name),
+    { message: 'Please choose a different display name.' }
+  ),
 });
 
 export const saveBallotSchema = z.object({
@@ -103,16 +206,32 @@ export const lockBallotSchema = z.object({
   placementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
 });
 
+export const kickParticipantSchema = z.object({
+  participantId: cleanString(1, 80, 'Participant ID is required'),
+});
+
+export const lobbyLockSchema = z.object({
+  locked: z.boolean(),
+});
+
+export const showtimeSchema = z.object({
+  stage: z.number().int().min(0).max(6).nullable(),
+});
+
 export const reactionChirpSchema = z.object({
   kind: z.enum(REACTION_KINDS),
-  authorName: z.string().trim().min(1).max(32).optional(),
-  targetParticipantId: z.string().trim().max(80).nullable().optional(),
-  targetItemId: z.string().trim().max(80).nullable().optional(),
+  authorName: cleanString(1, 32)
+    .refine((name) => !containsDisallowedLanguage(name), {
+      message: 'Please choose a different display name.',
+    })
+    .optional(),
+  targetParticipantId: cleanString(0, 80).nullable().optional(),
+  targetItemId: cleanString(0, 80).nullable().optional(),
 });
 
 export const fanVoteSchema = z.object({
   category: z.enum(FAN_POLL_CATEGORIES),
-  targetParticipantId: z.string().trim().min(1).max(80),
+  targetParticipantId: cleanString(1, 80),
 });
 
 export const soloSubmitSchema = z.object({
@@ -120,40 +239,56 @@ export const soloSubmitSchema = z.object({
   recordVote: z.boolean().optional().default(true),
 });
 
-export const privacyUpdateSchema = z.object({
-  doNotSell: z.boolean(),
-});
-
 export const localSignInSchema = z.object({
   provider: z.enum(['google', 'discord']),
-  displayName: z.string().trim().min(1, 'Display name required').max(32, 'Max 32 characters').optional(),
+  displayName: cleanString(1, 32, 'Display name required', 'Max 32 characters')
+    .refine((name) => !containsDisallowedLanguage(name), {
+      message: 'Please choose a different display name.',
+    })
+    .optional(),
 });
 
 export const telemetrySchema = z.object({
-  event: z
-    .string()
-    .trim()
-    .min(1)
-    .max(60)
-    .regex(/^[a-z0-9._-]+$/i),
-  roomCode: z.string().trim().max(12).optional(),
-  packId: z.string().trim().max(60).optional(),
-  meta: z.record(z.string().max(40), z.union([z.string().max(160), z.number(), z.boolean(), z.null()])).optional(),
+  event: cleanString(1, 60).refine((s) => /^[a-z0-9._-]+$/i.test(s), {
+    message: 'Invalid telemetry event name.',
+  }),
+  roomCode: cleanString(0, 12).optional(),
+  packId: cleanString(0, 60).optional(),
+  meta: z
+    .record(
+      cleanString(1, 40),
+      z.union([cleanString(0, 160), z.number(), z.boolean(), z.null()])
+    )
+    .refine((rec) => Object.keys(rec).length <= 12, {
+      message: 'Telemetry metadata may contain at most 12 keys.',
+    })
+    .optional(),
 });
 
 export const resolveImagesSchema = z.object({
-  queries: z.array(z.string().trim().min(1).max(100)).min(1).max(40),
+  queries: z.array(cleanString(1, 100)).min(1).max(40),
 });
 
-export const rematchSchema = z.object({
-  title: z.string().trim().min(2).max(90).optional(),
-  timerSeconds: z
-    .number()
-    .int()
-    .refine((n) => (TIMER_PRESETS as readonly number[]).includes(n))
-    .optional(),
-  isPublic: z.boolean().optional(),
-});
+export const rematchSchema = z
+  .object({
+    title: cleanString(2, 90).optional(),
+    timerSeconds: z
+      .number()
+      .int()
+      .refine((n) => (TIMER_PRESETS as readonly number[]).includes(n))
+      .optional(),
+    isPublic: z.boolean().optional(),
+    packId: cleanString(1, 60).nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.isPublic && data.title && containsDisallowedLanguage(data.title)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Public room titles cannot contain slurs or explicit profanity.',
+        path: ['title'],
+      });
+    }
+  });
 
 export function normalizeTierOrder(tiers: TierConfig[]): TierConfig[] {
   const byKey = new Map(tiers.map((t) => [t.key, t]));

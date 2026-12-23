@@ -29,59 +29,63 @@ import {
 import {
   clearSessionCookie,
   completeDiscordOAuth,
+  consumeDiscordExchangeCookie,
   ensureGuestId,
   isLoopbackRemoteAddress,
   resolveRequestIdentity,
   signLocalDevToken,
   startDiscordOAuth,
-  writeSessionCookie,
+  writeDiscordExchangeCookie,
   type RequestIdentity,
 } from './auth.js';
+import { LruCache } from './cache.js';
 import { resolveImagesBatch, searchCatalogImages, suggestFromCatalogAndWiki } from './catalog.js';
 import { getPublicConfig, type AppConfig } from './config.js';
 import { HttpError } from './errors.js';
 import { getAdminAuth } from './firebaseAdmin.js';
-import {
-  computeMonetizationFlags,
-  getClientIp,
-  logCommercialEvent,
-  type MonetizationFlags,
-} from './logger.js';
+import { getClientIp, logOperationalEvent } from './logger.js';
 import { renderOgSvgToPng } from './ogRaster.js';
 import {
   buildPageMeta,
   injectSeoIntoHtml,
-  renderAdsTxt,
   renderDefaultOgSvg,
   renderPackOgSvg,
   renderRobotsTxt,
   renderRoomOgSvg,
   renderSitemapXml,
 } from './seo.js';
+import { pruneRoomAuditUids } from './store/firestoreStore.js';
 import type { DataStore, RoomMutationOutcome } from './store/types.js';
 import {
+  containsDisallowedLanguage,
   createRoomSchema,
   fanVoteSchema,
   joinRoomSchema,
+  kickParticipantSchema,
+  lobbyLockSchema,
   localSignInSchema,
   lockBallotSchema,
   normalizeTierOrder,
-  privacyUpdateSchema,
   reactionChirpSchema,
   rematchSchema,
   resolveImagesSchema,
   saveBallotSchema,
+  showtimeSchema,
   soloSubmitSchema,
   telemetrySchema,
 } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROOM_CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
+const SSR_ROOM_PATH_RE = /^\/r\/([ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6})\/?$/i;
 const MAX_PARTICIPANTS_PER_ROOM = 60;
 const MAX_REACTIONS_PER_ROOM = 80;
 const MAX_FAN_VOTES_PER_ROOM = 500;
+const MAX_GUESTS_PER_IP_PER_ROOM = 3;
 const TIMER_GRACE_MS = 1_500;
 const GUEST_ROOM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const BLIND_OG_CACHE_TTL_MS = 15_000;
 
 function isAlreadyExistsError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -140,7 +144,10 @@ function buildCrowdDeltaForReveal(
   };
 }
 
-function transitionToRevealed(room: RoomDocument, now: number): RoomMutationOutcome['crowdDelta'] | undefined {
+function transitionToRevealed(
+  room: RoomDocument,
+  now: number
+): RoomMutationOutcome['crowdDelta'] | undefined {
   if (room.phase === 'revealed') return undefined;
   room.phase = 'revealed';
   room.revealedAt = now;
@@ -151,7 +158,6 @@ function transitionToRevealed(room: RoomDocument, now: number): RoomMutationOutc
     }
   }
   const crowdDelta = buildCrowdDeltaForReveal(room);
-  // Always mark applied so post-reveal mutations never re-read pack_stats
   room.crowdStatsApplied = true;
   return crowdDelta;
 }
@@ -180,7 +186,7 @@ function isRoomHost(room: RoomDocument, identity: RequestIdentity): boolean {
 }
 
 function sanitizePlacementsForRoom(
-  room: RoomDocument,
+  room: Pick<RoomDocument, 'items'>,
   placements: Record<string, TierKey>
 ): BallotPlacements {
   const validItemIds = new Set(room.items.map((i) => i.id));
@@ -194,7 +200,7 @@ function sanitizePlacementsForRoom(
 }
 
 function sanitizePlacementOrder(
-  room: RoomDocument,
+  room: Pick<RoomDocument, 'items'>,
   order: string[] | undefined,
   placements: BallotPlacements
 ): string[] | undefined {
@@ -312,6 +318,8 @@ export function serializeRoomForViewer(
     category: room.category,
     packId: room.packId,
     isPublic: room.isPublic,
+    lobbyLocked: Boolean(room.lobbyLocked),
+    ...(room.streamerMode ? { streamerMode: true } : {}),
     hostDisplayName: room.hostDisplayName,
     autoRevealWhenAllLocked: Boolean(room.autoRevealWhenAllLocked),
     autoRevealMinPlayers: Math.max(2, room.autoRevealMinPlayers ?? 2),
@@ -325,6 +333,9 @@ export function serializeRoomForViewer(
     updatedAt: room.updatedAt,
     revealedAt: room.revealedAt,
     clonedFromCode: room.clonedFromCode,
+    nextRoomCode: room.nextRoomCode ?? null,
+    nextRoomTitle: room.nextRoomTitle ?? null,
+    showtimeStage: room.showtimeStage ?? null,
     version: room.version,
     serverNow: Date.now(),
     viewer: {
@@ -348,30 +359,11 @@ export function serializeRoomForViewer(
   };
 }
 
-function extractInlineThemeScriptHash(htmlTemplate: string): string | null {
-  const match = /<script\s+data-theme-init>([\s\S]*?)<\/script>/i.exec(htmlTemplate);
-  if (!match?.[1]) return null;
-  const digest = crypto.createHash('sha256').update(match[1], 'utf8').digest('base64');
-  return `'sha256-${digest}'`;
-}
-
-function buildContentSecurityPolicy(config: AppConfig, extraScriptSrc: string[] = []): string {
-  const ads = Boolean(config.adsense.clientId);
+function buildContentSecurityPolicy(config: AppConfig): string {
   const scriptSrc = [
     "'self'",
-    ...extraScriptSrc,
     'https://apis.google.com',
     'https://accounts.google.com',
-    ...(ads
-      ? [
-          'https://pagead2.googlesyndication.com',
-          'https://partner.googleadservices.com',
-          'https://adservice.google.com',
-          'https://tpc.googlesyndication.com',
-          'https://ep2.adtrafficquality.google',
-          'https://fundingchoicesmessages.google.com',
-        ]
-      : []),
   ];
   const connectSrc = [
     "'self'",
@@ -381,33 +373,14 @@ function buildContentSecurityPolicy(config: AppConfig, extraScriptSrc: string[] 
     'https://*.firebaseapp.com',
     'https://upload.wikimedia.org',
     'https://thumb.wikimedia.org',
-    ...(config.imageSearch?.pexelsApiKey ? ['https://images.pexels.com'] : []),
     ...(config.imageSearch?.openverseClientId && config.imageSearch?.openverseClientSecret
       ? ['https://api.openverse.org']
-      : []),
-    ...(ads
-      ? [
-          'https://pagead2.googlesyndication.com',
-          'https://googleads.g.doubleclick.net',
-          'https://ep1.adtrafficquality.google',
-          'https://ep2.adtrafficquality.google',
-          'https://fundingchoicesmessages.google.com',
-        ]
       : []),
   ];
   const frameSrc = [
     "'self'",
     'https://*.firebaseapp.com',
     'https://accounts.google.com',
-    ...(ads
-      ? [
-          'https://googleads.g.doubleclick.net',
-          'https://tpc.googlesyndication.com',
-          'https://ep2.adtrafficquality.google',
-          'https://fundingchoicesmessages.google.com',
-          'https://www.google.com',
-        ]
-      : []),
   ];
 
   return [
@@ -431,7 +404,7 @@ function loadFrontendHtmlTemplate(frontendDistDir: string): string {
     return fs.readFileSync(indexPath, 'utf8');
   }
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -452,28 +425,106 @@ export interface CreateAppOptions {
 
 export function createApp({ config, store, frontendDistDir }: CreateAppOptions): express.Express {
   const app = express();
-  // Firebase Hosting CDN -> Cloud Run GFE traverses 2 trusted proxy hops in production
-  app.set('trust proxy', config.isProd ? 2 : 1);
+  // Never blindly trust 2 hops so direct *.run.app access cannot spoof X-Forwarded-For;
+  // client IP derivation explicitly handles Firebase Hosting's 2nd hop only for verified public hosts.
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
   const resolvedDistDir =
     frontendDistDir ?? path.resolve(__dirname, '../../../dist/frontend');
   const htmlTemplate = loadFrontendHtmlTemplate(resolvedDistDir);
-  const themeInitHash = extractInlineThemeScriptHash(htmlTemplate);
-  const cspHeader = buildContentSecurityPolicy(config, themeInitHash ? [themeInitHash] : []);
+  const cspHeader = buildContentSecurityPolicy(config);
   // Ephemeral per-process HMAC secret for local dev tokens (strictly null outside memory-only non-prod local mode)
   const localAuthSecret =
     config.authMode === 'local' && !config.isProd && config.storageMode === 'memory'
       ? crypto.randomBytes(32).toString('hex')
       : null;
 
-  // Core middleware
+  // Allowed public hosts & CSRF origins
+  const allowedPublicHosts = new Set<string>([
+    `${config.gcpProjectId}.web.app`.toLowerCase(),
+    `${config.gcpProjectId}.firebaseapp.com`.toLowerCase(),
+  ]);
+  try {
+    allowedPublicHosts.add(new URL(config.appOrigin).hostname.toLowerCase());
+  } catch {
+    // Ignore malformed origin in tests
+  }
+  if (config.appDomain) {
+    const bare = config.appDomain.replace(/^www\./i, '').toLowerCase();
+    allowedPublicHosts.add(bare);
+    allowedPublicHosts.add(`www.${bare}`);
+  }
+
+  function extractForwardedHost(req: Request): string {
+    const raw = req.headers['x-forwarded-host'];
+    const first = (Array.isArray(raw) ? (raw[0] ?? '') : (raw ?? '')).split(',')[0] ?? '';
+    return first.trim().toLowerCase().replace(/:\d+$/, '');
+  }
+
+  function extractRawHost(req: Request): string {
+    return String(req.headers.host ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/:\d+$/, '');
+  }
+
+  function resolveRequestClientIp(req: Request): string {
+    if (!config.isProd) {
+      return getClientIp(req, 1);
+    }
+    const fwdHost = extractForwardedHost(req);
+    const viaFirebaseHosting = Boolean(
+      fwdHost &&
+        (allowedPublicHosts.has(fwdHost) ||
+          fwdHost.endsWith('.web.app') ||
+          fwdHost.endsWith('.firebaseapp.com'))
+    );
+    return getClientIp(req, viaFirebaseHosting ? 2 : 1);
+  }
+
+  // Block or redirect direct *.run.app traffic in production (except /api/health probes)
+  // so clients cannot bypass Firebase Hosting CDN or spoof 2-hop trust-proxy chains.
+  if (config.isProd) {
+    app.use((req, res, next) => {
+      if (req.path === '/api/health') return next();
+      const effectiveHost = extractForwardedHost(req) || extractRawHost(req);
+      if (effectiveHost.endsWith('.run.app')) {
+        if ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/api/')) {
+          res.redirect(301, `${config.appOrigin}${req.originalUrl}`);
+          return;
+        }
+        next(
+          new HttpError(
+            403,
+            'DIRECT_ORIGIN_BLOCKED',
+            `Direct Cloud Run access is disabled. Use ${config.appOrigin}.`
+          )
+        );
+        return;
+      }
+      next();
+    });
+  }
+
+  // Core middleware: tight 16kb JSON limit everywhere except room creation & rematch
   app.use(compression());
-  app.use(express.json({ limit: '700kb' }));
-  app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+  const smallJsonParser = express.json({ limit: '16kb' });
+  const largeJsonParser = express.json({ limit: '700kb' });
+  app.use((req, res, next) => {
+    if (
+      req.method === 'POST' &&
+      (req.path === '/api/rooms' || /^\/api\/rooms\/[^/]+\/rematch$/i.test(req.path))
+    ) {
+      largeJsonParser(req, res, next);
+      return;
+    }
+    smallJsonParser(req, res, next);
+  });
+  app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
   // Request ID & Security Headers
-  app.use((req, res, next) => {
+  app.use((_req, res, next) => {
     const reqId = crypto.randomBytes(8).toString('hex');
     res.locals.requestId = reqId;
     res.setHeader('X-Request-Id', reqId);
@@ -514,7 +565,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     const host = req.headers.host;
     const dynamicAllowed = new Set(allowedOrigins);
     if (host) {
-      dynamicAllowed.add(`https://${host}`);
+      const hostNoPort = host.toLowerCase().replace(/:\d+$/, '');
+      if (!config.isProd || !hostNoPort.endsWith('.run.app')) {
+        dynamicAllowed.add(`https://${host}`);
+      }
       if (!config.isProd) dynamicAllowed.add(`http://${host}`);
     }
 
@@ -540,8 +594,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       }
     }
 
-    // Allow non-browser / fetch calls that include Authorization Bearer or explicit X-Requested-With header
-    // (or in test environment with JSON Content-Type), blocking cross-site plain form submissions
     const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
     const hasXhr = req.headers['x-requested-with'] === 'TIERBRAWL';
     const isJson = Boolean(req.headers['content-type']?.includes('application/json'));
@@ -561,6 +613,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       max: config.isTest ? max * 20 : max,
       standardHeaders: true,
       legacyHeaders: false,
+      keyGenerator: (req) => resolveRequestClientIp(req),
+      validate: {
+        xForwardedForHeader: false,
+        trustProxy: false,
+        keyGeneratorIpFallback: false,
+      },
       skip: () => process.env.DISABLE_RATE_LIMIT === '1',
       handler: (_req, res) => {
         res.status(429).json({
@@ -578,9 +636,45 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   const ballotLimiter = makeLimiter(5 * 60 * 1000, 180);
   const soloLimiter = makeLimiter(15 * 60 * 1000, 15);
   const roomReadLimiter = makeLimiter(5 * 60 * 1000, 300);
+  const ssrRoomReadLimiter = makeLimiter(5 * 60 * 1000, 120);
   const socialLimiter = makeLimiter(5 * 60 * 1000, 60);
   const catalogLimiter = makeLimiter(5 * 60 * 1000, 90);
   const telemetryLimiter = makeLimiter(5 * 60 * 1000, 120);
+
+  // Per-(IP, roomCode) distinct-guest anti-stuffing cap (max 3 distinct guests per IP per room)
+  const roomIpGuestTracker = new LruCache<string, Set<string>>(4_000, 2 * 60 * 60 * 1000);
+
+  function assertIpRoomGuestCapacity(
+    req: Request,
+    roomCode: string,
+    existingGuestId: string | null
+  ): void {
+    if (process.env.DISABLE_RATE_LIMIT === '1') return;
+    const ip = resolveRequestClientIp(req);
+    const key = `${ip}:${roomCode}`;
+    const seen = roomIpGuestTracker.get(key);
+    if (!seen) return;
+    if (existingGuestId && seen.has(existingGuestId)) return;
+    if (seen.size >= MAX_GUESTS_PER_IP_PER_ROOM) {
+      throw new HttpError(
+        429,
+        'IP_GUEST_CAP_EXCEEDED',
+        'Too many guest sessions from this network for this room. Sign in with Google or Discord to participate.'
+      );
+    }
+  }
+
+  function recordIpRoomGuest(req: Request, roomCode: string, guestId: string): void {
+    if (process.env.DISABLE_RATE_LIMIT === '1') return;
+    const ip = resolveRequestClientIp(req);
+    const key = `${ip}:${roomCode}`;
+    let seen = roomIpGuestTracker.get(key);
+    if (!seen) {
+      seen = new Set<string>();
+      roomIpGuestTracker.set(key, seen);
+    }
+    seen.add(guestId);
+  }
 
   // Async route helper
   const asyncHandler =
@@ -604,44 +698,21 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   async function resolveContext(
     req: Request,
     options?: { checkRevoked?: boolean }
-  ): Promise<{
-    identity: RequestIdentity;
-    monetizationFlags: MonetizationFlags;
-    accountDoNotSell: boolean;
-  }> {
+  ): Promise<{ identity: RequestIdentity }> {
     const identity = await resolveRequestIdentity(req, config, {
       checkRevoked: options?.checkRevoked,
       localAuthSecret,
     });
-    let accountDoNotSell = false;
-    if (identity.user) {
-      const profile = await store.getUserProfile(identity.user.uid);
-      accountDoNotSell = profile?.doNotSell ?? false;
-    }
-    const monetizationFlags = computeMonetizationFlags(
-      req,
-      Boolean(identity.session.dns),
-      accountDoNotSell
-    );
-    return { identity, monetizationFlags, accountDoNotSell };
+    return { identity };
   }
 
   function logEvt(
-    req: Request,
     res: Response,
-    identity: RequestIdentity,
-    monetizationFlags: MonetizationFlags,
-    extra: Parameters<typeof logCommercialEvent>[0]
+    extra: Parameters<typeof logOperationalEvent>[0]
   ): void {
-    logCommercialEvent({
+    logOperationalEvent({
       ...extra,
       requestId: String(res.locals.requestId ?? ''),
-      ip: getClientIp(req),
-      userAgent: String(req.headers['user-agent'] ?? ''),
-      accountUid: identity.user?.uid ?? null,
-      email: identity.user?.email ?? null,
-      guestId: identity.guestId,
-      monetizationFlags,
     });
   }
 
@@ -661,11 +732,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     res.json(getPublicConfig(config));
   });
 
-  // ---- Account & Privacy ----
+  // ---- Account & Auth ----
   app.get(
     '/api/me',
     asyncHandler(async (req, res) => {
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       res.setHeader('Cache-Control', 'private, no-store');
 
       if (!identity.user) {
@@ -673,11 +744,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           authenticated: false,
           user: null,
           hasGuestSession: Boolean(identity.guestId),
-          privacy: {
-            doNotSell: monetizationFlags.doNotSell,
-            gpcDetected: monetizationFlags.gpcSignal,
-            commercialSaleEligible: monetizationFlags.commercialSaleEligible,
-          },
         });
         return;
       }
@@ -688,11 +754,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         providerIds: identity.user.providerIds,
       });
 
-      // Keep __session dns flag synced with account-level opt-out across devices
-      if (profile.doNotSell && !identity.session.dns) {
-        writeSessionCookie(res, { ...identity.session, v: 1, dns: true }, config);
-      }
-
       res.json({
         authenticated: true,
         user: {
@@ -700,67 +761,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           displayName: profile.displayName,
           email: profile.email,
           providerIds: profile.providerIds,
-          doNotSell: profile.doNotSell || monetizationFlags.doNotSell,
           createdAt: profile.createdAt,
         },
         hasGuestSession: Boolean(identity.guestId),
-        privacy: {
-          doNotSell: monetizationFlags.doNotSell,
-          gpcDetected: monetizationFlags.gpcSignal,
-          commercialSaleEligible: monetizationFlags.commercialSaleEligible,
-        },
-      });
-    })
-  );
-
-  app.get(
-    '/api/privacy',
-    asyncHandler(async (req, res) => {
-      const { monetizationFlags } = await resolveContext(req);
-      res.setHeader('Cache-Control', 'private, no-store');
-      res.json({
-        doNotSell: monetizationFlags.doNotSell,
-        gpcDetected: monetizationFlags.gpcSignal,
-        commercialSaleEligible: monetizationFlags.commercialSaleEligible,
-      });
-    })
-  );
-
-  app.put(
-    '/api/privacy',
-    authJoinLimiter,
-    asyncHandler(async (req, res) => {
-      const parsed = privacyUpdateSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new HttpError(400, 'INVALID_INPUT', 'Invalid privacy settings.', parsed.error.flatten());
-      }
-      const { identity } = await resolveContext(req, { checkRevoked: true });
-      const nextSession = {
-        ...identity.session,
-        v: 1 as const,
-        dns: parsed.data.doNotSell,
-      };
-      writeSessionCookie(res, nextSession, config);
-
-      if (identity.user) {
-        await store.upsertUserProfile(identity.user.uid, {
-          displayName: identity.user.displayName,
-          email: identity.user.email,
-          providerIds: identity.user.providerIds,
-          doNotSell: parsed.data.doNotSell,
-        });
-      }
-
-      const updatedFlags = computeMonetizationFlags(req, parsed.data.doNotSell, parsed.data.doNotSell);
-      logEvt(req, res, identity, updatedFlags, {
-        event: 'privacy.preference_updated',
-        meta: { doNotSell: updatedFlags.doNotSell },
-      });
-
-      res.json({
-        doNotSell: updatedFlags.doNotSell,
-        gpcDetected: updatedFlags.gpcSignal,
-        commercialSaleEligible: updatedFlags.commercialSaleEligible,
       });
     })
   );
@@ -769,7 +772,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/api/me',
     authJoinLimiter,
     asyncHandler(async (req, res) => {
-      const { identity, monetizationFlags } = await resolveContext(req, { checkRevoked: true });
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       if (!identity.user) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Sign in required to delete your account.');
       }
@@ -778,6 +781,18 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         identity.user.uid,
         identity.guestId
       );
+
+      if (config.authMode === 'firebase') {
+        try {
+          await getAdminAuth(config.gcpProjectId).deleteUser(identity.user.uid);
+        } catch (err) {
+          const errCode = (err as { code?: unknown } | null)?.code;
+          if (errCode !== 'auth/user-not-found') {
+            throw err;
+          }
+        }
+      }
+
       const confirmationCode = `DEL-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
       const now = Date.now();
       await store.saveDeletionConfirmation({
@@ -789,17 +804,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         roomsAnonymized,
       });
 
-      if (config.authMode === 'firebase') {
-        try {
-          await getAdminAuth(config.gcpProjectId).deleteUser(identity.user.uid);
-        } catch {
-          // Account may already have been deleted in Firebase Auth
-        }
-      }
-
       clearSessionCookie(res, config);
 
-      logEvt(req, res, identity, monetizationFlags, {
+      // Zero PII in account.deleted logs (no uid, email, ip, or guestId)
+      logEvt(res, {
         event: 'account.deleted',
         meta: { roomsAnonymized, confirmationCode },
       });
@@ -816,7 +824,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/api/auth/claim-guest',
     authJoinLimiter,
     asyncHandler(async (req, res) => {
-      const { identity, monetizationFlags } = await resolveContext(req, { checkRevoked: true });
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       if (!identity.user) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Sign in required to claim guest session.');
       }
@@ -838,17 +846,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         identity.user.displayName
       );
 
-      // Clear guest ID from __session while preserving privacy pref
-      writeSessionCookie(
-        res,
-        {
-          v: 1,
-          ...(identity.session.dns !== undefined ? { dns: identity.session.dns } : {}),
-        },
-        config
-      );
+      clearSessionCookie(res, config);
 
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(res, {
         event: 'auth.guest_claimed',
         meta: { ...outcome },
       });
@@ -875,7 +875,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           throw new HttpError(
             400,
             'INVALID_INPUT',
-            'Invalid local dev sign-in request.',
+            parsed.error.issues[0]?.message ?? 'Invalid local dev sign-in request.',
             parsed.error.flatten()
           );
         }
@@ -913,7 +913,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     );
   }
 
-  // ---- Discord OAuth2 ----
+  // ---- Discord OAuth2 (PKCE S256 + single-use HttpOnly cookie exchange) ----
   app.get(
     '/api/auth/discord/start',
     authJoinLimiter,
@@ -929,30 +929,35 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/api/auth/discord/callback',
     authJoinLimiter,
     asyncHandler(async (req, res) => {
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req);
       const result = await completeDiscordOAuth(req, res, identity.session, config);
       await store.upsertUserProfile(result.uid, {
         displayName: result.displayName,
         email: result.email,
         providerIds: ['discord'],
       });
-      logCommercialEvent({
-        event: 'auth.discord_signin',
-        requestId: String(res.locals.requestId ?? ''),
-        ip: getClientIp(req),
-        userAgent: String(req.headers['user-agent'] ?? ''),
-        accountUid: result.uid,
-        email: result.email,
-        guestId: identity.guestId,
-        monetizationFlags,
-      });
-      const fragment = new URLSearchParams({
-        token: result.customToken,
-        next: result.nextPath,
-      }).toString();
+      // Deliver custom token via 60s single-use encrypted HttpOnly __session cookie (never URL fragment)
+      writeDiscordExchangeCookie(
+        res,
+        result.clearedSession,
+        { customToken: result.customToken, nextPath: result.nextPath },
+        config
+      );
+      logEvt(res, { event: 'auth.discord_signin' });
       res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      res.redirect(302, `/auth/discord-complete#${fragment}`);
+      res.redirect(302, '/auth/discord-complete');
+    })
+  );
+
+  app.post(
+    '/api/auth/discord/exchange',
+    authJoinLimiter,
+    asyncHandler(async (req, res) => {
+      const { identity } = await resolveContext(req);
+      const exchanged = consumeDiscordExchangeCookie(res, identity.session, config);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(exchanged);
     })
   );
 
@@ -1020,7 +1025,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(400, 'EMPTY_BALLOT', 'Rank at least one item to compare with the crowd.');
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
       const updatedStats = parsed.data.recordVote
         ? await store.recordSoloPackSubmission(pack.id, cleanPlacements)
         : ((await store.getPackCrowdStats(pack.id)) ?? {
@@ -1033,11 +1037,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       const comparison = computeSoloVsCrowd(pack, cleanPlacements, updatedStats);
 
       if (parsed.data.recordVote) {
-        logEvt(req, res, identity, monetizationFlags, {
+        logEvt(res, {
           event: 'solo.ballot_scored',
           packId: pack.id,
-          roomTopic: pack.title,
-          placements: cleanPlacements,
           meta: {
             contrarianScore: comparison.contrarianScore,
             exactTierMatchPct: comparison.exactTierMatchPct,
@@ -1074,8 +1076,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       if (!parsed.success) {
         throw new HttpError(400, 'INVALID_INPUT', 'Provide 1 to 40 item names to resolve.');
       }
-      const images = await resolveImagesBatch(parsed.data.queries);
-      res.json({ images });
+      const resolved = await resolveImagesBatch(parsed.data.queries);
+      res.json(resolved);
     })
   );
 
@@ -1095,7 +1097,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       const result = await searchCatalogImages(q, {
         kind,
         page,
-        pexelsApiKey: config.imageSearch?.pexelsApiKey ?? null,
         openverseClientId: config.imageSearch?.openverseClientId ?? null,
         openverseClientSecret: config.imageSearch?.openverseClientSecret ?? null,
       });
@@ -1132,7 +1133,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/api/rooms',
     createRoomLimiter,
     asyncHandler(async (req, res) => {
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       const isGuestHost = !identity.user;
 
       if (isGuestHost) {
@@ -1206,6 +1207,15 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         ? normalizeTierOrder(input.tiers)
         : structuredClone(DEFAULT_TIER_CONFIGS);
 
+      const initialHostPlacements = input.hostPlacements
+        ? sanitizePlacementsForRoom({ items }, input.hostPlacements)
+        : {};
+      const initialHostOrder = sanitizePlacementOrder(
+        { items },
+        input.hostPlacementOrder,
+        initialHostPlacements
+      );
+
       const timerStartedAt =
         input.timerSeconds > 0 && input.startTimerImmediately ? now : null;
       const timerEndsAt =
@@ -1222,6 +1232,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           category: input.category,
           packId: input.packId && getStarterPack(input.packId) ? input.packId : null,
           isPublic: isGuestHost ? false : input.isPublic,
+          lobbyLocked: false,
+          ...(input.streamerMode ? { streamerMode: true } : {}),
           ownerUid: nextIdentity.user?.uid ?? null,
           ownerGuestId: isGuestHost ? ownerGuestId : null,
           expiresAt: isGuestHost ? now + GUEST_ROOM_TTL_MS : null,
@@ -1252,7 +1264,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               joinedAt: now,
               lockedIn: false,
               lockedAt: null,
-              placements: {},
+              placements: initialHostPlacements,
+              ...(initialHostOrder && initialHostOrder.length > 0
+                ? { placementOrder: initialHostOrder }
+                : {}),
               updatedAt: now,
             },
           ],
@@ -1281,12 +1296,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         await store.recordGuestRoomLink(ownerGuestId, created.code);
       }
 
-      logEvt(req, res, nextIdentity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.created',
         roomCode: created.code,
-        roomTopic: created.title,
         packId: created.packId,
-        itemPool: created.items.map((i) => i.name),
         meta: {
           itemCount: created.items.length,
           timerSeconds: created.timerSeconds,
@@ -1305,24 +1318,33 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     roomReadLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+      if (!ROOM_CODE_RE.test(code)) {
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req);
       let room = await store.getRoom(code);
       if (!room) {
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      // Auto-reveal if countdown timer expired on server and at least 1 vote exists
+      // Auto-reveal if countdown timer + grace window expired on server and at least 1 vote exists
       const now = Date.now();
-      if (room.phase === 'ranking' && room.timerEndsAt !== null && now >= room.timerEndsAt) {
+      if (
+        room.phase === 'ranking' &&
+        room.timerEndsAt !== null &&
+        now >= room.timerEndsAt + TIMER_GRACE_MS
+      ) {
         const revealedOutcome = await store.mutateRoom<boolean>(
           code,
           (current) => {
             if (current.phase !== 'ranking') return null;
-            if (current.timerEndsAt === null || Date.now() < current.timerEndsAt) return null;
+            if (
+              current.timerEndsAt === null ||
+              Date.now() < current.timerEndsAt + TIMER_GRACE_MS
+            ) {
+              return null;
+            }
             const hasAnyVote = current.participants.some(
               (p) => Object.keys(p.placements).length > 0
             );
@@ -1336,35 +1358,29 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         );
         if (revealedOutcome) {
           room = revealedOutcome.room;
-          const report = computeConsensusReport(
-            room.items,
-            room.participants.map((p) => ({
-              participantId: p.id,
-              displayName: p.displayName,
-              placements: p.placements,
-            })),
-            room.tiers
-          );
-          logEvt(req, res, identity, monetizationFlags, {
+          logEvt(res, {
             event: 'room.revealed_timer',
             roomCode: room.code,
-            roomTopic: room.title,
             packId: room.packId,
-            superlatives: report.superlatives.map((s) => ({
-              id: s.id,
-              subject: s.subjectName,
-              metric: s.metricLabel,
-            })),
+            meta: { participantCount: room.participants.length },
           });
         }
       }
 
+      // Ensure revealed-room spectators receive a signed __session cookie on page load so
+      // fan-vote and reaction endpoints can strictly require an existing signed __session cookie.
+      let effectiveIdentity = identity;
+      if (room.phase === 'revealed' && !identity.user && !identity.guestId) {
+        const ensured = ensureGuestId(res, identity.session, config);
+        effectiveIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
+      }
+
       // Viewer-scoped ETag so polling uses 304 Not Modified without leaking across users
-      const viewerSeat = findViewerParticipant(room, identity);
-      const viewerScope = identity.user
-        ? `u:${identity.user.uid}`
-        : identity.guestId
-          ? `g:${identity.guestId}`
+      const viewerSeat = findViewerParticipant(room, effectiveIdentity);
+      const viewerScope = effectiveIdentity.user
+        ? `u:${effectiveIdentity.user.uid}`
+        : effectiveIdentity.guestId
+          ? `g:${effectiveIdentity.guestId}`
           : 'anon';
       const etagRaw = `${room.code}:v${room.version}:${room.phase}:${viewerScope}:${viewerSeat?.updatedAt ?? 0}`;
       const etag = `W/"${crypto.createHash('sha1').update(etagRaw).digest('base64url')}"`;
@@ -1378,7 +1394,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         return;
       }
 
-      res.json({ room: serializeRoomForViewer(room, identity) });
+      res.json({ room: serializeRoomForViewer(room, effectiveIdentity) });
     })
   );
 
@@ -1387,7 +1403,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     authJoinLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      const { identity, monetizationFlags } = await resolveContext(req);
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       if (!identity.user) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Sign in required.');
       }
@@ -1395,7 +1414,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       if (!deleted) {
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found or you are not the host.');
       }
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.deleted',
         roomCode: code,
       });
@@ -1408,6 +1427,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     authJoinLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
       const parsed = joinRoomSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new HttpError(
@@ -1417,35 +1439,38 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         );
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req);
       let guestId = identity.guestId;
       let nextIdentity = identity;
 
       if (!identity.user) {
+        assertIpRoomGuestCapacity(req, code, identity.guestId);
         const ensured = ensureGuestId(res, identity.session, config);
         guestId = ensured.guestId;
         nextIdentity = { ...identity, guestId, session: ensured.session };
       }
 
       const displayName = parsed.data.displayName;
-      const now = Date.now();
 
-      const outcome = await store.mutateRoom<'joined' | 'rejoined'>(
+      const outcome = await store.mutateRoom<'joined' | 'rejoined' | 'timer_revealed'>(
         code,
         (room) => {
           const ts = Date.now();
-          if (room.phase === 'ranking' && room.timerEndsAt !== null && ts >= room.timerEndsAt) {
+          if (
+            room.phase === 'ranking' &&
+            room.timerEndsAt !== null &&
+            ts >= room.timerEndsAt + TIMER_GRACE_MS
+          ) {
             const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
             if (hasAnyVote) {
-              throw new HttpError(
-                409,
-                'ROOM_ALREADY_REVEALED',
-                'The countdown timer has expired. Refresh to view the consensus reveal!'
-              );
+              const crowdDelta = transitionToRevealed(room, ts);
+              room.version += 1;
+              room.updatedAt = ts;
+              return { room, result: 'timer_revealed', crowdDelta };
             }
           }
 
-          // Check if already in room
+          // Check if already in room (existing members can always reconnect even when lobby is locked)
           const existing = findViewerParticipant(room, nextIdentity);
           if (existing) {
             if (room.phase === 'ranking') {
@@ -1462,6 +1487,14 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               409,
               'ROOM_ALREADY_REVEALED',
               'This room has already revealed its consensus board. You can view the results and vote in the fan poll!'
+            );
+          }
+
+          if (room.lobbyLocked) {
+            throw new HttpError(
+              403,
+              'LOBBY_LOCKED',
+              'The host has locked this lobby. New players cannot join right now.'
             );
           }
 
@@ -1499,22 +1532,41 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           room.version += 1;
           room.updatedAt = ts;
           return { room, result: 'joined' };
-        }
+        },
+        { mayReveal: true }
       );
 
       if (!outcome) {
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
+      if (outcome.result === 'timer_revealed') {
+        logEvt(res, {
+          event: 'room.revealed_timer',
+          roomCode: outcome.room.code,
+          packId: outcome.room.packId,
+          meta: { participantCount: outcome.room.participants.length },
+        });
+        if (!findViewerParticipant(outcome.room, nextIdentity)) {
+          throw new HttpError(
+            409,
+            'ROOM_ALREADY_REVEALED',
+            'The countdown timer has expired. Refresh to view the consensus reveal!'
+          );
+        }
+        res.json({ room: serializeRoomForViewer(outcome.room, nextIdentity) });
+        return;
+      }
+
       if (!nextIdentity.user && guestId) {
+        recordIpRoomGuest(req, outcome.room.code, guestId);
         await store.recordGuestRoomLink(guestId, outcome.room.code);
       }
 
-      logEvt(req, res, nextIdentity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.joined',
         roomCode: outcome.room.code,
-        roomTopic: outcome.room.title,
-        meta: { status: outcome.result, displayName },
+        meta: { status: outcome.result },
       });
 
       res.json({ room: serializeRoomForViewer(outcome.room, nextIdentity) });
@@ -1526,14 +1578,17 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     ballotLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
       const parsed = saveBallotSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new HttpError(400, 'INVALID_BALLOT', 'Invalid tier placements.');
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req);
       const outcome = await store.mutateRoom<{
-        placements: BallotPlacements;
+        placedCount: number;
         timerRevealed: boolean;
       }>(
         code,
@@ -1578,7 +1633,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               room.updatedAt = now;
               return {
                 room,
-                result: { placements: { ...seat.placements }, timerRevealed: true },
+                result: { placedCount: Object.keys(seat.placements).length, timerRevealed: true },
                 crowdDelta,
               };
             }
@@ -1588,7 +1643,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           room.updatedAt = now;
           return {
             room,
-            result: { placements: { ...seat.placements }, timerRevealed: false },
+            result: { placedCount: Object.keys(seat.placements).length, timerRevealed: false },
           };
         },
         { mayReveal: true }
@@ -1600,27 +1655,21 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       if (outcome.result.timerRevealed) {
         const serialized = serializeRoomForViewer(outcome.room, identity);
-        logEvt(req, res, identity, monetizationFlags, {
+        logEvt(res, {
           event: 'room.revealed_timer',
           roomCode: outcome.room.code,
-          roomTopic: outcome.room.title,
           packId: outcome.room.packId,
-          superlatives: serialized.consensus?.superlatives.map((s) => ({
-            id: s.id,
-            subject: s.subjectName,
-            metric: s.metricLabel,
-          })),
+          meta: { participantCount: outcome.room.participants.length },
         });
         res.json({ room: serialized });
         return;
       }
 
-      logEvt(req, res, identity, monetizationFlags, {
+      // BLIND INVARIANT: Never log ballot placements
+      logEvt(res, {
         event: 'ballot.saved',
         roomCode: outcome.room.code,
-        roomTopic: outcome.room.title,
-        placements: outcome.result.placements,
-        meta: { placedCount: Object.keys(outcome.result.placements).length },
+        meta: { placedCount: outcome.result.placedCount },
       });
 
       res.json({ room: serializeRoomForViewer(outcome.room, identity) });
@@ -1632,18 +1681,19 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     ballotLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
       const parsed = lockBallotSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new HttpError(400, 'INVALID_INPUT', 'Invalid lock payload.');
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
+      const { identity } = await resolveContext(req);
 
-      // Compute all outcome flags purely inside transaction updater so Firestore retries never drift
       const outcome = await store.mutateRoom<{
         autoRevealed: boolean;
         timerRevealed: boolean;
-        savedPlacements: BallotPlacements;
       }>(
         code,
         (room) => {
@@ -1668,11 +1718,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
               room.updatedAt = now;
               return {
                 room,
-                result: {
-                  autoRevealed: false,
-                  timerRevealed: true,
-                  savedPlacements: { ...seat.placements },
-                },
+                result: { autoRevealed: false, timerRevealed: true },
                 crowdDelta,
               };
             }
@@ -1716,7 +1762,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
           let crowdDelta: RoomMutationOutcome['crowdDelta'];
           let autoRevealed = false;
-          // Auto-reveal ONLY when explicitly enabled and >= minPlayers joined participants are ALL locked in
           const minPlayers = Math.max(2, room.autoRevealMinPlayers ?? 2);
           if (
             parsed.data.lockedIn &&
@@ -1732,11 +1777,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           room.updatedAt = now;
           return {
             room,
-            result: {
-              autoRevealed,
-              timerRevealed: false,
-              savedPlacements: { ...seat.placements },
-            },
+            result: { autoRevealed, timerRevealed: false },
             crowdDelta,
           };
         },
@@ -1747,11 +1788,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(res, {
         event: parsed.data.lockedIn ? 'ballot.locked' : 'ballot.unlocked',
         roomCode: outcome.room.code,
-        roomTopic: outcome.room.title,
-        placements: outcome.result.savedPlacements,
         meta: {
           autoRevealed: outcome.result.autoRevealed,
           timerRevealed: outcome.result.timerRevealed,
@@ -1760,20 +1799,177 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       if (outcome.result.autoRevealed || outcome.result.timerRevealed) {
         const serialized = serializeRoomForViewer(outcome.room, identity);
-        logEvt(req, res, identity, monetizationFlags, {
+        logEvt(res, {
           event: outcome.result.timerRevealed ? 'room.revealed_timer' : 'room.revealed_all_locked',
           roomCode: outcome.room.code,
-          roomTopic: outcome.room.title,
           packId: outcome.room.packId,
-          superlatives: serialized.consensus?.superlatives.map((s) => ({
-            id: s.id,
-            subject: s.subjectName,
-            metric: s.metricLabel,
-          })),
+          meta: { participantCount: outcome.room.participants.length },
         });
         res.json({ room: serialized });
         return;
       }
+
+      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
+    })
+  );
+
+  // ---- Host Moderation: Kick Participant & Lock Lobby ----
+  app.post(
+    '/api/rooms/:code/kick',
+    ballotLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const parsed = kickParticipantSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new HttpError(400, 'INVALID_INPUT', 'Invalid participant ID.');
+      }
+
+      const { identity } = await resolveContext(req);
+      if (!identity.user && !identity.guestId) {
+        throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can remove a participant.');
+      }
+
+      const outcome = await store.mutateRoom<{ phase: string }>(code, (room) => {
+        if (!isRoomHost(room, identity)) {
+          throw new HttpError(403, 'HOST_ONLY', 'Only the room host can remove a participant.');
+        }
+        const targetIdx = room.participants.findIndex((p) => p.id === parsed.data.participantId);
+        if (targetIdx < 0) {
+          throw new HttpError(404, 'PARTICIPANT_NOT_FOUND', 'Participant not found in this room.');
+        }
+        const target = room.participants[targetIdx]!;
+        if (target.isHost) {
+          throw new HttpError(400, 'CANNOT_KICK_HOST', 'The room host cannot be removed.');
+        }
+
+        const removedId = target.id;
+        const removedUidKey = target.uid ? `uid:${target.uid}` : null;
+        const removedGuestKey = target.guestId ? `guest:${target.guestId}` : null;
+
+        room.participants.splice(targetIdx, 1);
+        if (target.uid && target.uid !== room.ownerUid) {
+          room.memberUids = room.memberUids.filter((u) => u !== target.uid);
+        }
+
+        room.fanVotes = room.fanVotes.filter(
+          (v) =>
+            v.targetParticipantId !== removedId &&
+            (!removedUidKey || v.voterKey !== removedUidKey) &&
+            (!removedGuestKey || v.voterKey !== removedGuestKey)
+        );
+        room.reactions = room.reactions.filter(
+          (r) =>
+            r.targetParticipantId !== removedId &&
+            (!removedUidKey || r.authorKey !== removedUidKey) &&
+            (!removedGuestKey || r.authorKey !== removedGuestKey)
+        );
+        pruneRoomAuditUids(room);
+
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return { room, result: { phase: room.phase } };
+      });
+
+      if (!outcome) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+
+      logEvt(res, {
+        event: 'room.participant_kicked',
+        roomCode: outcome.room.code,
+        meta: { phase: outcome.result.phase },
+      });
+
+      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
+    })
+  );
+
+  app.post(
+    '/api/rooms/:code/lock-lobby',
+    ballotLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const parsed = lobbyLockSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new HttpError(400, 'INVALID_INPUT', 'Invalid lobby lock payload.');
+      }
+
+      const { identity } = await resolveContext(req);
+      if (!identity.user && !identity.guestId) {
+        throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can lock or unlock the lobby.');
+      }
+
+      const outcome = await store.mutateRoom<boolean>(code, (room) => {
+        if (!isRoomHost(room, identity)) {
+          throw new HttpError(403, 'HOST_ONLY', 'Only the room host can lock or unlock the lobby.');
+        }
+        room.lobbyLocked = parsed.data.locked;
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return { room, result: room.lobbyLocked };
+      });
+
+      if (!outcome) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+
+      logEvt(res, {
+        event: 'room.lobby_lock_updated',
+        roomCode: outcome.room.code,
+        meta: { locked: outcome.result },
+      });
+
+      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
+    })
+  );
+
+  // ---- Host-Synced Showtime Playback ----
+  app.post(
+    '/api/rooms/:code/showtime',
+    ballotLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const parsed = showtimeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new HttpError(400, 'INVALID_INPUT', 'Showtime stage must be null or integer 0..6.');
+      }
+
+      const { identity } = await resolveContext(req);
+      if (!identity.user && !identity.guestId) {
+        throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can control Showtime playback.');
+      }
+
+      const outcome = await store.mutateRoom<number | null>(code, (room) => {
+        if (!isRoomHost(room, identity)) {
+          throw new HttpError(403, 'HOST_ONLY', 'Only the room host can control Showtime playback.');
+        }
+        if (room.phase !== 'revealed') {
+          throw new HttpError(409, 'NOT_REVEALED_YET', 'Showtime unlocks once consensus is revealed.');
+        }
+        room.showtimeStage = parsed.data.stage;
+        room.version += 1;
+        room.updatedAt = Date.now();
+        return { room, result: room.showtimeStage };
+      });
+
+      if (!outcome) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+
+      logEvt(res, {
+        event: 'room.showtime_updated',
+        roomCode: outcome.room.code,
+        meta: { stage: outcome.result },
+      });
 
       res.json({ room: serializeRoomForViewer(outcome.room, identity) });
     })
@@ -1784,7 +1980,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     ballotLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      const { identity, monetizationFlags } = await resolveContext(req);
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const { identity } = await resolveContext(req);
       if (!identity.user && !identity.guestId) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can start the clock.');
       }
@@ -1814,7 +2013,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.timer_started',
         roomCode: outcome.room.code,
         meta: { timerSeconds: outcome.room.timerSeconds },
@@ -1829,7 +2028,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     ballotLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      const { identity, monetizationFlags } = await resolveContext(req);
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const { identity } = await resolveContext(req);
       if (!identity.user && !identity.guestId) {
         throw new HttpError(401, 'AUTH_REQUIRED', 'Only the room host can trigger Reveal Consensus.');
       }
@@ -1866,16 +2068,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       const serialized = serializeRoomForViewer(outcome.room, identity);
       if (outcome.result) {
-        logEvt(req, res, identity, monetizationFlags, {
+        logEvt(res, {
           event: 'room.revealed_host',
           roomCode: outcome.room.code,
-          roomTopic: outcome.room.title,
           packId: outcome.room.packId,
-          superlatives: serialized.consensus?.superlatives.map((s) => ({
-            id: s.id,
-            subject: s.subjectName,
-            metric: s.metricLabel,
-          })),
+          meta: { participantCount: outcome.room.participants.length },
         });
       }
 
@@ -1888,21 +2085,36 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     socialLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
       const parsed = reactionChirpSchema.safeParse(req.body);
       if (!parsed.success) {
-        throw new HttpError(400, 'INVALID_REACTION', 'Invalid reaction payload.');
+        throw new HttpError(
+          400,
+          'INVALID_REACTION',
+          parsed.error.issues[0]?.message ?? 'Invalid reaction payload.'
+        );
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
-      let nextIdentity = identity;
-      if (!identity.user && !identity.guestId) {
-        const ensured = ensureGuestId(res, identity.session, config);
-        nextIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
+      const { identity } = await resolveContext(req);
+      if (!identity.user) {
+        if (!identity.guestId) {
+          throw new HttpError(
+            403,
+            'SESSION_REQUIRED',
+            'Open the room before posting reactions.'
+          );
+        }
+        assertIpRoomGuestCapacity(req, code, identity.guestId);
       }
 
-      const authorKey = getViewerVoterKey(nextIdentity) ?? 'anon';
+      const authorKey = getViewerVoterKey(identity);
+      if (!authorKey) {
+        throw new HttpError(403, 'SESSION_REQUIRED', 'Open the room before posting reactions.');
+      }
+
       const now = Date.now();
-
       const outcome = await store.mutateRoom<ReactionChirp>(code, (room) => {
         if (room.phase !== 'revealed') {
           throw new HttpError(
@@ -1911,11 +2123,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             'Reactions unlock once consensus is revealed.'
           );
         }
-        const seat = findViewerParticipant(room, nextIdentity);
+        const seat = findViewerParticipant(room, identity);
         const authorName = (
           seat?.displayName ||
           parsed.data.authorName ||
-          nextIdentity.user?.displayName ||
+          identity.user?.displayName ||
           'Spectator'
         )
           .trim()
@@ -1944,11 +2156,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         room.reactions.push(chirp);
         if (room.reactions.length > MAX_REACTIONS_PER_ROOM) {
           room.reactions = room.reactions.slice(-MAX_REACTIONS_PER_ROOM);
+          pruneRoomAuditUids(room);
         }
-        if (nextIdentity.user) {
+        if (identity.user) {
           if (!Array.isArray(room.auditUids)) room.auditUids = [...room.memberUids];
-          if (!room.auditUids.includes(nextIdentity.user.uid)) {
-            room.auditUids.push(nextIdentity.user.uid);
+          if (!room.auditUids.includes(identity.user.uid)) {
+            room.auditUids.push(identity.user.uid);
           }
         }
         room.version += 1;
@@ -1960,11 +2173,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      if (!nextIdentity.user && nextIdentity.guestId) {
-        await store.recordGuestRoomLink(nextIdentity.guestId, outcome.room.code);
+      if (!identity.user && identity.guestId) {
+        recordIpRoomGuest(req, outcome.room.code, identity.guestId);
+        await store.recordGuestRoomLink(identity.guestId, outcome.room.code);
       }
 
-      logEvt(req, res, nextIdentity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.reaction_posted',
         roomCode: outcome.room.code,
         meta: {
@@ -1974,7 +2188,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         },
       });
 
-      res.status(201).json({ room: serializeRoomForViewer(outcome.room, nextIdentity) });
+      res.status(201).json({ room: serializeRoomForViewer(outcome.room, identity) });
     })
   );
 
@@ -1983,21 +2197,29 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     socialLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
       const parsed = fanVoteSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new HttpError(400, 'INVALID_VOTE', 'Invalid fan poll vote.');
       }
 
-      const { identity, monetizationFlags } = await resolveContext(req);
-      let nextIdentity = identity;
+      const { identity } = await resolveContext(req);
       if (!identity.user) {
-        const ensured = ensureGuestId(res, identity.session, config);
-        nextIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
+        if (!identity.guestId) {
+          throw new HttpError(
+            403,
+            'SESSION_REQUIRED',
+            'Open the room before voting in the fan poll.'
+          );
+        }
+        assertIpRoomGuestCapacity(req, code, identity.guestId);
       }
 
-      const voterKey = getViewerVoterKey(nextIdentity);
+      const voterKey = getViewerVoterKey(identity);
       if (!voterKey) {
-        throw new HttpError(400, 'VOTER_IDENTITY_FAILED', 'Could not establish voter session.');
+        throw new HttpError(403, 'SESSION_REQUIRED', 'Open the room before voting in the fan poll.');
       }
 
       const now = Date.now();
@@ -2012,7 +2234,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           throw new HttpError(404, 'TARGET_NOT_FOUND', 'Selected ballot participant not found.');
         }
 
-        // 1 vote per voter per category (updates existing vote cleanly without duplicating)
         const existingIdx = room.fanVotes.findIndex(
           (v) => v.voterKey === voterKey && v.category === parsed.data.category
         );
@@ -2035,10 +2256,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           });
         }
 
-        if (nextIdentity.user) {
+        if (identity.user) {
           if (!Array.isArray(room.auditUids)) room.auditUids = [...room.memberUids];
-          if (!room.auditUids.includes(nextIdentity.user.uid)) {
-            room.auditUids.push(nextIdentity.user.uid);
+          if (!room.auditUids.includes(identity.user.uid)) {
+            room.auditUids.push(identity.user.uid);
           }
         }
 
@@ -2051,21 +2272,21 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
       }
 
-      if (!nextIdentity.user && nextIdentity.guestId) {
-        await store.recordGuestRoomLink(nextIdentity.guestId, outcome.room.code);
+      if (!identity.user && identity.guestId) {
+        recordIpRoomGuest(req, outcome.room.code, identity.guestId);
+        await store.recordGuestRoomLink(identity.guestId, outcome.room.code);
       }
 
-      logEvt(req, res, nextIdentity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.fan_vote_cast',
         roomCode: outcome.room.code,
-        roomTopic: outcome.room.title,
-        fanVote: {
+        meta: {
           category: parsed.data.category,
           targetParticipantId: parsed.data.targetParticipantId,
         },
       });
 
-      res.json({ room: serializeRoomForViewer(outcome.room, nextIdentity) });
+      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
     })
   );
 
@@ -2074,7 +2295,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     createRoomLimiter,
     asyncHandler(async (req, res) => {
       const sourceCode = String(req.params.code ?? '').trim().toUpperCase();
-      const { identity, monetizationFlags } = await resolveContext(req);
+      if (!ROOM_CODE_RE.test(sourceCode)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Source room not found.');
+      }
+      const { identity } = await resolveContext(req, { checkRevoked: true });
       const isGuestHost = !identity.user;
 
       if (isGuestHost) {
@@ -2084,7 +2308,11 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       const parsed = rematchSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
-        throw new HttpError(400, 'INVALID_INPUT', 'Invalid rematch options.');
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          parsed.error.issues[0]?.message ?? 'Invalid rematch options.'
+        );
       }
 
       const sourceRoom = await store.getRoom(sourceCode);
@@ -2092,8 +2320,24 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(404, 'ROOM_NOT_FOUND', 'Source room not found.');
       }
 
+      const requestedPackId = parsed.data.packId ?? null;
+      const nextPack = requestedPackId ? getStarterPack(requestedPackId) : null;
+      if (requestedPackId && !nextPack) {
+        throw new HttpError(400, 'PACK_NOT_FOUND', 'Selected starter pack was not found.');
+      }
+
+      const nextItems: TierItem[] = nextPack
+        ? nextPack.items.map((it) => ({
+            id: it.id,
+            name: it.name,
+            ...(it.subtitle ? { subtitle: it.subtitle } : {}),
+            ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
+            ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+          }))
+        : structuredClone(sourceRoom.items);
+
       if (isGuestHost) {
-        const guestImgCheck = validateRoomImageBudget(sourceRoom.items, {
+        const guestImgCheck = validateRoomImageBudget(nextItems, {
           maxInlineImages: MAX_GUEST_ROOM_INLINE_IMAGES,
           maxInlineEncodedChars: MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
         });
@@ -2114,6 +2358,24 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         nextIdentity = { ...identity, guestId: ensured.guestId, session: ensured.session };
       }
 
+      const requesterIsSourceHost = isRoomHost(sourceRoom, nextIdentity);
+      // Prevent private photo leaks via Rematch: non-hosts cannot make a private source room public
+      // unless launching a fresh curated starter pack with zero private source items.
+      const canPublishRematch =
+        !isGuestHost && (Boolean(nextPack) || sourceRoom.isPublic || requesterIsSourceHost);
+      const effectiveIsPublic = canPublishRematch
+        ? (parsed.data.isPublic ?? sourceRoom.isPublic)
+        : false;
+
+      const rematchTitle = parsed.data.title ?? (nextPack ? nextPack.title : sourceRoom.title);
+      if (effectiveIsPublic && containsDisallowedLanguage(rematchTitle)) {
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          'Public room titles cannot contain slurs or explicit profanity.'
+        );
+      }
+
       const viewerSeat = findViewerParticipant(sourceRoom, nextIdentity);
       const now = Date.now();
       const hostDisplayName = (
@@ -2129,11 +2391,13 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         const code = generateRoomCode(6);
         const doc: RoomDocument = {
           code,
-          title: parsed.data.title ?? sourceRoom.title,
-          description: sourceRoom.description,
-          category: sourceRoom.category,
-          packId: sourceRoom.packId,
-          isPublic: isGuestHost ? false : (parsed.data.isPublic ?? sourceRoom.isPublic),
+          title: rematchTitle,
+          description: nextPack ? nextPack.tagline : sourceRoom.description,
+          category: nextPack ? nextPack.category : sourceRoom.category,
+          packId: nextPack ? nextPack.id : sourceRoom.packId,
+          isPublic: effectiveIsPublic,
+          lobbyLocked: false,
+          ...(sourceRoom.streamerMode ? { streamerMode: true } : {}),
           ownerUid: nextIdentity.user?.uid ?? null,
           ownerGuestId: isGuestHost ? ownerGuestId : null,
           expiresAt: isGuestHost ? now + GUEST_ROOM_TTL_MS : null,
@@ -2142,8 +2406,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           auditUids: nextIdentity.user ? [nextIdentity.user.uid] : [],
           autoRevealWhenAllLocked: Boolean(sourceRoom.autoRevealWhenAllLocked),
           autoRevealMinPlayers: Math.max(2, sourceRoom.autoRevealMinPlayers ?? 2),
-          tiers: structuredClone(sourceRoom.tiers),
-          items: structuredClone(sourceRoom.items),
+          tiers: nextPack
+            ? structuredClone(DEFAULT_TIER_CONFIGS)
+            : structuredClone(sourceRoom.tiers),
+          items: nextItems,
           phase: 'ranking',
           timerSeconds: parsed.data.timerSeconds ?? sourceRoom.timerSeconds,
           timerStartedAt: null,
@@ -2183,22 +2449,42 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(500, 'CODE_GEN_FAILED', 'Could not create rematch room.');
       }
 
+      // Persist nextRoomCode + nextRoomTitle on sourceRoom when launched by source host
+      // so connected squad members see a live "Round 2 is live!" jump banner instead of getting stranded.
+      if (requesterIsSourceHost) {
+        const nextCode = created.code;
+        const nextTitle = created.title;
+        await store
+          .mutateRoom<void>(sourceRoom.code, (room) => {
+            room.nextRoomCode = nextCode;
+            room.nextRoomTitle = nextTitle;
+            room.version += 1;
+            room.updatedAt = Date.now();
+            return { room, result: undefined };
+          })
+          .catch(() => {});
+      }
+
       if (!nextIdentity.user && ownerGuestId) {
         await store.recordGuestRoomLink(ownerGuestId, created.code);
       }
 
-      logEvt(req, res, nextIdentity, monetizationFlags, {
+      logEvt(res, {
         event: 'room.rematch_created',
         roomCode: created.code,
-        roomTopic: created.title,
-        meta: { clonedFromCode: sourceRoom.code, guestHosted: isGuestHost },
+        packId: created.packId,
+        meta: {
+          clonedFromCode: sourceRoom.code,
+          guestHosted: isGuestHost,
+          isPublic: created.isPublic,
+        },
       });
 
       res.status(201).json({ room: serializeRoomForViewer(created, nextIdentity) });
     })
   );
 
-  // ---- First-Party Commercial Telemetry ----
+  // ---- Lightweight Operational Telemetry (zero PII) ----
   app.post(
     '/api/telemetry',
     telemetryLimiter,
@@ -2207,12 +2493,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       if (!parsed.success) {
         throw new HttpError(400, 'INVALID_TELEMETRY', 'Invalid telemetry payload.');
       }
-      const { identity, monetizationFlags } = await resolveContext(req);
-      logEvt(req, res, identity, monetizationFlags, {
+      logEvt(res, {
         event: `telemetry.${parsed.data.event}`,
         roomCode: parsed.data.roomCode,
         packId: parsed.data.packId,
-        shareAction: parsed.data.event.includes('share') ? parsed.data.meta : undefined,
         meta: parsed.data.meta,
       });
       res.status(204).end();
@@ -2247,10 +2531,22 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     roomReadLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      const room = /^[A-Z0-9]{4,10}$/.test(code) ? await store.getRoom(code) : null;
-      const isRevealed = room?.phase === 'revealed';
-      const cacheKey = isRevealed && room ? `og:room:${room.code}:v${room.version}` : null;
-      const png = renderOgSvgToPng(renderRoomOgSvg(room), cacheKey);
+      const room = ROOM_CODE_RE.test(code) ? await store.getRoom(code) : null;
+
+      if (!room) {
+        const png = renderOgSvgToPng(renderDefaultOgSvg(), 'og:default');
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.send(png);
+        return;
+      }
+
+      const isRevealed = room.phase === 'revealed';
+      const cacheKey = isRevealed
+        ? `og:room:${room.code}:v${room.version}`
+        : `og:room:${room.code}:v${room.version}:blind`;
+      const ttlMs = isRevealed ? undefined : BLIND_OG_CACHE_TTL_MS;
+      const png = renderOgSvgToPng(renderRoomOgSvg(room), cacheKey, ttlMs);
       res.setHeader('Content-Type', 'image/png');
       res.setHeader('Cache-Control', isRevealed ? 'public, max-age=180' : 'no-store');
       res.send(png);
@@ -2281,11 +2577,15 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     roomReadLimiter,
     asyncHandler(async (req, res) => {
       const code = String(req.params.code ?? '').trim().toUpperCase();
-      const room = /^[A-Z0-9]{4,10}$/.test(code) ? await store.getRoom(code) : null;
+      const room = ROOM_CODE_RE.test(code) ? await store.getRoom(code) : null;
       res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
       res.setHeader(
         'Cache-Control',
-        room?.phase === 'revealed' ? 'public, max-age=180' : 'no-store'
+        !room
+          ? 'public, max-age=300'
+          : room.phase === 'revealed'
+            ? 'public, max-age=180'
+            : 'no-store'
       );
       res.send(renderRoomOgSvg(room));
     })
@@ -2296,13 +2596,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     next(new HttpError(404, 'API_NOT_FOUND', 'API endpoint not found.'));
   });
 
-  // ---- SEO & Monetization Files ----
-  app.get('/ads.txt', (_req, res) => {
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(renderAdsTxt(config));
-  });
-
+  // ---- SEO Discovery Files ----
   app.get('/robots.txt', (_req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -2342,25 +2636,21 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/{*splat}',
     asyncHandler(async (req, res) => {
       let room: RoomDocument | null = null;
-      const roomMatch = /^\/r\/([A-Za-z0-9]{4,10})\/?$/.exec(req.path);
+      const isRoomRoute = /^\/r\//i.test(req.path);
+      const roomMatch = SSR_ROOM_PATH_RE.exec(req.path);
       if (roomMatch) {
+        const ok = await applyLimiter(ssrRoomReadLimiter, req, res);
+        if (!ok) return;
         room = await store.getRoom(roomMatch[1]!.toUpperCase());
       }
-      const identity: RequestIdentity = await resolveRequestIdentity(req, config).catch(() => ({
-        user: null,
-        guestId: null,
-        session: { v: 1 as const },
-      }));
-      const flags = computeMonetizationFlags(req, Boolean(identity.session.dns), false);
       const meta = buildPageMeta(req.path, config, room);
-      const html = injectSeoIntoHtml(htmlTemplate, meta, config, flags.doNotSell);
+      const html = injectSeoIntoHtml(htmlTemplate, meta);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Vary', 'Cookie, Sec-GPC');
-      // Prevent CDN caching AdSense-injected HTML across GPC / Do Not Sell visitors
-      const noCdnCache = Boolean(roomMatch || flags.doNotSell || config.adsense.clientId);
+      const isPrivateOrDynamic =
+        isRoomRoute || req.path === '/my-boards' || req.path.startsWith('/auth/');
       res.setHeader(
         'Cache-Control',
-        noCdnCache ? 'private, no-cache' : 'public, max-age=60'
+        isPrivateOrDynamic ? 'private, no-cache' : 'public, max-age=60, s-maxage=300'
       );
       res.send(html);
     })
@@ -2379,13 +2669,31 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       return;
     }
 
+    const bodyErr = err as { status?: number; type?: string } | null;
+    if (bodyErr?.status === 413 || bodyErr?.type === 'entity.too.large') {
+      res.status(413).json({
+        error: {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Request payload exceeds size limit.',
+        },
+      });
+      return;
+    }
+    if (bodyErr?.status === 400 && bodyErr?.type === 'entity.parse.failed') {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_JSON',
+          message: 'Malformed JSON request body.',
+        },
+      });
+      return;
+    }
+
     const message = err instanceof Error ? err.message : 'Unexpected server error';
-    logCommercialEvent({
+    logOperationalEvent({
       severity: 'ERROR',
       event: 'server.unhandled_error',
       requestId: String(res.locals.requestId ?? ''),
-      ip: getClientIp(req),
-      userAgent: String(req.headers['user-agent'] ?? ''),
       meta: { message, path: req.path, method: req.method },
     });
 

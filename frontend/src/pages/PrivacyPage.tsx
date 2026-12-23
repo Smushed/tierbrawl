@@ -1,35 +1,22 @@
-import { useState } from 'react';
-import { AlertTriangle, Check, ShieldCheck, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Check, Trash2 } from 'lucide-react';
 import { useAuth } from '../lib/authContext';
 
 export function PrivacyPage() {
-  const { user, isAuthenticated, privacy, updateDoNotSell, deleteAccount, openAuthModal } =
-    useAuth();
+  const { user, isAuthenticated, deleteAccount, openAuthModal } = useAuth();
 
-  const [savingPref, setSavingPref] = useState(false);
-  const [prefNotice, setPrefNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleToggleDoNotSell = async (nextVal: boolean) => {
-    setSavingPref(true);
-    setError(null);
-    setPrefNotice(null);
-    try {
-      await updateDoNotSell(nextVal);
-      setPrefNotice(
-        nextVal
-          ? 'Opt-out saved. Commercial data sharing and personalized advertising are now turned off for your session and account.'
-          : 'Preference updated. Standard ad-supported monetization is active.'
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update privacy preference.');
-    } finally {
-      setSavingPref(false);
-    }
-  };
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'Privacy Policy | Tier Brawl';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
 
   const handleDeleteAccount = async () => {
     setDeleting(true);
@@ -49,125 +36,79 @@ export function PrivacyPage() {
 
   return (
     <div className="container page-pad legal-page">
-      <h1 className="page-title">Privacy Policy &amp; Your Privacy Choices</h1>
-      <p className="legal-updated">Effective Date: November 28, 2026</p>
+      <h1 className="page-title">Privacy Policy</h1>
+      <p className="legal-updated">Effective Date: December 23, 2026</p>
 
-      {/* Interactive CCPA/CPRA Do Not Sell or Share Control */}
-      <section id="do-not-sell" className="panel-card privacy-control-card">
-        <div className="privacy-control-head">
-          <div>
-            <h2>
-              <ShieldCheck size={18} aria-hidden="true" /> Do Not Sell or Share My Personal
-              Information (CCPA / CPRA / GPC)
-            </h2>
-            <p>
-              Toggle this switch at any time to opt out of commercial data sales, third-party data
-              licensing, and cross-context ad-tech sharing. We also automatically honor browser{' '}
-              <code>Sec-GPC: 1</code> (Global Privacy Control) signals.
-            </p>
-          </div>
-          <label className="toggle-switch">
-            <input
-              type="checkbox"
-              checked={privacy.doNotSell}
-              disabled={savingPref}
-              onChange={(e) => void handleToggleDoNotSell(e.target.checked)}
-              data-do-not-sell-toggle
-            />
-            <span className="toggle-track" aria-hidden="true" />
-            <span className="toggle-label">
-              {privacy.doNotSell ? 'Opted Out (Do Not Sell Active)' : 'Opt Out of Sale / Sharing'}
-            </span>
-          </label>
-        </div>
-
-        <div className="privacy-status-strip">
-          <span>
-            GPC Signal Detected: <strong>{privacy.gpcDetected ? 'YES (Honored)' : 'No'}</strong>
-          </span>
-          <span>
-            Commercial Data Sale Eligible:{' '}
-            <strong data-commercial-eligible>
-              {privacy.commercialSaleEligible ? 'YES' : 'NO (Opted Out)'}
-            </strong>
-          </span>
-        </div>
-
-        {prefNotice && (
-          <p className="form-success" role="status">
-            <Check size={14} aria-hidden="true" /> {prefNotice}
-          </p>
-        )}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+      <section className="panel-card privacy-pledge-card" aria-label="Zero-ad and no-data-sale pledge">
+        <p className="privacy-pledge-lead">
+          <strong>Zero ads. Zero trackers. Zero data sales.</strong> Tier Brawl runs{' '}
+          <strong>no third-party display ads</strong>,{' '}
+          <strong>no ad-tech or cross-site tracking pixels</strong>, and{' '}
+          <strong>never sells, licenses, or brokers</strong> user emails, IP addresses, or rankings
+          to data brokers or marketers.
+        </p>
       </section>
 
       <article className="panel-card legal-prose">
-        <h2>1. Data We Collect &amp; Log</h2>
+        <h2>1. Zero Ads &amp; How Tier Brawl Stays Sustainable</h2>
         <p>
-          We run Tier Brawl as a free ad-supported media platform and keep transparent structured
-          application and commercial event logs. When you use Tier Brawl, we collect and log:
+          Tier Brawl is designed to stay fast, clean, and private. We do not run programmatic
+          advertising (such as Google AdSense), behavioral profiling, or commercial data licensing.
+          If we introduce monetization in the future, it will come from transparent options such as
+          optional creator tools or clearly labeled direct sponsorships—never by selling your
+          personal data.
         </p>
-        <ul>
-          <li>
-            <strong>Technical &amp; Network Data:</strong> IP addresses, user-agent strings, request
-            timestamps, referral paths, and a single HMAC-signed <code>__session</code> cookie used
-            for zero-signup guest play, OAuth state protection, and storing your privacy toggle.
-          </li>
-          <li>
-            <strong>Account Identifiers:</strong> Firebase UID, display name, OAuth provider
-            (Google or Discord), your verified email address (when provided by your OAuth provider),
-            and a lowercase SHA-256 hash of your email (<code>emailSha256</code>) for ad-tech and
-            audience matching.
-          </li>
-          <li>
-            <strong>Gameplay &amp; Activity Data:</strong> Room topics, item pools, your individual
-            S–F tier rankings, lock-in timestamps, consensus superlatives, reaction chirps, public
-            fan poll votes, Solo vs. Global Crowd ballots, and share/export actions.
-          </li>
-        </ul>
 
-        <h2>2. How We Use, Monetize &amp; Share Data</h2>
-        <p>
-          In plain English: Tier Brawl is free to play because we monetize the platform through normal
-          digital media business channels. Unless you opt out using the{' '}
-          <strong>Do Not Sell or Share</strong> control above (or send a <code>Sec-GPC: 1</code>{' '}
-          signal), we may use, license, share, or sell collected audience, preference, and activity
-          data (including IP addresses, user-agents, hashed emails <code>emailSha256</code>, ranked
-          brand/entertainment preferences, superlatives, and engagement metrics) for:
-        </p>
+        <h2>2. Data We Process to Run the Game</h2>
         <ul>
-          <li>Delivering and measuring programmatic advertising (e.g., Google AdSense) and sponsorships.</li>
-          <li>Email marketing, audience building, and promotional partner campaigns.</li>
           <li>
-            Commercial data licensing, consumer brand-affinity analytics, and data sales to
-            advertising, research, and media partners.
+            <strong>Zero-Signup Guest Session Cookie:</strong> When you host or join a room without
+            signing in, we set a single HMAC-signed, <code>HttpOnly</code> <code>__session</code>{' '}
+            cookie strictly to identify your seat in that room, protect OAuth sign-in state, and
+            prevent abuse.
           </li>
           <li>
-            Operating the game itself, preventing abuse/cheating, and updating global Crowd Tier
-            averages.
+            <strong>Optional Account Sign-In (Google or Discord):</strong> Signing in is completely
+            optional. If you sign in, we store your Firebase UID, display name, OAuth provider ID,
+            and email (when supplied by the provider) so you can archive rooms in My Boards and
+            upload up to 40 custom photos per room.
+          </li>
+          <li>
+            <strong>Gameplay Content:</strong> Room titles, item pools, S–F tier placements, lock-in
+            states, reaction chirps, fan poll votes, and anonymous aggregate Solo vs. Global Crowd
+            counts.
+          </li>
+          <li>
+            <strong>Operational Security &amp; Logs:</strong> We use minimal operational logs and
+            short-lived rate-limit checks to keep the service reliable and stop spam. We do not log
+            plaintext email addresses, IP addresses, guest IDs, bearer tokens, OAuth codes, raw
+            session cookies, or blind-phase rankings.
           </li>
         </ul>
-        <p>
-          <strong>Strict Secret Redaction:</strong> We never log or sell authentication secrets.
-          Bearer JWTs, OAuth authorization codes, raw session cookies, and signing secrets are
-          automatically redacted from all server logs.
-        </p>
 
         <h2>3. Blind-Phase Ballot Confidentiality</h2>
         <p>
-          While a multiplayer room is in its Blind Ranking phase, your individual S–F placements are
-          strictly redacted on our servers and never exposed to other participants until Consensus
-          Reveal occurs.
+          While a multiplayer room is in its Blind Ranking phase, individual S–F placements are
+          enforced server-side and never included in opponent API responses, SSR HTML payloads, or
+          link-preview images until Consensus Reveal occurs.
         </p>
 
-        <h2>4. Contact</h2>
+        <h2>4. Retention &amp; Automatic Deletion</h2>
+        <ul>
+          <li>
+            <strong>Guest Rooms (30 Days):</strong> Rooms created by guests automatically expire and
+            are deleted after 30 days.
+          </li>
+          <li>
+            <strong>Signed-In Accounts:</strong> You can delete individual rooms you hosted from My
+            Boards, or permanently delete your entire account at any time below.
+          </li>
+        </ul>
+
+        <h2>5. Contact</h2>
         <p>
-          Privacy requests:{' '}
-          <a href="mailto:smushedcode@gmail.com">smushedcode@gmail.com</a>.
+          Privacy requests, data questions, or takedown notices:{' '}
+          <a href="mailto:privacy@tierbrawl.com">privacy@tierbrawl.com</a>.
         </p>
       </article>
 
@@ -185,6 +126,11 @@ export function PrivacyPage() {
         {deleteResult && (
           <p className="form-success" role="status">
             <Check size={14} aria-hidden="true" /> {deleteResult}
+          </p>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
           </p>
         )}
 

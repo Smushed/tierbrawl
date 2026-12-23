@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -12,6 +12,8 @@ import {
   MoreHorizontal,
   Play,
   QrCode,
+  RefreshCw,
+  Share2,
   Shield,
   Timer,
   Unlock,
@@ -21,18 +23,40 @@ import type {
   BallotPlacements,
   FanPollCategory,
   ReactionKind,
+  RoomPhase,
   RoomPublicResponse,
 } from '../../../shared/types';
-import { AdSlot } from '../components/AdSlot';
 import { ConsensusReveal } from '../components/ConsensusReveal';
 import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
 import { api, ApiError, clearRoomEtagCache } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { isEditorialPack } from '../lib/packHints';
-import { buildQrSvgPath } from '../lib/qrSvg';
 import { copyTextToClipboard } from '../lib/share';
 import { useNativeDialog } from '../lib/useNativeDialog';
+
+const LAST_JOIN_NAME_KEY = 'tb_last_join_name';
+
+function readStoredJoinName(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.sessionStorage.getItem(LAST_JOIN_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStoredJoinName(name: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = name.trim().slice(0, 32);
+    if (clean && clean !== 'Host') {
+      window.sessionStorage.setItem(LAST_JOIN_NAME_KEY, clean);
+    }
+  } catch {
+    // Ignore storage failures
+  }
+}
 
 function formatClock(msRemaining: number): string {
   const totalSec = Math.max(0, Math.ceil(msRemaining / 1000));
@@ -41,19 +65,130 @@ function formatClock(msRemaining: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+interface RoomCountdownClockProps {
+  timerSeconds: number;
+  timerStartedAt: number | null;
+  timerEndsAt: number | null;
+  phase: RoomPhase;
+  clockOffsetRef: React.MutableRefObject<number>;
+  isHost: boolean;
+  actionBusy: boolean;
+  onStartTimer: () => void;
+  onNearExpiry: () => void;
+  onExpired: () => void;
+  onMilestone: (message: string) => void;
+}
+
+const RoomCountdownClock = React.memo(function RoomCountdownClock({
+  timerSeconds,
+  timerStartedAt,
+  timerEndsAt,
+  phase,
+  clockOffsetRef,
+  isHost,
+  actionBusy,
+  onStartTimer,
+  onNearExpiry,
+  onExpired,
+  onMilestone,
+}: RoomCountdownClockProps) {
+  const [remainingMs, setRemainingMs] = useState<number | null>(null);
+  const onNearExpiryRef = useRef(onNearExpiry);
+  onNearExpiryRef.current = onNearExpiry;
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
+  const onMilestoneRef = useRef(onMilestone);
+  onMilestoneRef.current = onMilestone;
+
+  useEffect(() => {
+    if (phase !== 'ranking' || !timerEndsAt) {
+      setRemainingMs(null);
+      return;
+    }
+
+    let flushedNearEnd = false;
+    let triggeredExpiry = false;
+    const announced = new Set<number>();
+
+    const tick = () => {
+      const serverNow = Date.now() + clockOffsetRef.current;
+      const diff = timerEndsAt - serverNow;
+      const clamped = Math.max(0, diff);
+      setRemainingMs(clamped);
+
+      const secLeft = Math.ceil(clamped / 1000);
+      if (secLeft <= 60 && secLeft > 30 && !announced.has(60) && timerSeconds > 60) {
+        announced.add(60);
+        onMilestoneRef.current('1 minute remaining on the countdown clock.');
+      } else if (secLeft <= 30 && secLeft > 10 && !announced.has(30)) {
+        announced.add(30);
+        onMilestoneRef.current('30 seconds remaining.');
+      } else if (secLeft <= 10 && secLeft > 0 && !announced.has(10)) {
+        announced.add(10);
+        onMilestoneRef.current('10 seconds remaining.');
+      }
+
+      if (diff <= 1_200 && !flushedNearEnd) {
+        flushedNearEnd = true;
+        onNearExpiryRef.current();
+      }
+      if (diff <= 0 && !triggeredExpiry) {
+        triggeredExpiry = true;
+        onMilestoneRef.current('Time is up — revealing consensus.');
+        onExpiredRef.current();
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [clockOffsetRef, phase, timerEndsAt, timerSeconds]);
+
+  if (timerSeconds <= 0) return null;
+
+  const urgentClock = remainingMs !== null && remainingMs <= 15_000;
+
+  return (
+    <div className={`clock-readout ${urgentClock ? 'is-urgent' : ''}`}>
+      <Timer size={15} aria-hidden="true" />
+      <span className="mono-clock">
+        {remainingMs !== null ? formatClock(remainingMs) : formatClock(timerSeconds * 1000)}
+      </span>
+      {!timerStartedAt && isHost && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs clock-start-btn"
+          disabled={actionBusy}
+          onClick={onStartTimer}
+        >
+          <Play size={11} aria-hidden="true" />
+          <span>Start</span>
+        </button>
+      )}
+      {!timerStartedAt && !isHost && <span className="clock-wait">PAUSED</span>}
+    </div>
+  );
+});
+
 export function RoomPage() {
   const { code = '' } = useParams<{ code: string }>();
   const upperCode = code.trim().toUpperCase();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, openAuthModal } = useAuth();
+  const navStateStreamerMode = Boolean(
+    (location.state as { streamerMode?: boolean } | null)?.streamerMode
+  );
 
   const [room, setRoom] = useState<RoomPublicResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryCode, setRetryCode] = useState('');
+  const [roomAnnouncement, setRoomAnnouncement] = useState('');
 
-  // Join gate state
-  const [joinName, setJoinName] = useState('');
+  // Join gate state (remembers nickname across Round 2 rematches for 1-click rejoin)
+  const [joinName, setJoinName] = useState(() => readStoredJoinName());
   const [joining, setJoining] = useState(false);
 
   // Local optimistic placements & within-tier order synced debounced to server
@@ -65,7 +200,7 @@ export function RoomPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [revealConfirmOpen, setRevealConfirmOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
-  const [streamerMode, setStreamerMode] = useState(false);
+  const [streamerMode, setStreamerMode] = useState(navStateStreamerMode);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [rosterExpanded, setRosterExpanded] = useState(false);
   const [rematchBusy, setRematchBusy] = useState(false);
@@ -82,16 +217,41 @@ export function RoomPage() {
 
   const inviteUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/r/${upperCode}` : `/r/${upperCode}`;
-  const qrData = useMemo(() => (qrOpen ? buildQrSvgPath(inviteUrl) : null), [inviteUrl, qrOpen]);
+  const [qrData, setQrData] = useState<{ size: number; pathD: string } | null>(null);
 
-  // Server-synced countdown clock & monotonic autosave sequence guard
+  useEffect(() => {
+    if (!qrOpen) return;
+    let cancelled = false;
+    void import('../lib/qrSvg')
+      .then(({ buildQrSvgPath }) => {
+        if (!cancelled) setQrData(buildQrSvgPath(inviteUrl));
+      })
+      .catch(() => {
+        if (!cancelled) setQrData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteUrl, qrOpen]);
+
+  // Server-synced countdown clock offset, monotonic room version & autosave sequence guards
   const clockOffsetRef = useRef<number>(0);
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
+  const roomVersionRef = useRef<number>(-1);
+  const syncedStreamerCodeRef = useRef<string | null>(null);
+  const prevProgressRef = useRef<{ lockedCount: number; phase: RoomPhase | null }>({
+    lockedCount: -1,
+    phase: null,
+  });
   const saveTimerRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const saveSeqRef = useRef(0);
   const latestPlacementsRef = useRef<BallotPlacements>({});
   const latestOrderRef = useRef<string[]>([]);
+
+  const announceRoom = useCallback((msg: string) => {
+    setRoomAnnouncement('');
+    window.requestAnimationFrame(() => setRoomAnnouncement(msg));
+  }, []);
 
   useEffect(() => {
     latestPlacementsRef.current = placements;
@@ -107,15 +267,88 @@ export function RoomPage() {
     }
   }, [joinName, user?.displayName]);
 
+  useEffect(() => {
+    if (room?.viewer.participantId && room.viewer.displayName) {
+      writeStoredJoinName(room.viewer.displayName);
+    }
+  }, [room?.viewer.displayName, room?.viewer.participantId]);
+
+  // Dynamic document title for the room
+  useEffect(() => {
+    if (room) {
+      const shownCode = streamerMode ? '••••••' : room.code;
+      document.title =
+        room.phase === 'revealed'
+          ? `${room.title} — Consensus | Tier Brawl`
+          : `${room.title} (#${shownCode}) | Tier Brawl`;
+    } else if (notFound) {
+      document.title = `Room #${upperCode} Not Found | Tier Brawl`;
+    } else {
+      document.title = `War Room #${upperCode} | Tier Brawl`;
+    }
+  }, [notFound, room, streamerMode, upperCode]);
+
+  // Auto-expand mobile squad roster when viewer locks in
+  const viewerLockedIn = Boolean(room?.viewer.lockedIn);
+  useEffect(() => {
+    if (viewerLockedIn) {
+      setRosterExpanded(true);
+    }
+  }, [viewerLockedIn]);
+
+  // Announce lock-in milestones and reveal transitions via persistent aria-live region
+  useEffect(() => {
+    if (!room) return;
+    const prev = prevProgressRef.current;
+    if (prev.phase === 'ranking' && room.phase === 'revealed') {
+      announceRoom('Consensus revealed! Viewing group tier board.');
+    } else if (
+      prev.lockedCount >= 0 &&
+      room.phase === 'ranking' &&
+      room.progress.lockedCount > prev.lockedCount
+    ) {
+      announceRoom(
+        `${room.progress.lockedCount} of ${room.progress.joinedCount} players locked in.`
+      );
+    }
+    prevProgressRef.current = {
+      lockedCount: room.progress.lockedCount,
+      phase: room.phase,
+    };
+  }, [announceRoom, room]);
+
   const applyServerRoom = useCallback((nextRoom: RoomPublicResponse, forcePlacements = false) => {
+    if (roomVersionRef.current >= 0 && nextRoom.version < roomVersionRef.current) {
+      return;
+    }
+    const isSameVersion = nextRoom.version === roomVersionRef.current;
+    roomVersionRef.current = nextRoom.version;
     clockOffsetRef.current = nextRoom.serverNow - Date.now();
-    setRoom(nextRoom);
-    if (forcePlacements || !dirtyRef.current || nextRoom.phase === 'revealed') {
+
+    if (syncedStreamerCodeRef.current !== nextRoom.code) {
+      syncedStreamerCodeRef.current = nextRoom.code;
+      if (nextRoom.streamerMode) {
+        setStreamerMode(true);
+      }
+    }
+
+    setRoom((prev) => {
+      if (prev && nextRoom.version < prev.version) return prev;
+      if (prev && prev === nextRoom) return prev;
+      return nextRoom;
+    });
+
+    if (forcePlacements || (!dirtyRef.current && !isSameVersion) || (nextRoom.phase === 'revealed' && !isSameVersion)) {
       setPlacements(nextRoom.viewer.placements);
       latestPlacementsRef.current = nextRoom.viewer.placements;
-      const nextOrd = nextRoom.viewer.placementOrder ?? [];
-      setPlacementOrder(nextOrd);
-      latestOrderRef.current = nextOrd;
+      const nextOrd = nextRoom.viewer.placementOrder;
+      if (nextOrd && nextOrd.length > 0) {
+        setPlacementOrder(nextOrd);
+        latestOrderRef.current = nextOrd;
+      } else {
+        setPlacementOrder((prev) => (prev.length === 0 ? prev : []));
+        if (latestOrderRef.current.length > 0) latestOrderRef.current = [];
+      }
     }
   }, []);
 
@@ -147,15 +380,25 @@ export function RoomPage() {
       saveTimerRef.current = null;
     }
     dirtyRef.current = false;
+    roomVersionRef.current = -1;
+    syncedStreamerCodeRef.current = null;
+    prevProgressRef.current = { lockedCount: -1, phase: null };
     saveSeqRef.current += 1;
+    setRoom(null);
+    setNotFound(false);
     setPlacements({});
     latestPlacementsRef.current = {};
+    setPlacementOrder((prev) => (prev.length === 0 ? prev : []));
+    latestOrderRef.current = [];
     setSaveState('idle');
     setError(null);
     setShareOpen(false);
     setOverflowOpen(false);
+    setRosterExpanded(false);
+    setStreamerMode(navStateStreamerMode);
     setRenamingHost(false);
     setHostNameDraft('');
+    setRetryCode('');
     setLoading(true);
     clearRoomEtagCache(upperCode);
     void fetchRoom(false, true);
@@ -166,49 +409,61 @@ export function RoomPage() {
         saveTimerRef.current = null;
       }
     };
-  }, [fetchRoom, upperCode, user?.uid]);
+  }, [fetchRoom, navStateStreamerMode, upperCode, user?.uid]);
 
-  // Tab-visibility-aware ETag polling (backs off cleanly once revealed to protect free tier)
+  // Tab-visibility-aware ETag polling (fast during ranking/Showtime, prompt for Round 2 handoff, backs off on idle revealed boards)
+  const isShowtimeSynced =
+    room?.phase === 'revealed' &&
+    room.showtimeStage !== null &&
+    room.showtimeStage !== undefined;
+
   useEffect(() => {
     if (!room) return;
-    const intervalMs = room.phase === 'ranking' ? 2500 : 15000;
+    const isRanking = room.phase === 'ranking';
     let timerId: number | null = null;
     let ticks = 0;
 
-    const schedule = () => {
+    const currentIntervalMs = () => {
+      if (isRanking) return 2500;
+      if (isShowtimeSynced) return 1200;
+      // Poll every 4s for first ~2 mins post-reveal so Round 2 / chirps feel live, then 15s
+      return ticks < 30 ? 4000 : 15000;
+    };
+
+    const scheduleNext = () => {
       if (document.hidden) return;
-      timerId = window.setInterval(() => {
-        if (!document.hidden) {
-          ticks += 1;
-          // Stop indefinite background polling on idle revealed boards after ~15 minutes
-          if (room.phase === 'revealed' && ticks > 60) {
-            if (timerId !== null) window.clearInterval(timerId);
-            return;
-          }
-          void fetchRoom(true, false);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        if (document.hidden) return;
+        ticks += 1;
+        // Stop indefinite background polling on idle revealed boards after ~15 minutes
+        if (!isRanking && !isShowtimeSynced && ticks > 90) {
+          return;
         }
-      }, intervalMs);
+        void fetchRoom(true, false);
+        scheduleNext();
+      }, currentIntervalMs());
     };
 
     const onVisibility = () => {
       if (timerId !== null) {
-        window.clearInterval(timerId);
+        window.clearTimeout(timerId);
         timerId = null;
       }
       if (!document.hidden) {
         ticks = 0;
         void fetchRoom(true, false);
-        schedule();
+        scheduleNext();
       }
     };
 
-    schedule();
+    scheduleNext();
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      if (timerId !== null) window.clearInterval(timerId);
+      if (timerId !== null) window.clearTimeout(timerId);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [fetchRoom, room?.phase]);
+  }, [fetchRoom, isShowtimeSynced, room?.phase]);
 
   const flushPendingSave = useCallback(
     async (keepalive = false) => {
@@ -252,34 +507,16 @@ export function RoomPage() {
     };
   }, [flushPendingSave]);
 
-  // Countdown clock ticker (flushes pending draft 1s before expiry!)
-  useEffect(() => {
-    if (!room || room.phase !== 'ranking' || !room.timerEndsAt) {
-      setRemainingMs(null);
-      return;
+  const handleClockNearExpiry = useCallback(() => {
+    if (dirtyRef.current) {
+      void flushPendingSave();
     }
+  }, [flushPendingSave]);
 
-    let flushedNearEnd = false;
-    let triggeredExpiry = false;
-    const tick = () => {
-      const serverNow = Date.now() + clockOffsetRef.current;
-      const diff = room.timerEndsAt! - serverNow;
-      setRemainingMs(Math.max(0, diff));
-      if (diff <= 1_200 && !flushedNearEnd && dirtyRef.current) {
-        flushedNearEnd = true;
-        void flushPendingSave();
-      }
-      if (diff <= 0 && !triggeredExpiry) {
-        triggeredExpiry = true;
-        clearRoomEtagCache(upperCode);
-        void fetchRoom(false, true);
-      }
-    };
-
-    tick();
-    const id = window.setInterval(tick, 500);
-    return () => window.clearInterval(id);
-  }, [fetchRoom, flushPendingSave, room?.phase, room?.timerEndsAt, upperCode]);
+  const handleClockExpired = useCallback(() => {
+    clearRoomEtagCache(upperCode);
+    void fetchRoom(false, true);
+  }, [fetchRoom, upperCode]);
 
   // Dismiss room overflow menu on outside click, focus exit, Tab, or Escape
   useEffect(() => {
@@ -371,6 +608,7 @@ export function RoomPage() {
     setError(null);
     try {
       const res = await api.joinRoom(upperCode, clean);
+      writeStoredJoinName(clean);
       dirtyRef.current = false;
       applyServerRoom(res.room, true);
     } catch (err) {
@@ -456,7 +694,7 @@ export function RoomPage() {
     }
   };
 
-  const handleStartTimer = async () => {
+  const handleStartTimer = useCallback(async () => {
     setActionBusy(true);
     setError(null);
     try {
@@ -467,7 +705,42 @@ export function RoomPage() {
     } finally {
       setActionBusy(false);
     }
-  };
+  }, [applyServerRoom, upperCode]);
+
+  const handleKickParticipant = useCallback(
+    async (participantId: string, displayName: string) => {
+      setActionBusy(true);
+      setError(null);
+      try {
+        const res = await api.kickParticipant(upperCode, participantId);
+        applyServerRoom(res.room, true);
+        announceRoom(`Removed ${displayName} from the room.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not remove participant.');
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [announceRoom, applyServerRoom, upperCode]
+  );
+
+  const handleToggleLobbyLock = useCallback(async () => {
+    if (!room) return;
+    const nextLocked = !room.lobbyLocked;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const res = await api.setLobbyLocked(upperCode, nextLocked);
+      applyServerRoom(res.room, false);
+      announceRoom(
+        nextLocked ? 'Lobby locked to new joiners.' : 'Lobby unlocked — new players can join.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update lobby lock.');
+    } finally {
+      setActionBusy(false);
+    }
+  }, [announceRoom, applyServerRoom, room, upperCode]);
 
   const handleRevealNow = async () => {
     setRevealConfirmOpen(false);
@@ -486,8 +759,35 @@ export function RoomPage() {
     }
   };
 
+  const isTouchInvite =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
   const handleCopyInvite = async () => {
-    const ok = await copyTextToClipboard(`${window.location.origin}/r/${upperCode}`);
+    const titleText = room?.title ? `"${room.title}"` : `Room #${upperCode}`;
+    const inviteBlurb = `Join ${titleText} on Tier Brawl — rank blind before the big reveal: ${inviteUrl}`;
+
+    if (isTouchInvite && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Tier Brawl: ${room?.title ?? `Room #${upperCode}`}`,
+          text: `Rank ${titleText} blind with us on Tier Brawl — picks stay hidden until reveal!`,
+          url: inviteUrl,
+        });
+        setCopiedInvite(true);
+        setTimeout(() => setCopiedInvite(false), 2000);
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        // Fallback to clipboard copy
+      }
+    }
+
+    const ok = await copyTextToClipboard(inviteBlurb);
     if (ok) {
       setCopiedInvite(true);
       setTimeout(() => setCopiedInvite(false), 2000);
@@ -508,17 +808,30 @@ export function RoomPage() {
     applyServerRoom(res.room, false);
   };
 
-  const handleRematch = async () => {
+  const handleSetShowtimeStage = useCallback(
+    async (stage: number | null) => {
+      try {
+        const res = await api.setShowtimeStage(upperCode, stage);
+        applyServerRoom(res.room, false);
+      } catch {
+        // Non-blocking: local Showtime still works cleanly even if sync call fails
+      }
+    },
+    [applyServerRoom, upperCode]
+  );
+
+  const handleRematch = async (options?: { packId?: string }) => {
     setRematchBusy(true);
+    setError(null);
     try {
-      const res = await api.rematchRoom(upperCode);
+      const res = await api.rematchRoom(upperCode, options);
       setShareOpen(false);
-      navigate(`/r/${res.room.code}`);
+      navigate(`/r/${res.room.code}`, streamerMode ? { state: { streamerMode: true } } : undefined);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         openAuthModal(err.message);
       } else {
-        setError(err instanceof Error ? err.message : 'Could not launch rematch.');
+        setError(err instanceof Error ? err.message : 'Could not launch next round.');
       }
     } finally {
       setRematchBusy(false);
@@ -533,18 +846,80 @@ export function RoomPage() {
     );
   }
 
+  if (!room && !notFound) {
+    return (
+      <div className="container page-pad">
+        <div className="panel-card empty-state-card">
+          <AlertTriangle size={28} aria-hidden="true" />
+          <h1>Connection Interrupted</h1>
+          <p>{error ?? `Could not reach War Room #${upperCode}. Check your connection and try again.`}</p>
+          <div className="empty-state-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setLoading(true);
+                setError(null);
+                void fetchRoom(false, true);
+              }}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+            <Link to="/" className="btn btn-secondary">
+              Back Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (notFound || !room) {
     return (
       <div className="container page-pad">
         <div className="panel-card empty-state-card">
           <AlertTriangle size={28} aria-hidden="true" />
           <h1>Room #{upperCode} Not Found</h1>
-          <p>Check the 6-character invite code or launch a brand new Tier Brawl war room.</p>
+          <p>Check the 6-character invite code below or launch a brand new Tier Brawl war room.</p>
+          <form
+            className="room-retry-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleaned = retryCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+              if (cleaned.length === 6) {
+                navigate(`/r/${cleaned}`);
+              }
+            }}
+          >
+            <label htmlFor="room-retry-code" className="sr-only">
+              Enter 6-character room code
+            </label>
+            <input
+              id="room-retry-code"
+              type="text"
+              maxLength={6}
+              placeholder="ABC123"
+              autoComplete="off"
+              spellCheck={false}
+              value={retryCode}
+              onChange={(e) =>
+                setRetryCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+              }
+            />
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={retryCode.trim().length !== 6}
+            >
+              Try Code
+            </button>
+          </form>
           <div className="empty-state-actions">
-            <Link to="/create" className="btn btn-primary">
+            <Link to="/create" className="btn btn-secondary">
               Host a War Room
             </Link>
-            <Link to="/" className="btn btn-secondary">
+            <Link to="/" className="btn btn-ghost">
               Back Home
             </Link>
           </div>
@@ -557,6 +932,9 @@ export function RoomPage() {
   if (room.phase === 'revealed') {
     return (
       <div className="container page-pad">
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {roomAnnouncement}
+        </div>
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -568,7 +946,10 @@ export function RoomPage() {
           onOpenShare={() => setShareOpen(true)}
           onPostReaction={handlePostReaction}
           onCastFanVote={handleCastFanVote}
-          onRematch={() => void handleRematch()}
+          onKickParticipant={room.viewer.isHost ? handleKickParticipant : undefined}
+          kickBusy={actionBusy}
+          onSetShowtimeStage={room.viewer.isHost ? handleSetShowtimeStage : undefined}
+          onRematch={(opts) => void handleRematch(opts)}
           rematchBusy={rematchBusy}
         />
 
@@ -585,10 +966,6 @@ export function RoomPage() {
             </button>
           </div>
         )}
-
-        <div className="spacer-top">
-          <AdSlot variant="leaderboard" placement="room-reveal-bottom" />
-        </div>
 
         <ShareModal
           open={shareOpen}
@@ -621,33 +998,41 @@ export function RoomPage() {
           </p>
 
           <form className="join-gate-form" onSubmit={(e) => void handleJoin(e)}>
-            <label className="field">
-              <span>Your Nickname</span>
-              <input
-                type="text"
-                required
-                maxLength={32}
-                placeholder="e.g. Jordan, HotTakeKing, Sam"
-                value={joinName}
-                onChange={(e) => setJoinName(e.target.value)}
-                autoFocus
-              />
-            </label>
-
-            {error && (
+            {room.lobbyLocked ? (
               <p className="form-error" role="alert">
-                {error}
+                This lobby has been locked by the host and is no longer accepting new joiners.
               </p>
-            )}
+            ) : (
+              <>
+                <label className="field">
+                  <span>Your Nickname</span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={32}
+                    placeholder="e.g. Jordan, HotTakeKing, Sam"
+                    value={joinName}
+                    onChange={(e) => setJoinName(e.target.value)}
+                    autoFocus
+                  />
+                </label>
 
-            <button
-              type="submit"
-              className="btn btn-primary btn-lg btn-full"
-              disabled={joining || !joinName.trim()}
-            >
-              <Lock size={17} aria-hidden="true" />
-              <span>{joining ? 'Entering…' : 'Enter Blind Ranking'}</span>
-            </button>
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-lg btn-full"
+                  disabled={joining || !joinName.trim()}
+                >
+                  <Lock size={17} aria-hidden="true" />
+                  <span>{joining ? 'Entering…' : 'Enter Blind Ranking'}</span>
+                </button>
+              </>
+            )}
           </form>
 
           {!isAuthenticated && (
@@ -674,7 +1059,6 @@ export function RoomPage() {
   const everyoneLocked =
     room.progress.joinedCount >= 2 &&
     room.progress.lockedCount === room.progress.joinedCount;
-  const urgentClock = remainingMs !== null && remainingMs <= 15_000;
   const displayCode = streamerMode ? '••••••' : room.code;
   const isEditorial =
     'packId' in room && typeof room.packId === 'string'
@@ -684,11 +1068,19 @@ export function RoomPage() {
 
   return (
     <div className="container page-pad room-ranking-page">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {roomAnnouncement}
+      </div>
+
       {/* Streamlined 1-Row Live War Room Header */}
       <section className="warroom-header">
         <div className="warroom-title-block">
           <h1 className="warroom-title">{room.title}</h1>
           <div className="warroom-meta-line">
+            <span className="blind-mode-pill" data-blind-mode-pill>
+              <EyeOff size={12} aria-hidden="true" />
+              <span>Blind Mode — picks stay hidden until reveal</span>
+            </span>
             <span className="warroom-code-text" data-room-code-badge>
               #{displayCode}
             </span>
@@ -696,6 +1088,14 @@ export function RoomPage() {
             <span className="warroom-lock-text" data-lock-progress>
               {room.progress.lockedCount}/{room.progress.joinedCount} locked
             </span>
+            {room.lobbyLocked && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="warroom-lock-text" data-lobby-locked-badge>
+                  <Lock size={11} aria-hidden="true" /> Lobby locked
+                </span>
+              </>
+            )}
             {room.viewer.isHost && room.viewer.displayName === 'Host' && (
               <>
                 <span aria-hidden="true">·</span>
@@ -759,30 +1159,19 @@ export function RoomPage() {
         </div>
 
         <div className="warroom-controls">
-          {room.timerSeconds > 0 && (
-            <div className={`clock-readout ${urgentClock ? 'is-urgent' : ''}`}>
-              <Timer size={15} aria-hidden="true" />
-              <span className="mono-clock">
-                {remainingMs !== null
-                  ? formatClock(remainingMs)
-                  : formatClock(room.timerSeconds * 1000)}
-              </span>
-              {!room.timerStartedAt && room.viewer.isHost && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs clock-start-btn"
-                  disabled={actionBusy}
-                  onClick={() => void handleStartTimer()}
-                >
-                  <Play size={11} aria-hidden="true" />
-                  <span>Start</span>
-                </button>
-              )}
-              {!room.timerStartedAt && !room.viewer.isHost && (
-                <span className="clock-wait">PAUSED</span>
-              )}
-            </div>
-          )}
+          <RoomCountdownClock
+            timerSeconds={room.timerSeconds}
+            timerStartedAt={room.timerStartedAt}
+            timerEndsAt={room.timerEndsAt}
+            phase={room.phase}
+            clockOffsetRef={clockOffsetRef}
+            isHost={room.viewer.isHost}
+            actionBusy={actionBusy}
+            onStartTimer={() => void handleStartTimer()}
+            onNearExpiry={handleClockNearExpiry}
+            onExpired={handleClockExpired}
+            onMilestone={announceRoom}
+          />
 
           <button
             type="button"
@@ -791,10 +1180,12 @@ export function RoomPage() {
           >
             {copiedInvite ? (
               <Check size={14} aria-hidden="true" />
+            ) : isTouchInvite ? (
+              <Share2 size={14} aria-hidden="true" />
             ) : (
               <Copy size={14} aria-hidden="true" />
             )}
-            <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
+            <span>{copiedInvite ? (isTouchInvite ? 'Shared' : 'Copied') : 'Invite'}</span>
           </button>
 
           {room.viewer.isHost && (
@@ -815,7 +1206,7 @@ export function RoomPage() {
               id={overflowTriggerId}
               type="button"
               className={`btn btn-ghost btn-icon room-overflow-btn ${
-                streamerMode ? 'is-streamer-active' : ''
+                streamerMode || room.lobbyLocked ? 'is-streamer-active' : ''
               }`}
               aria-haspopup="menu"
               aria-expanded={overflowOpen}
@@ -827,7 +1218,9 @@ export function RoomPage() {
               data-room-overflow-btn
             >
               <MoreHorizontal size={16} aria-hidden="true" />
-              {streamerMode && <span className="room-overflow-dot" aria-hidden="true" />}
+              {(streamerMode || room.lobbyLocked) && (
+                <span className="room-overflow-dot" aria-hidden="true" />
+              )}
             </button>
 
             {overflowOpen && (
@@ -853,6 +1246,27 @@ export function RoomPage() {
                     {streamerMode ? <Check size={14} /> : null}
                   </span>
                 </button>
+                {room.viewer.isHost && (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={room.lobbyLocked}
+                    className={`room-overflow-item ${room.lobbyLocked ? 'is-checked' : ''}`}
+                    disabled={actionBusy}
+                    onClick={() => void handleToggleLobbyLock()}
+                    data-lobby-lock-btn
+                  >
+                    {room.lobbyLocked ? (
+                      <Lock size={14} aria-hidden="true" />
+                    ) : (
+                      <Unlock size={14} aria-hidden="true" />
+                    )}
+                    <span className="room-overflow-label">Lock Lobby</span>
+                    <span className="room-overflow-check" aria-hidden="true">
+                      {room.lobbyLocked ? <Check size={14} /> : null}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -925,6 +1339,19 @@ export function RoomPage() {
                   `${p.isYou ? placedCount : p.placedCount}/${room.items.length}`
                 )}
               </span>
+              {room.viewer.isHost && !p.isHost && !p.isYou && (
+                <button
+                  type="button"
+                  className="kick-participant-btn"
+                  disabled={actionBusy}
+                  aria-label={`Remove ${p.displayName} from room`}
+                  title={`Remove ${p.displayName}`}
+                  onClick={() => void handleKickParticipant(p.id, p.displayName)}
+                  data-kick-participant={p.id}
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -974,6 +1401,7 @@ export function RoomPage() {
         placementOrder={placementOrder}
         locked={isLocked}
         editorialArt={isEditorial}
+        shuffleSeed={room.packId ? room.code : undefined}
         onChangePlacements={handlePlacementsChange}
         onChangePlacementOrder={handlePlacementOrderChange}
         dockPrimaryAction={

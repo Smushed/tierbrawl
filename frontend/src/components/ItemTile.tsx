@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Flame, Lock } from 'lucide-react';
+import { Flame, Lock, Pencil } from 'lucide-react';
 import type { ConsensusBadge, TierItem } from '../../../shared/types';
 import type { TileLabelMode } from '../lib/useTileLabelMode';
 
@@ -41,6 +41,7 @@ function compactScoreText(scoreLabel?: string | null): string | null {
 export interface ItemTileProps {
   item: TierItem;
   selected?: boolean;
+  editable?: boolean;
   draggable?: boolean;
   compact?: boolean;
   isDragging?: boolean;
@@ -62,9 +63,10 @@ export interface ItemTileProps {
   dragProps?: React.HTMLAttributes<HTMLButtonElement>;
 }
 
-export function ItemTile({
+export const ItemTile = React.memo(function ItemTile({
   item,
-  selected = false,
+  selected,
+  editable = false,
   draggable = false,
   compact = false,
   isDragging = false,
@@ -96,7 +98,6 @@ export function ItemTile({
       (item.imageUrl.startsWith('/') ||
         item.imageUrl.startsWith('https://upload.wikimedia.org/') ||
         item.imageUrl.startsWith('https://thumb.wikimedia.org/') ||
-        item.imageUrl.startsWith('https://images.pexels.com/') ||
         item.imageUrl.startsWith('https://api.openverse.org/'))
   );
 
@@ -112,17 +113,26 @@ export function ItemTile({
     scoreLabel ? `(${scoreLabel})` : null,
     diffLabel ? (diffKind === 'custom' ? '[Custom: no crowd baseline]' : `[${diffLabel}]`) : null,
     badge === 'WARZONE' ? 'WAR ZONE' : badge === 'UNANIMOUS' ? 'UNANIMOUS' : null,
+    editable ? '— Click to edit, drag to rank' : null,
   ]
     .filter(Boolean)
     .join(' ');
 
+  const resolvedAriaLabel = ariaLabel ?? (editable ? `Edit ${item.name}` : tooltipTitle);
+
+  const isSelected = Boolean(selected);
+  const ariaPressed = selected !== undefined && !editable ? selected : undefined;
+  const isInteractive = Boolean(onClick || draggable || dragProps || selected !== undefined);
+
   const statusClasses = [
     'item-tile',
     showImage ? 'is-visual-tile' : isPureTextLandscape ? 'is-text-card' : 'is-poster-card',
+    showImage ? `is-fit-${fitMode}` : '',
     tileContext === 'tray' ? 'is-tray-tile' : '',
     showImage ? (showNameplate ? 'has-nameplate' : 'is-art-only') : '',
     onQuickRemove ? 'has-quick-remove' : '',
-    selected ? 'is-selected' : '',
+    editable ? 'is-editable-tile' : '',
+    isSelected ? 'is-selected' : '',
     compact ? 'is-compact' : '',
     isDragging ? 'is-dragging is-dragging-source' : '',
     labelMode === 'hover' ? 'labels-hover' : labelMode === 'off' ? 'labels-off' : 'labels-scrim',
@@ -136,6 +146,12 @@ export function ItemTile({
   ]
     .filter(Boolean)
     .join(' ');
+
+  const editBadge = editable ? (
+    <span className="tile-edit-badge" aria-hidden="true">
+      <Pencil size={11} strokeWidth={2.5} />
+    </span>
+  ) : null;
 
   const quickRemoveButton = onQuickRemove ? (
     <button
@@ -159,8 +175,8 @@ export function ItemTile({
       <div
         ref={dragRef as React.Ref<HTMLDivElement>}
         className={`item-tile-slot ${tileContext === 'tray' ? 'is-tray-slot' : ''} ${
-          isDragging ? 'is-dragging-source' : ''
-        }`}
+          isPureTextLandscape ? 'is-text-slot' : ''
+        } ${isDragging ? 'is-dragging-source' : ''}`}
         style={dragStyle}
       >
         {tileButton}
@@ -169,35 +185,111 @@ export function ItemTile({
     );
   };
 
-  if (showImage) {
-    return wrapWithQuickRemove(
+  const renderTileShell = (
+    className: string,
+    style: React.CSSProperties | undefined,
+    children: React.ReactNode
+  ) => {
+    if (!isInteractive) {
+      return (
+        <div
+          ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLDivElement>)}
+          className={className}
+          style={quickRemoveButton ? undefined : style}
+          title={tooltipTitle}
+          data-item-id={item.id}
+        >
+          {children}
+        </div>
+      );
+    }
+    return (
       <button
         ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
         {...dragProps}
         type="button"
-        className={statusClasses}
-        style={quickRemoveButton ? undefined : dragStyle}
+        className={className}
+        style={quickRemoveButton ? undefined : style}
         draggable={draggable}
         onClick={onClick}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
-        aria-pressed={selected}
-        aria-label={ariaLabel ?? tooltipTitle}
+        aria-pressed={ariaPressed}
+        aria-label={resolvedAriaLabel}
         title={tooltipTitle}
         data-item-id={item.id}
       >
-        <div className={`tile-art-frame is-fit-${fitMode}`}>
-          <img
-            src={item.imageUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            crossOrigin={useCorsAnonymous ? 'anonymous' : undefined}
-            onError={() => setImgFailed(true)}
-          />
+        {children}
+      </button>
+    );
+  };
 
-          {/* Corner micro-badges pinned inside tile-art-frame */}
+  if (showImage) {
+    return wrapWithQuickRemove(
+      renderTileShell(
+        statusClasses,
+        dragStyle,
+        <>
+          <div className={`tile-art-frame is-fit-${fitMode}`}>
+            <img
+              src={item.imageUrl}
+              alt=""
+              loading={tileContext === 'tray' ? 'lazy' : 'eager'}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              crossOrigin={useCorsAnonymous ? 'anonymous' : undefined}
+              onError={() => setImgFailed(true)}
+            />
+
+            {editBadge}
+
+            {/* Corner micro-badges pinned inside tile-art-frame */}
+            {badge === 'WARZONE' && (
+              <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
+                <Flame size={10} aria-hidden="true" />
+                <span>WAR</span>
+              </span>
+            )}
+            {badge === 'UNANIMOUS' && (
+              <span className="tile-corner-tl is-unanimous" title="Unanimous lock">
+                <Lock size={10} aria-hidden="true" />
+              </span>
+            )}
+
+            {cornerMetric && (
+              <span
+                className={`tile-corner-tr ${
+                  diffLabel ? `is-diff-${diffKind}` : 'is-score'
+                }`}
+              >
+                {cornerMetric}
+              </span>
+            )}
+          </div>
+
+          {showNameplate && (
+            <span className="tile-nameplate">
+              <span className="tile-nameplate-text">{item.name}</span>
+            </span>
+          )}
+        </>
+      )
+    );
+  }
+
+  // MODE A: Mixed board square typographic poster card (exact grid alignment with image tiles, zero monograms!)
+  if (!isPureTextLandscape) {
+    return wrapWithQuickRemove(
+      renderTileShell(
+        `${statusClasses} ${getTextSizeClass(item.name)}`,
+        {
+          ...(quickRemoveButton ? {} : (dragStyle ?? {})),
+          '--tile-jewel-bg': palette.bg,
+          '--tile-jewel-accent': palette.accent,
+        } as React.CSSProperties,
+        <>
+          <span className="tile-jewel-rail" aria-hidden="true" />
+          {editBadge}
           {badge === 'WARZONE' && (
             <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
               <Flame size={10} aria-hidden="true" />
@@ -209,7 +301,6 @@ export function ItemTile({
               <Lock size={10} aria-hidden="true" />
             </span>
           )}
-
           {cornerMetric && (
             <span
               className={`tile-corner-tr ${
@@ -219,102 +310,36 @@ export function ItemTile({
               {cornerMetric}
             </span>
           )}
-        </div>
-
-        {showNameplate && (
-          <span className="tile-nameplate">
-            <span className="tile-nameplate-text">{item.name}</span>
-          </span>
-        )}
-      </button>
-    );
-  }
-
-  // MODE A: Mixed board square typographic poster card (exact grid alignment with image tiles, zero monograms!)
-  if (!isPureTextLandscape) {
-    return wrapWithQuickRemove(
-      <button
-        ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
-        {...dragProps}
-        type="button"
-        className={`${statusClasses} ${getTextSizeClass(item.name)}`}
-        style={
-          {
-            ...(quickRemoveButton ? {} : (dragStyle ?? {})),
-            '--tile-jewel-bg': palette.bg,
-            '--tile-jewel-accent': palette.accent,
-          } as React.CSSProperties
-        }
-        draggable={draggable}
-        onClick={onClick}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        aria-pressed={selected}
-        aria-label={ariaLabel ?? tooltipTitle}
-        title={tooltipTitle}
-        data-item-id={item.id}
-      >
-        <span className="tile-jewel-rail" aria-hidden="true" />
-        {badge === 'WARZONE' && (
-          <span className="tile-corner-tl is-warzone" title="War Zone: polarized votes">
-            <Flame size={10} aria-hidden="true" />
-            <span>WAR</span>
-          </span>
-        )}
-        {badge === 'UNANIMOUS' && (
-          <span className="tile-corner-tl is-unanimous" title="Unanimous lock">
-            <Lock size={10} aria-hidden="true" />
-          </span>
-        )}
-        {cornerMetric && (
-          <span
-            className={`tile-corner-tr ${
-              diffLabel ? `is-diff-${diffKind}` : 'is-score'
-            }`}
-          >
-            {cornerMetric}
-          </span>
-        )}
-        <span className="tile-poster-name">{item.name}</span>
-      </button>
+          <span className="tile-poster-name">{item.name}</span>
+        </>
+      )
     );
   }
 
   // MODE B: 100% Text Board: Clean landscape editorial card with top accent strip (no 2-letter monograms!)
   return wrapWithQuickRemove(
-    <button
-      ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
-      {...dragProps}
-      type="button"
-      className={statusClasses}
-      style={
-        {
-          ...(quickRemoveButton ? {} : (dragStyle ?? {})),
-          '--tile-jewel-accent': palette.accent,
-        } as React.CSSProperties
-      }
-      draggable={draggable}
-      onClick={onClick}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      aria-pressed={selected}
-      aria-label={ariaLabel ?? tooltipTitle}
-      title={tooltipTitle}
-      data-item-id={item.id}
-    >
-      <span className="tile-text-accent" aria-hidden="true" />
-      <div className="tile-text-body">
-        <span className="item-tile-name">{item.name}</span>
-        {(scoreLabel || diffLabel || badge) && (
-          <div className="item-tile-chips">
-            {scoreLabel && <span className="chip-score">{scoreLabel}</span>}
-            {diffLabel && <span className={`chip-diff chip-diff-${diffKind}`}>{diffLabel}</span>}
-            {badge === 'WARZONE' && <span className="chip-badge chip-warzone">WAR ZONE</span>}
-            {badge === 'SPLIT' && <span className="chip-badge chip-split">SPLIT</span>}
-            {badge === 'UNANIMOUS' && <span className="chip-badge chip-lock">UNANIMOUS</span>}
-          </div>
-        )}
-      </div>
-    </button>
+    renderTileShell(
+      statusClasses,
+      {
+        ...(quickRemoveButton ? {} : (dragStyle ?? {})),
+        '--tile-jewel-accent': palette.accent,
+      } as React.CSSProperties,
+      <>
+        <span className="tile-text-accent" aria-hidden="true" />
+        {editBadge}
+        <div className="tile-text-body">
+          <span className="item-tile-name">{item.name}</span>
+          {(scoreLabel || diffLabel || badge) && (
+            <div className="item-tile-chips">
+              {scoreLabel && <span className="chip-score">{scoreLabel}</span>}
+              {diffLabel && <span className={`chip-diff chip-diff-${diffKind}`}>{diffLabel}</span>}
+              {badge === 'WARZONE' && <span className="chip-badge chip-warzone">WAR ZONE</span>}
+              {badge === 'SPLIT' && <span className="chip-badge chip-split">SPLIT</span>}
+              {badge === 'UNANIMOUS' && <span className="chip-badge chip-lock">UNANIMOUS</span>}
+            </div>
+          )}
+        </div>
+      </>
+    )
   );
-}
+});

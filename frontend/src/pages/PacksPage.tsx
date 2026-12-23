@@ -1,10 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, Shuffle, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Play, Plus, Search, Shuffle, Users, X } from 'lucide-react';
 import { STARTER_PACKS } from '../../../shared/packs';
-import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
+import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { StarterPack, SuggestionCategory } from '../../../shared/types';
-import { AdSlot } from '../components/AdSlot';
 import { QuickHostModal } from '../components/QuickHostModal';
 import { StarterPackCard } from '../components/StarterPackCard';
 import { CATEGORY_COVER_ART, pickRandomPack } from '../lib/packHints';
@@ -26,10 +25,29 @@ function packMatchesQuery(pack: StarterPack, q: string): boolean {
 
 export function PacksPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawMode = searchParams.get('mode');
+  const mode: 'browse' | 'host' | 'solo' =
+    rawMode === 'host' ? 'host' : rawMode === 'solo' ? 'solo' : 'browse';
+
   const [category, setCategory] = useState<SuggestionCategory | 'All'>('All');
   const [query, setQuery] = useState('');
   const [hostPack, setHostPack] = useState<StarterPack | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const spotlight = useMemo(() => getDailySpotlight(), []);
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title =
+      mode === 'host'
+        ? 'Pick a Pack to Host | Tier Brawl'
+        : mode === 'solo'
+          ? 'Play Solo — Pick a Tier List | Tier Brawl'
+          : 'Packs — Curated Tier List Templates | Tier Brawl';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [mode]);
 
   const q = query.trim().toLowerCase();
   const isFiltering = Boolean(q) || category !== 'All';
@@ -50,14 +68,25 @@ export function PacksPage() {
   }, [queryMatchedPacks]);
 
   const filtered = useMemo(() => {
-    if (category === 'All') return queryMatchedPacks;
-    return queryMatchedPacks.filter((p) => p.category === category);
-  }, [category, queryMatchedPacks]);
+    const base =
+      category === 'All'
+        ? queryMatchedPacks
+        : queryMatchedPacks.filter((p) => p.category === category);
+    // In Solo picker mode with no active filter, float Today's Spotlight first
+    if (mode === 'solo' && category === 'All' && !q) {
+      return [spotlight.pack, ...base.filter((p) => p.id !== spotlight.pack.id)];
+    }
+    return base;
+  }, [category, mode, q, queryMatchedPacks, spotlight.pack]);
 
   const handlePlayRandom = () => {
     const pick = pickRandomPack(filtered.length > 0 ? filtered : STARTER_PACKS);
     if (!pick) return;
-    navigate(`/solo/${pick.slug}`);
+    if (mode === 'host') {
+      setHostPack(pick);
+    } else {
+      navigate(`/solo/${pick.slug}`);
+    }
   };
 
   const resetFilters = () => {
@@ -89,7 +118,13 @@ export function PacksPage() {
   const renderPackGrid = (list: StarterPack[]) => (
     <div className="packs-grid">
       {list.map((pack) => (
-        <StarterPackCard key={pack.id} pack={pack} query={query} onHostPack={setHostPack} />
+        <StarterPackCard
+          key={pack.id}
+          pack={pack}
+          query={query}
+          mode={mode}
+          onHostPack={setHostPack}
+        />
       ))}
     </div>
   );
@@ -100,12 +135,19 @@ export function PacksPage() {
       ? `/create?custom=1&title=${encodeURIComponent(trimmedQuery.slice(0, 90))}`
       : '/create?custom=1';
 
+  const heading =
+    mode === 'host'
+      ? 'Pick a Pack to Host'
+      : mode === 'solo'
+        ? 'Pick a Pack to Rank Solo'
+        : 'Packs';
+
   return (
     <div className="container page-pad page-stack">
       <div className="packs-toolbar">
         <div className="page-head-row packs-head-compact">
           <div className="packs-title-group">
-            <h1 className="page-title">Packs</h1>
+            <h1 className="page-title">{heading}</h1>
             {isFiltering && (
               <p className="mono-dim packs-count-summary" aria-live="polite">
                 {filtered.length} of {STARTER_PACKS.length}
@@ -140,7 +182,7 @@ export function PacksPage() {
 
             <button type="button" className="btn btn-secondary btn-sm" onClick={handlePlayRandom}>
               <Shuffle size={14} aria-hidden="true" />
-              <span>Play Random</span>
+              <span>{mode === 'host' ? 'Random Room' : 'Play Random'}</span>
             </button>
 
             <Link to="/create?custom=1" className="btn btn-secondary btn-sm">
@@ -149,6 +191,27 @@ export function PacksPage() {
             </Link>
           </div>
         </div>
+
+        {mode === 'host' && (
+          <div className="packs-mode-banner is-host" role="note">
+            <Users size={16} aria-hidden="true" />
+            <span>
+              <strong>Host mode:</strong> tap any pack below to launch a live blind war room in one
+              click.
+            </span>
+          </div>
+        )}
+
+        {mode === 'solo' && (
+          <div className="packs-mode-banner is-solo" role="note">
+            <Play size={16} aria-hidden="true" />
+            <span>
+              <strong>Today&apos;s Spotlight:</strong>{' '}
+              <Link to={`/solo/${spotlight.pack.slug}`}>{spotlight.pack.title}</Link> — rank blind
+              vs. the global crowd, then share a 1v1 challenge link.
+            </span>
+          </div>
+        )}
 
         <div className="cat-card-tabs" role="tablist" aria-label="Category filter">
           {PACK_TABS.map((cat, idx) => {
@@ -173,7 +236,18 @@ export function PacksPage() {
                 {cat === 'All' ? (
                   <span className="cat-card-mosaic" aria-hidden="true">
                     {ALL_MOSAIC_ARTS.map((art) => (
-                      <img key={art.url} src={art.url} alt="" loading="eager" decoding="async" />
+                      <img
+                        key={art.url}
+                        src={art.url}
+                        alt=""
+                        width={22}
+                        height={22}
+                        loading="eager"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
                     ))}
                   </span>
                 ) : (
@@ -184,8 +258,13 @@ export function PacksPage() {
                     <img
                       src={CATEGORY_COVER_ART[cat].url}
                       alt=""
+                      width={44}
+                      height={44}
                       loading="eager"
                       decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
                     />
                   </span>
                 )}
@@ -202,35 +281,23 @@ export function PacksPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <>
-          <section className="panel-card empty-state-card packs-empty-state" aria-live="polite">
-            <h2 className="page-title">
-              {trimmedQuery
-                ? `No packs match “${trimmedQuery}”${category !== 'All' ? ` in ${category}` : ''}`
-                : `No packs in ${category}`}
-            </h2>
-            <div className="empty-state-actions">
-              <Link to={customBuilderHref} className="btn btn-primary">
-                {trimmedQuery ? `Build “${trimmedQuery}”` : 'Build Custom Board'}
-              </Link>
-              <button type="button" className="btn btn-secondary" onClick={resetFilters}>
-                Reset Filters
-              </button>
-            </div>
-          </section>
-          <AdSlot variant="leaderboard" placement="packs-mid" />
-        </>
-      ) : filtered.length > 6 ? (
-        <>
-          <section>{renderPackGrid(filtered.slice(0, 6))}</section>
-          <AdSlot variant="leaderboard" placement="packs-mid" />
-          <section>{renderPackGrid(filtered.slice(6))}</section>
-        </>
+        <section className="panel-card empty-state-card packs-empty-state" aria-live="polite">
+          <h2 className="page-title">
+            {trimmedQuery
+              ? `No packs match “${trimmedQuery}”${category !== 'All' ? ` in ${category}` : ''}`
+              : `No packs in ${category}`}
+          </h2>
+          <div className="empty-state-actions">
+            <Link to={customBuilderHref} className="btn btn-primary">
+              {trimmedQuery ? `Build “${trimmedQuery}”` : 'Build Custom Board'}
+            </Link>
+            <button type="button" className="btn btn-secondary" onClick={resetFilters}>
+              Reset Filters
+            </button>
+          </div>
+        </section>
       ) : (
-        <>
-          <section>{renderPackGrid(filtered)}</section>
-          <AdSlot variant="leaderboard" placement="packs-mid" />
-        </>
+        <section>{renderPackGrid(filtered)}</section>
       )}
 
       <QuickHostModal

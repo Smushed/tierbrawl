@@ -24,13 +24,48 @@ const PACK_STATS_COL = 'pack_stats';
 const USERS_COL = 'users';
 const GUEST_LINKS_COL = 'guest_links';
 const DELETIONS_COL = 'deletion_confirmations';
+const GUEST_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface NullableCacheEntry<T> {
   doc: T | null;
 }
 
-function anonVoterHash(key: string): string {
-  return `deleted:${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+function anonVoterHash(): string {
+  return `deleted:${crypto.randomBytes(8).toString('hex')}`;
+}
+
+function isRoomExpired(room: RoomDocument, now = Date.now()): boolean {
+  return typeof room.expiresAt === 'number' && room.expiresAt > 0 && room.expiresAt <= now;
+}
+
+/**
+ * Recompute auditUids strictly from active references remaining on the room document so
+ * evicted reactions or kicked participants never leave unbounded orphan UIDs behind.
+ */
+export function pruneRoomAuditUids(room: RoomDocument): void {
+  const active = new Set<string>();
+  if (room.ownerUid && room.ownerUid !== 'deleted') {
+    active.add(room.ownerUid);
+  }
+  for (const uid of room.memberUids ?? []) {
+    if (uid && uid !== 'deleted') active.add(uid);
+  }
+  for (const p of room.participants ?? []) {
+    if (p.uid && p.uid !== 'deleted') active.add(p.uid);
+  }
+  for (const r of room.reactions ?? []) {
+    if (r.authorKey.startsWith('uid:')) {
+      const u = r.authorKey.slice(4);
+      if (u && u !== 'deleted') active.add(u);
+    }
+  }
+  for (const v of room.fanVotes ?? []) {
+    if (v.voterKey.startsWith('uid:')) {
+      const u = v.voterKey.slice(4);
+      if (u && u !== 'deleted') active.add(u);
+    }
+  }
+  room.auditUids = Array.from(active);
 }
 
 export class FirestoreStore implements DataStore {
@@ -47,6 +82,12 @@ export class FirestoreStore implements DataStore {
   );
   private readonly guestLinkSeen = new LruCache<string, true>(500, 30 * 60_000);
   private readonly publicRoomsCache = new LruCache<string, RoomListItem[]>(4, 60_000);
+
+  // Singleflight in-flight coalescing maps to prevent cold-cache read thundering herds
+  private readonly inflightRooms = new Map<string, Promise<RoomDocument | null>>();
+  private readonly inflightPackStats = new Map<string, Promise<PackCrowdStatsDoc | null>>();
+  private readonly inflightUsers = new Map<string, Promise<StoredUserProfile | null>>();
+  private readonly inflightPublicRooms = new Map<string, Promise<RoomListItem[]>>();
 
   constructor(projectId: string, db?: Firestore) {
     this.db = db ?? getAdminFirestore(projectId);
@@ -67,7 +108,11 @@ export class FirestoreStore implements DataStore {
   }
 
   private toFirestoreRoomPayload(room: RoomDocument): Record<string, unknown> {
-    const payload: Record<string, unknown> = { ...room };
+    pruneRoomAuditUids(room);
+    const payload: Record<string, unknown> = {
+      ...room,
+      lobbyLocked: Boolean(room.lobbyLocked),
+    };
     if (typeof room.expiresAt === 'number' && room.expiresAt > 0) {
       payload.ttlAt = Timestamp.fromMillis(room.expiresAt);
     } else {
@@ -79,12 +124,42 @@ export class FirestoreStore implements DataStore {
   private stripFirestoreMeta(raw: Record<string, unknown>): RoomDocument {
     const copy = { ...raw };
     delete copy.ttlAt;
+    if (typeof copy.lobbyLocked !== 'boolean') {
+      copy.lobbyLocked = false;
+    }
     return copy as unknown as RoomDocument;
+  }
+
+  private async applyPackCrowdIncrement(
+    packId: string,
+    itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }>,
+    fromRoom: boolean
+  ): Promise<void> {
+    if (itemScores.length === 0) return;
+    const packRef = this.db.collection(PACK_STATS_COL).doc(packId);
+    const itemIncrements: Record<string, { scoreSum: FieldValue; voteCount: FieldValue }> = {};
+    for (const delta of itemScores) {
+      itemIncrements[delta.itemId] = {
+        scoreSum: FieldValue.increment(delta.scoreSum),
+        voteCount: FieldValue.increment(delta.voteCount),
+      };
+    }
+    await packRef.set(
+      {
+        packId,
+        roomsCompleted: FieldValue.increment(fromRoom ? 1 : 0),
+        soloCompleted: FieldValue.increment(fromRoom ? 0 : 1),
+        updatedAt: Date.now(),
+        items: itemIncrements,
+      },
+      { merge: true }
+    );
+    this.packStatsCache.delete(packId);
   }
 
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
-    const docData: RoomDocument = { ...room, code };
+    const docData: RoomDocument = { ...room, code, lobbyLocked: Boolean(room.lobbyLocked) };
     const ref = this.db.collection(ROOMS_COL).doc(code);
     await ref.create(this.toFirestoreRoomPayload(docData));
     this.setRoomCacheMonotonic(code, docData);
@@ -95,71 +170,69 @@ export class FirestoreStore implements DataStore {
     const upper = code.toUpperCase();
     const cached = this.roomCache.get(upper);
     if (cached !== undefined) {
+      if (cached.doc && isRoomExpired(cached.doc)) {
+        this.roomCache.set(upper, { doc: null }, 15_000);
+        return null;
+      }
       return cached.doc ? structuredClone(cached.doc) : null;
     }
-    const snap = await this.db.collection(ROOMS_COL).doc(upper).get();
-    if (!snap.exists) {
-      this.setRoomCacheMonotonic(upper, null);
-      return null;
+
+    const existingInflight = this.inflightRooms.get(upper);
+    if (existingInflight) {
+      const result = await existingInflight;
+      return result ? structuredClone(result) : null;
     }
-    const data = this.stripFirestoreMeta(snap.data() as Record<string, unknown>);
-    this.setRoomCacheMonotonic(upper, data);
-    return structuredClone(data);
+
+    const task = (async (): Promise<RoomDocument | null> => {
+      const snap = await this.db.collection(ROOMS_COL).doc(upper).get();
+      if (!snap.exists) {
+        this.setRoomCacheMonotonic(upper, null);
+        return null;
+      }
+      const data = this.stripFirestoreMeta(snap.data() as Record<string, unknown>);
+      if (isRoomExpired(data)) {
+        this.roomCache.set(upper, { doc: null }, 15_000);
+        return null;
+      }
+      this.setRoomCacheMonotonic(upper, data);
+      return data;
+    })();
+
+    this.inflightRooms.set(upper, task);
+    try {
+      const result = await task;
+      return result ? structuredClone(result) : null;
+    } finally {
+      this.inflightRooms.delete(upper);
+    }
   }
 
   async mutateRoom<T = void>(
     code: string,
     updater: (room: RoomDocument) => RoomMutationOutcome<T> | null,
-    options?: MutateRoomOptions
+    _options?: MutateRoomOptions
   ): Promise<{ room: RoomDocument; result: T } | null> {
     const upper = code.toUpperCase();
     const roomRef = this.db.collection(ROOMS_COL).doc(upper);
-    const mayReveal = options?.mayReveal ?? false;
 
+    // Room transaction strictly touches ONLY the room document (never locks hot pack_stats docs!).
     const txOutcome = await this.db.runTransaction(async (tx) => {
       const snap = await tx.get(roomRef);
       if (!snap.exists) return null;
       const current = structuredClone(
         this.stripFirestoreMeta(snap.data() as Record<string, unknown>)
       );
-
-      // Only read pack_stats inside transaction on paths that may actually transition ranking -> revealed
-      const packRef =
-        mayReveal && current.phase === 'ranking' && current.packId && !current.crowdStatsApplied
-          ? this.db.collection(PACK_STATS_COL).doc(current.packId)
-          : null;
-      const packSnap = packRef ? await tx.get(packRef) : null;
+      if (isRoomExpired(current)) return null;
 
       const outcome = updater(current);
       if (!outcome) return null;
 
       tx.set(roomRef, this.toFirestoreRoomPayload(outcome.room));
-
-      let updatedPackStats: PackCrowdStatsDoc | null = null;
-      if (outcome.crowdDelta && outcome.crowdDelta.itemScores.length > 0 && packRef) {
-        const base: PackCrowdStatsDoc = packSnap?.exists
-          ? structuredClone(packSnap.data() as PackCrowdStatsDoc)
-          : {
-              packId: outcome.crowdDelta.packId,
-              roomsCompleted: 0,
-              soloCompleted: 0,
-              updatedAt: Date.now(),
-              items: {},
-            };
-        base.roomsCompleted += 1;
-        base.updatedAt = Date.now();
-        for (const delta of outcome.crowdDelta.itemScores) {
-          const prev = base.items[delta.itemId] ?? { scoreSum: 0, voteCount: 0 };
-          base.items[delta.itemId] = {
-            scoreSum: prev.scoreSum + delta.scoreSum,
-            voteCount: prev.voteCount + delta.voteCount,
-          };
-        }
-        tx.set(packRef, base);
-        updatedPackStats = base;
-      }
-
-      return { room: outcome.room, result: outcome.result, updatedPackStats };
+      return {
+        room: outcome.room,
+        result: outcome.result,
+        crowdDelta: outcome.crowdDelta,
+      };
     });
 
     if (!txOutcome) return null;
@@ -168,10 +241,18 @@ export class FirestoreStore implements DataStore {
     if (txOutcome.room.isPublic && txOutcome.room.phase === 'revealed') {
       this.publicRoomsCache.clear();
     }
-    if (txOutcome.updatedPackStats) {
-      this.packStatsCache.set(txOutcome.updatedPackStats.packId, {
-        doc: structuredClone(txOutcome.updatedPackStats),
-      });
+
+    // Decoupled post-reveal crowd stats aggregation via lock-free FieldValue.increment()
+    if (txOutcome.crowdDelta && txOutcome.crowdDelta.itemScores.length > 0) {
+      try {
+        await this.applyPackCrowdIncrement(
+          txOutcome.crowdDelta.packId,
+          txOutcome.crowdDelta.itemScores,
+          true
+        );
+      } catch {
+        // Never fail a committed room reveal on transient aggregate stats errors
+      }
     }
 
     return {
@@ -199,6 +280,7 @@ export class FirestoreStore implements DataStore {
   }
 
   async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
+    const now = Date.now();
     try {
       const snap = await this.db
         .collection(ROOMS_COL)
@@ -207,11 +289,14 @@ export class FirestoreStore implements DataStore {
         .limit(limit)
         .get();
 
-      return snap.docs.map((doc) => {
-        const data = doc.data() as RoomDocument;
+      const out: RoomListItem[] = [];
+      for (const doc of snap.docs) {
+        const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
+        if (isRoomExpired(data, now)) continue;
         this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
-        return roomToListItem(data, uid);
-      });
+        out.push(roomToListItem(data, uid));
+      }
+      return out;
     } catch {
       // Graceful fallback while composite index finishes building
       const snap = await this.db
@@ -219,11 +304,13 @@ export class FirestoreStore implements DataStore {
         .where('memberUids', 'array-contains', uid)
         .limit(limit)
         .get();
-      const items = snap.docs.map((doc) => {
-        const data = doc.data() as RoomDocument;
+      const items: RoomListItem[] = [];
+      for (const doc of snap.docs) {
+        const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
+        if (isRoomExpired(data, now)) continue;
         this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
-        return roomToListItem(data, uid);
-      });
+        items.push(roomToListItem(data, uid));
+      }
       items.sort((a, b) => b.updatedAt - a.updatedAt);
       return items;
     }
@@ -234,21 +321,46 @@ export class FirestoreStore implements DataStore {
     const cached = this.publicRoomsCache.get(cacheKey);
     if (cached) return structuredClone(cached);
 
-    try {
-      const snap = await this.db
-        .collection(ROOMS_COL)
-        .where('isPublic', '==', true)
-        .where('phase', '==', 'revealed')
-        .orderBy('revealedAt', 'desc')
-        .limit(limit)
-        .get();
+    const existingInflight = this.inflightPublicRooms.get(cacheKey);
+    if (existingInflight) {
+      return structuredClone(await existingInflight);
+    }
 
-      const list = snap.docs.map((doc) => roomToListItem(doc.data() as RoomDocument, null));
-      this.publicRoomsCache.set(cacheKey, structuredClone(list));
-      return list;
-    } catch {
-      // Graceful fallback while composite index finishes initial creation
-      return [];
+    const task = (async (): Promise<RoomListItem[]> => {
+      try {
+        const now = Date.now();
+        // Fetch extra window to account for custom (packId === null) public rooms filtered out
+        const fetchLimit = Math.min(100, Math.max(limit * 3, 20));
+        const snap = await this.db
+          .collection(ROOMS_COL)
+          .where('isPublic', '==', true)
+          .where('phase', '==', 'revealed')
+          .orderBy('revealedAt', 'desc')
+          .limit(fetchLimit)
+          .get();
+
+        const list: RoomListItem[] = [];
+        for (const doc of snap.docs) {
+          const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
+          if (isRoomExpired(data, now)) continue;
+          // Gate public discovery strictly to starter-pack rooms until image moderation exists
+          if (!data.packId) continue;
+          list.push(roomToListItem(data, null));
+          if (list.length >= limit) break;
+        }
+        this.publicRoomsCache.set(cacheKey, structuredClone(list));
+        return list;
+      } catch {
+        // Graceful fallback while composite index finishes initial creation
+        return [];
+      }
+    })();
+
+    this.inflightPublicRooms.set(cacheKey, task);
+    try {
+      return structuredClone(await task);
+    } finally {
+      this.inflightPublicRooms.delete(cacheKey);
     }
   }
 
@@ -257,12 +369,14 @@ export class FirestoreStore implements DataStore {
     const seenKey = `${guestId}:${upper}`;
     if (this.guestLinkSeen.get(seenKey)) return;
 
+    const now = Date.now();
     const ref = this.db.collection(GUEST_LINKS_COL).doc(guestId);
-    // Single merge write using arrayUnion (no read transaction needed!)
+    // Single merge write using arrayUnion + 30d Firestore TTL timestamp (no read transaction needed!)
     await ref.set(
       {
         roomCodes: FieldValue.arrayUnion(upper),
-        updatedAt: Date.now(),
+        updatedAt: now,
+        ttlAt: Timestamp.fromMillis(now + GUEST_LINK_TTL_MS),
       },
       { merge: true }
     );
@@ -332,11 +446,33 @@ export class FirestoreStore implements DataStore {
             claimed = true;
             changed = true;
           } else {
-            if (Object.keys(guestSeat.placements).length === 0) {
-              room.participants.splice(guestSeatIdx, 1);
-            } else {
-              guestSeat.guestId = null;
+            // Merge picks into account seat if empty, then drop duplicate guest seat so no orphaned
+            // un-anonymizable seat remains and 1 account = 1 ballot.
+            if (
+              Object.keys(existingUidSeat.placements).length === 0 &&
+              Object.keys(guestSeat.placements).length > 0
+            ) {
+              existingUidSeat.placements = { ...guestSeat.placements };
+              if (guestSeat.placementOrder) {
+                existingUidSeat.placementOrder = [...guestSeat.placementOrder];
+              }
+              existingUidSeat.lockedIn = guestSeat.lockedIn;
+              existingUidSeat.lockedAt = guestSeat.lockedAt;
+              existingUidSeat.updatedAt = Date.now();
             }
+            if (guestSeat.isHost) {
+              existingUidSeat.isHost = true;
+            }
+            const removedId = guestSeat.id;
+            room.participants.splice(guestSeatIdx, 1);
+            room.fanVotes = room.fanVotes.filter((v) => v.targetParticipantId !== removedId);
+            for (const rx of room.reactions) {
+              if (rx.targetParticipantId === removedId) {
+                rx.targetParticipantId = null;
+              }
+            }
+            if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+            if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
             changed = true;
           }
         }
@@ -393,62 +529,84 @@ export class FirestoreStore implements DataStore {
     const cached = this.packStatsCache.get(packId);
     if (cached !== undefined) return cached.doc ? structuredClone(cached.doc) : null;
 
-    const snap = await this.db.collection(PACK_STATS_COL).doc(packId).get();
-    if (!snap.exists) {
-      // Negative-cache missing pack stats docs so /api/packs costs 0 reads when warm
-      this.packStatsCache.set(packId, { doc: null });
-      return null;
+    const existingInflight = this.inflightPackStats.get(packId);
+    if (existingInflight) {
+      const result = await existingInflight;
+      return result ? structuredClone(result) : null;
     }
-    const data = snap.data() as PackCrowdStatsDoc;
-    this.packStatsCache.set(packId, { doc: structuredClone(data) });
-    return structuredClone(data);
+
+    const task = (async (): Promise<PackCrowdStatsDoc | null> => {
+      const snap = await this.db.collection(PACK_STATS_COL).doc(packId).get();
+      if (!snap.exists) {
+        // Negative-cache missing pack stats docs so /api/packs costs 0 reads when warm
+        this.packStatsCache.set(packId, { doc: null });
+        return null;
+      }
+      const data = snap.data() as PackCrowdStatsDoc;
+      this.packStatsCache.set(packId, { doc: structuredClone(data) });
+      return data;
+    })();
+
+    this.inflightPackStats.set(packId, task);
+    try {
+      const result = await task;
+      return result ? structuredClone(result) : null;
+    } finally {
+      this.inflightPackStats.delete(packId);
+    }
   }
 
   async recordSoloPackSubmission(
     packId: string,
     placements: Record<string, TierKey>
   ): Promise<PackCrowdStatsDoc> {
-    const ref = this.db.collection(PACK_STATS_COL).doc(packId);
-    const updated = await this.db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      const doc: PackCrowdStatsDoc = snap.exists
-        ? structuredClone(snap.data() as PackCrowdStatsDoc)
-        : {
-            packId,
-            roomsCompleted: 0,
-            soloCompleted: 0,
-            updatedAt: Date.now(),
-            items: {},
-          };
-      doc.soloCompleted += 1;
-      doc.updatedAt = Date.now();
-      for (const [itemId, tier] of Object.entries(placements)) {
-        const prev = doc.items[itemId] ?? { scoreSum: 0, voteCount: 0 };
-        doc.items[itemId] = {
-          scoreSum: prev.scoreSum + TIER_WEIGHTS[tier],
-          voteCount: prev.voteCount + 1,
-        };
-      }
-      tx.set(ref, doc);
-      return doc;
-    });
-
-    this.packStatsCache.set(packId, { doc: structuredClone(updated) });
-    return structuredClone(updated);
+    const deltas = Object.entries(placements).map(([itemId, tier]) => ({
+      itemId,
+      scoreSum: TIER_WEIGHTS[tier],
+      voteCount: 1,
+    }));
+    await this.applyPackCrowdIncrement(packId, deltas, false);
+    const updated = await this.getPackCrowdStats(packId);
+    if (updated) return updated;
+    return {
+      packId,
+      roomsCompleted: 0,
+      soloCompleted: 1,
+      updatedAt: Date.now(),
+      items: Object.fromEntries(
+        deltas.map((d) => [d.itemId, { scoreSum: d.scoreSum, voteCount: d.voteCount }])
+      ),
+    };
   }
 
   async getUserProfile(uid: string): Promise<StoredUserProfile | null> {
     const cached = this.userCache.get(uid);
     if (cached !== undefined) return cached.doc ? structuredClone(cached.doc) : null;
 
-    const snap = await this.db.collection(USERS_COL).doc(uid).get();
-    if (!snap.exists) {
-      this.userCache.set(uid, { doc: null });
-      return null;
+    const existingInflight = this.inflightUsers.get(uid);
+    if (existingInflight) {
+      const result = await existingInflight;
+      return result ? structuredClone(result) : null;
     }
-    const data = snap.data() as StoredUserProfile;
-    this.userCache.set(uid, { doc: structuredClone(data) });
-    return structuredClone(data);
+
+    const task = (async (): Promise<StoredUserProfile | null> => {
+      const snap = await this.db.collection(USERS_COL).doc(uid).get();
+      if (!snap.exists) {
+        this.userCache.set(uid, { doc: null });
+        return null;
+      }
+      const data = snap.data() as StoredUserProfile;
+      this.userCache.set(uid, { doc: structuredClone(data) });
+      return data;
+    })();
+
+    this.inflightUsers.set(uid, task);
+    try {
+      const result = await task;
+      return result ? structuredClone(result) : null;
+    } finally {
+      this.inflightUsers.delete(uid);
+    }
   }
 
   async upsertUserProfile(
@@ -457,7 +615,6 @@ export class FirestoreStore implements DataStore {
       displayName?: string;
       email?: string | null;
       providerIds?: string[];
-      doNotSell?: boolean;
     }
   ): Promise<StoredUserProfile> {
     // Fast-path no-op check against cached/existing profile to avoid redundant Firestore write transactions
@@ -465,14 +622,11 @@ export class FirestoreStore implements DataStore {
     const nextDisplay = patch.displayName ?? existing?.displayName ?? 'Player';
     const nextEmail = patch.email !== undefined ? patch.email : (existing?.email ?? null);
     const nextProviders = patch.providerIds ?? existing?.providerIds ?? [];
-    const nextDns =
-      patch.doNotSell !== undefined ? patch.doNotSell : (existing?.doNotSell ?? false);
 
     if (
       existing &&
       existing.displayName === nextDisplay &&
       existing.email === nextEmail &&
-      existing.doNotSell === nextDns &&
       existing.providerIds.join(',') === nextProviders.join(',')
     ) {
       return existing;
@@ -485,7 +639,6 @@ export class FirestoreStore implements DataStore {
       displayName: nextDisplay,
       email: nextEmail,
       providerIds: nextProviders,
-      doNotSell: nextDns,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -503,8 +656,6 @@ export class FirestoreStore implements DataStore {
 
     const uidKey = `uid:${uid}`;
     const guestKey = guestId ? `guest:${guestId}` : null;
-    const uidAnon = anonVoterHash(uidKey);
-    const guestAnon = guestKey ? anonVoterHash(guestKey) : null;
 
     const processedCodes = new Set<string>();
     let roomsAnonymized = 0;
@@ -515,6 +666,9 @@ export class FirestoreStore implements DataStore {
 
       const res = await this.mutateRoom<boolean>(code, (room) => {
         let touched = false;
+        const uidAnon = anonVoterHash();
+        const guestAnon = guestKey ? anonVoterHash() : null;
+
         if (room.ownerUid === uid) {
           room.ownerUid = 'deleted';
           room.hostDisplayName = 'Deleted User';

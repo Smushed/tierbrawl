@@ -19,11 +19,11 @@ export interface TierConfig {
 }
 
 export const DEFAULT_TIER_CONFIGS: TierConfig[] = [
-  { key: 'S', label: 'S', subtitle: 'TOP', color: '#EE342C', textColor: '#FFFFFF' },
+  { key: 'S', label: 'S', subtitle: 'TOP', color: '#C9241D', textColor: '#FFFFFF' },
   { key: 'A', label: 'A', subtitle: 'HIGH', color: '#FF7A1A', textColor: '#0A0A0C' },
   { key: 'B', label: 'B', subtitle: 'MID+', color: '#FFB800', textColor: '#0A0A0C' },
   { key: 'C', label: 'C', subtitle: 'MID', color: '#29C766', textColor: '#0A0A0C' },
-  { key: 'D', label: 'D', subtitle: 'LOW', color: '#2D88FF', textColor: '#FFFFFF' },
+  { key: 'D', label: 'D', subtitle: 'LOW', color: '#2D88FF', textColor: '#0A0A0C' },
   { key: 'F', label: 'F', subtitle: 'TRASH', color: '#525260', textColor: '#F5F5F0' },
 ];
 
@@ -132,6 +132,8 @@ export interface RoomDocument {
   category: string;
   packId: string | null;
   isPublic: boolean;
+  lobbyLocked: boolean;
+  streamerMode?: boolean;
   ownerUid: string | null;
   ownerGuestId?: string | null;
   expiresAt?: number | null;
@@ -152,6 +154,9 @@ export interface RoomDocument {
   revealedAt: number | null;
   crowdStatsApplied: boolean;
   clonedFromCode: string | null;
+  nextRoomCode?: string | null;
+  nextRoomTitle?: string | null;
+  showtimeStage?: number | null;
   version: number;
   participants: ParticipantRecord[];
   reactions: ReactionChirp[];
@@ -234,6 +239,8 @@ export interface RoomPublicResponse {
   category: string;
   packId: string | null;
   isPublic: boolean;
+  lobbyLocked: boolean;
+  streamerMode?: boolean;
   hostDisplayName: string;
   autoRevealWhenAllLocked: boolean;
   autoRevealMinPlayers: number;
@@ -247,6 +254,9 @@ export interface RoomPublicResponse {
   updatedAt: number;
   revealedAt: number | null;
   clonedFromCode: string | null;
+  nextRoomCode?: string | null;
+  nextRoomTitle?: string | null;
+  showtimeStage?: number | null;
   version: number;
   serverNow: number;
   viewer: {
@@ -398,7 +408,7 @@ export type ImageSearchKind = 'all' | 'photo' | 'logo';
 export interface ImageSearchResult {
   title: string;
   url: string;
-  source?: 'pack' | 'wikipedia' | 'commons' | 'openverse' | 'pexels';
+  source?: 'pack' | 'wikipedia' | 'commons' | 'openverse';
   isLogo?: boolean;
 }
 
@@ -409,10 +419,38 @@ export interface ImageSearchResponse {
   total: number;
 }
 
-export interface PrivacyPreferences {
-  doNotSell: boolean;
-  gpcDetected: boolean;
-  commercialSaleEligible: boolean;
+export interface KickParticipantRequest {
+  participantId: string;
+}
+
+export interface LobbyLockRequest {
+  locked: boolean;
+}
+
+export interface RematchRoomRequest {
+  title?: string;
+  timerSeconds?: number;
+  isPublic?: boolean;
+  packId?: string;
+}
+
+export interface ShowtimeUpdateRequest {
+  stage: number | null;
+}
+
+export interface ResolveImageMeta {
+  imageFit?: ImageFitMode;
+  isEditorial?: boolean;
+}
+
+export interface ResolveImagesResponse {
+  images: Record<string, string | null>;
+  meta?: Record<string, ResolveImageMeta>;
+}
+
+export interface DiscordExchangeResponse {
+  customToken: string;
+  nextPath: string;
 }
 
 export interface AppPublicConfig {
@@ -429,12 +467,6 @@ export interface AppPublicConfig {
     google: boolean;
     discord: boolean;
   };
-  adsense: {
-    enabled: boolean;
-    clientId: string | null;
-    leaderboardSlot: string | null;
-    rectangleSlot: string | null;
-  };
 }
 
 export interface UserProfileSummary {
@@ -442,6 +474,5 @@ export interface UserProfileSummary {
   displayName: string;
   email: string | null;
   providerIds: string[];
-  doNotSell: boolean;
   createdAt?: number;
 }

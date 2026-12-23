@@ -5,6 +5,7 @@ import {
   computeCustomSoloVsCrowd,
   computeSoloVsCrowd,
   matchCustomBoardToCatalog,
+  scoreToTier,
 } from '../shared/consensus.js';
 import { PACK_ART_MANIFEST } from '../shared/packArtManifest.js';
 import { getStarterPack, STARTER_PACKS } from '../shared/packs.js';
@@ -234,6 +235,20 @@ test('Unified 30-pack catalog integrity, original IDs, art manifest coverage, an
     }
   }
 
+  // All 30 starter packs must populate ALL 6 crowd tiers (S, A, B, C, D, F)
+  for (const pack of STARTER_PACKS) {
+    const counts = { S: 0, A: 0, B: 0, C: 0, D: 0, F: 0 };
+    for (const item of pack.items) {
+      counts[scoreToTier(item.seedMean)] += 1;
+    }
+    for (const tier of ['S', 'A', 'B', 'C', 'D', 'F'] as const) {
+      assert.ok(
+        counts[tier] >= 1,
+        `Pack ${pack.id} must populate ${tier}-Tier (got ${JSON.stringify(counts)})`
+      );
+    }
+  }
+
   // Daily spotlight rotates across both original and promoted packs over a 90-day window
   const seenSpotlightIds = new Set<string>();
   for (let day = 0; day < 90; day += 1) {
@@ -301,4 +316,96 @@ test('computeCustomSoloVsCrowd matches catalog items by id/name, blends live sta
   ]);
   assert.equal(zeroMatch.matched.length, 0);
   assert.equal(zeroMatch.unmatched.length, 2);
+});
+
+test('Consensus superlatives block 1-item snipers, fix 1-player & 2-player rooms, and use party roast copy', () => {
+  const sixItems: TierItem[] = [
+    { id: 'i1', name: 'In-N-Out Burger' },
+    { id: 'i2', name: 'Chick-fil-A' },
+    { id: 'i3', name: 'Popeyes' },
+    { id: 'i4', name: 'Taco Bell' },
+    { id: 'i5', name: "Wendy's" },
+    { id: 'i6', name: 'Subway' },
+  ];
+
+  // 1. 1-item sniper placing a single F cannot hijack Biggest Hater, Glazer, Hive-Mind, or Wildest Hot Take
+  const sniperReport = computeConsensusReport(sixItems, [
+    {
+      participantId: 'honest-1',
+      displayName: 'Maya',
+      placements: { i1: 'S', i2: 'S', i3: 'A', i4: 'B', i5: 'C', i6: 'F' },
+    },
+    {
+      participantId: 'honest-2',
+      displayName: 'Devon',
+      placements: { i1: 'S', i2: 'A', i3: 'A', i4: 'C', i5: 'D', i6: 'F' },
+    },
+    {
+      participantId: 'honest-3',
+      displayName: 'Priya',
+      placements: { i1: 'A', i2: 'S', i3: 'S', i4: 'S', i5: 'A', i6: 'B' },
+    },
+    {
+      participantId: 'sniper',
+      displayName: 'ChatVoter38',
+      placements: { i1: 'F' },
+    },
+  ]);
+  for (const award of sniperReport.superlatives) {
+    assert.notEqual(
+      award.subjectParticipantId,
+      'sniper',
+      `1-item sniper must not hijack ${award.id}`
+    );
+    assert.doesNotMatch(award.metricLabel, /TIER DRIFT|\d\.\d{2}\s+(TIERS OFF|SPLIT)/i);
+  }
+
+  // 2. 2-player room: no alphabetical Hive-Mind tie-break, and Wildest Hot Take is framed head-to-head
+  const twoPlayerReport = computeConsensusReport(sixItems.slice(0, 4), [
+    {
+      participantId: 'zack',
+      displayName: 'Zack',
+      placements: { i1: 'S', i2: 'A', i3: 'B', i4: 'C' },
+    },
+    {
+      participantId: 'alex',
+      displayName: 'Alex',
+      placements: { i1: 'F', i2: 'A', i3: 'B', i4: 'C' },
+    },
+  ]);
+  const twoById = new Map(twoPlayerReport.superlatives.map((s) => [s.id, s]));
+  assert.equal(
+    twoById.has('hiveMind'),
+    false,
+    'Identical-MAE 2-player tie must not arbitrarily crown Alex alphabetically'
+  );
+  const clash = twoById.get('wildestHotTake');
+  assert.ok(clash);
+  assert.equal(clash.tag, 'HEAD-TO-HEAD CLASH');
+  assert.equal(clash.subjectParticipantId, undefined);
+  assert.match(clash.subjectName, /Zack \(S-Tier\) vs\. Alex \(F-Tier\)/);
+  assert.match(clash.callout, /In-N-Out Burger/);
+  assert.equal(clash.metricLabel, '5 TIERS APART');
+
+  // 3. 1-player room omits contradictory Biggest Hater, Biggest Glazer, and Hive-Mind
+  const soloRoomReport = computeConsensusReport(sixItems.slice(0, 4), [
+    {
+      participantId: 'solo',
+      displayName: 'LonelyHost',
+      placements: { i1: 'S', i2: 'A', i3: 'B', i4: 'F' },
+    },
+  ]);
+  const soloIds = new Set(soloRoomReport.superlatives.map((s) => s.id));
+  assert.equal(soloIds.has('biggestHater'), false);
+  assert.equal(soloIds.has('biggestGlazer'), false);
+  assert.equal(soloIds.has('hiveMind'), false);
+
+  // 4. Low-contrarian solo agreement uses punchy party copy (not "CONSENSUS ARCHITECT")
+  const ff = getStarterPack('fast-food-chains')!;
+  const perfectMatch = computeSoloVsCrowd(ff, {
+    [ff.items[0]!.id]: 'S',
+    [ff.items[1]!.id]: 'S',
+  });
+  assert.notEqual(perfectMatch.agreementLabel, 'CONSENSUS ARCHITECT');
+  assert.ok(['NPC TASTE', 'PLAYED IT SAFE'].includes(perfectMatch.agreementLabel));
 });

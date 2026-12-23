@@ -26,8 +26,12 @@ function makeRoomConflictError(code: string): Error & { code: string } {
   return err;
 }
 
-function anonVoterHash(key: string): string {
-  return `deleted:${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}`;
+function anonVoterHash(): string {
+  return `deleted:${crypto.randomBytes(8).toString('hex')}`;
+}
+
+function isRoomExpired(room: RoomDocument, now = Date.now()): boolean {
+  return typeof room.expiresAt === 'number' && room.expiresAt > 0 && room.expiresAt <= now;
 }
 
 export class MemoryStore implements DataStore {
@@ -39,17 +43,24 @@ export class MemoryStore implements DataStore {
 
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
-    if (this.rooms.has(code)) {
+    const existing = this.rooms.get(code);
+    if (existing && !isRoomExpired(existing)) {
       throw makeRoomConflictError(code);
     }
-    const copy = deepClone({ ...room, code });
+    const copy = deepClone({ ...room, code, lobbyLocked: Boolean(room.lobbyLocked) });
     this.rooms.set(code, copy);
     return deepClone(copy);
   }
 
   async getRoom(code: string): Promise<RoomDocument | null> {
-    const found = this.rooms.get(code.toUpperCase());
-    return found ? deepClone(found) : null;
+    const upper = code.toUpperCase();
+    const found = this.rooms.get(upper);
+    if (!found) return null;
+    if (isRoomExpired(found)) {
+      this.rooms.delete(upper);
+      return null;
+    }
+    return deepClone(found);
   }
 
   async mutateRoom<T = void>(
@@ -60,6 +71,10 @@ export class MemoryStore implements DataStore {
     const upper = code.toUpperCase();
     const existing = this.rooms.get(upper);
     if (!existing) return null;
+    if (isRoomExpired(existing)) {
+      this.rooms.delete(upper);
+      return null;
+    }
 
     const draft = deepClone(existing);
     const outcome = updater(draft);
@@ -87,8 +102,10 @@ export class MemoryStore implements DataStore {
   }
 
   async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
+    const now = Date.now();
     const items: RoomDocument[] = [];
     for (const room of this.rooms.values()) {
+      if (isRoomExpired(room, now)) continue;
       if (room.memberUids.includes(uid) || room.ownerUid === uid) {
         items.push(room);
       }
@@ -98,9 +115,12 @@ export class MemoryStore implements DataStore {
   }
 
   async listPublicRevealedRooms(limit = 20): Promise<RoomListItem[]> {
+    const now = Date.now();
     const items: RoomDocument[] = [];
     for (const room of this.rooms.values()) {
-      if (room.isPublic && room.phase === 'revealed') {
+      if (isRoomExpired(room, now)) continue;
+      // Only surface starter-pack rooms publicly until image moderation exists
+      if (room.isPublic && room.phase === 'revealed' && Boolean(room.packId)) {
         items.push(room);
       }
     }
@@ -145,7 +165,7 @@ export class MemoryStore implements DataStore {
 
     for (const code of codes) {
       const room = this.rooms.get(code);
-      if (!room) continue;
+      if (!room || isRoomExpired(room)) continue;
       let changed = false;
       let roomClaimedHere = false;
 
@@ -176,12 +196,33 @@ export class MemoryStore implements DataStore {
           roomClaimedHere = true;
           changed = true;
         } else {
-          // Account already has a seat; drop redundant empty guest seat or unlink without duplicate vote
-          if (Object.keys(guestSeat.placements).length === 0) {
-            room.participants.splice(guestSeatIdx, 1);
-          } else {
-            guestSeat.guestId = null;
+          // Merge picks into account seat if account seat was empty, then remove duplicate guest seat
+          // so no orphaned un-anonymizable seat remains and 1 account = 1 ballot.
+          if (
+            Object.keys(existingUidSeat.placements).length === 0 &&
+            Object.keys(guestSeat.placements).length > 0
+          ) {
+            existingUidSeat.placements = { ...guestSeat.placements };
+            if (guestSeat.placementOrder) {
+              existingUidSeat.placementOrder = [...guestSeat.placementOrder];
+            }
+            existingUidSeat.lockedIn = guestSeat.lockedIn;
+            existingUidSeat.lockedAt = guestSeat.lockedAt;
+            existingUidSeat.updatedAt = Date.now();
           }
+          if (guestSeat.isHost) {
+            existingUidSeat.isHost = true;
+          }
+          const removedId = guestSeat.id;
+          room.participants.splice(guestSeatIdx, 1);
+          room.fanVotes = room.fanVotes.filter((v) => v.targetParticipantId !== removedId);
+          for (const rx of room.reactions) {
+            if (rx.targetParticipantId === removedId) {
+              rx.targetParticipantId = null;
+            }
+          }
+          if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
+          if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
           changed = true;
         }
       }
@@ -289,20 +330,17 @@ export class MemoryStore implements DataStore {
       displayName?: string;
       email?: string | null;
       providerIds?: string[];
-      doNotSell?: boolean;
     }
   ): Promise<StoredUserProfile> {
     const existing = this.users.get(uid);
     const nextDisplay = patch.displayName ?? existing?.displayName ?? 'Player';
     const nextEmail = patch.email !== undefined ? patch.email : (existing?.email ?? null);
     const nextProviders = patch.providerIds ?? existing?.providerIds ?? [];
-    const nextDns = patch.doNotSell !== undefined ? patch.doNotSell : (existing?.doNotSell ?? false);
 
     if (
       existing &&
       existing.displayName === nextDisplay &&
       existing.email === nextEmail &&
-      existing.doNotSell === nextDns &&
       existing.providerIds.join(',') === nextProviders.join(',')
     ) {
       return deepClone(existing);
@@ -314,7 +352,6 @@ export class MemoryStore implements DataStore {
       displayName: nextDisplay,
       email: nextEmail,
       providerIds: nextProviders,
-      doNotSell: nextDns,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -331,13 +368,14 @@ export class MemoryStore implements DataStore {
 
     const uidKey = `uid:${uid}`;
     const guestKey = guestId ? `guest:${guestId}` : null;
-    const uidAnon = anonVoterHash(uidKey);
-    const guestAnon = guestKey ? anonVoterHash(guestKey) : null;
 
     let roomsAnonymized = 0;
 
     for (const room of this.rooms.values()) {
       let touched = false;
+      const uidAnon = anonVoterHash();
+      const guestAnon = guestKey ? anonVoterHash() : null;
+
       if (room.ownerUid === uid) {
         room.ownerUid = 'deleted';
         room.hostDisplayName = 'Deleted User';

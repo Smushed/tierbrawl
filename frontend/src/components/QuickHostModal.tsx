@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { TIMER_PRESETS } from '../../../shared/types';
-import type { StarterPack, TimerPreset } from '../../../shared/types';
+import { TIER_KEYS, TIMER_PRESETS } from '../../../shared/types';
+import type { BallotPlacements, StarterPack, TierKey, TimerPreset } from '../../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { useNativeDialog } from '../lib/useNativeDialog';
 
 const HOST_NAME_STORAGE_KEY = 'tb_host_name';
+const VALID_TIER_KEY_SET = new Set<string>(TIER_KEYS);
 
 export interface QuickHostModalProps {
   open: boolean;
   pack: StarterPack | null;
+  initialPlacements?: Record<string, string>;
+  initialPlacementOrder?: string[];
   onClose: () => void;
 }
 
@@ -42,23 +45,49 @@ function formatTimerPreset(seconds: TimerPreset): string {
   return `${seconds}s`;
 }
 
-export function QuickHostModal({ open, pack, onClose }: QuickHostModalProps) {
+export function QuickHostModal({
+  open,
+  pack,
+  initialPlacements,
+  initialPlacementOrder,
+  onClose,
+}: QuickHostModalProps) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const isOpen = open && Boolean(pack);
   const dialogRef = useNativeDialog(isOpen, onClose);
 
   const [guestName, setGuestName] = useState<string>(() => readStoredHostName());
-  const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(pack?.defaultTimerSeconds ?? 180);
+  const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(0);
+  const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(true);
+  const [carryPicks, setCarryPicks] = useState(true);
+  const [streamerMode, setStreamerMode] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const validInitialPlacements = useMemo(() => {
+    if (!pack || !initialPlacements) return {} as BallotPlacements;
+    const validIds = new Set(pack.items.map((it) => it.id));
+    const filtered: BallotPlacements = {};
+    for (const [id, tier] of Object.entries(initialPlacements)) {
+      if (validIds.has(id) && VALID_TIER_KEY_SET.has(tier)) {
+        filtered[id] = tier as TierKey;
+      }
+    }
+    return filtered;
+  }, [initialPlacements, pack]);
+
+  const initialPickCount = Object.keys(validInitialPlacements).length;
+
   useEffect(() => {
     if (!isOpen || !pack) return;
-    setTimerSeconds(pack.defaultTimerSeconds ?? 180);
+    setTimerSeconds(0);
+    setAutoRevealWhenAllLocked(true);
+    setCarryPicks(initialPickCount > 0);
+    setStreamerMode(false);
     setError(null);
     setLaunching(false);
-  }, [isOpen, pack]);
+  }, [initialPickCount, isOpen, pack]);
 
   const handleGuestNameChange = (value: string) => {
     const trimmedMax = value.slice(0, 32);
@@ -79,13 +108,26 @@ export function QuickHostModal({ open, pack, onClose }: QuickHostModalProps) {
     setError(null);
 
     try {
-      const res = await api.createRoom({
+      const carryActive = carryPicks && initialPickCount > 0;
+      const validIds = new Set(pack.items.map((it) => it.id));
+      const cleanOrder = carryActive
+        ? (initialPlacementOrder ?? []).filter((id) => validIds.has(id))
+        : undefined;
+
+      const payload: Parameters<typeof api.createRoom>[0] & { streamerMode?: boolean } = {
         title: pack.title,
         description: pack.tagline,
         category: pack.category,
         packId: pack.id,
         hostDisplayName: !isAuthenticated && cleanGuestName ? cleanGuestName : undefined,
         timerSeconds,
+        startTimerImmediately: timerSeconds > 0,
+        autoRevealWhenAllLocked,
+        ...(carryActive ? { hostPlacements: validInitialPlacements } : {}),
+        ...(carryActive && cleanOrder && cleanOrder.length > 0
+          ? { hostPlacementOrder: cleanOrder }
+          : {}),
+        ...(streamerMode ? { streamerMode: true } : {}),
         items: pack.items.map((it) => ({
           id: it.id,
           name: it.name,
@@ -93,9 +135,11 @@ export function QuickHostModal({ open, pack, onClose }: QuickHostModalProps) {
           imageUrl: it.imageUrl,
           imageFit: it.imageFit,
         })),
-      });
+      };
+
+      const res = await api.createRoom(payload);
       onClose();
-      navigate(`/r/${res.room.code}`);
+      navigate(`/r/${res.room.code}`, streamerMode ? { state: { streamerMode: true } } : undefined);
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) {
         setError(err.message);
@@ -141,7 +185,17 @@ export function QuickHostModal({ open, pack, onClose }: QuickHostModalProps) {
                   key={item.id}
                   className={`quick-host-thumb ${item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
                 >
-                  <img src={item.imageUrl} alt="" loading="eager" decoding="async" />
+                  <img
+                    src={item.imageUrl}
+                    alt=""
+                    width={96}
+                    height={96}
+                    loading="eager"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
                 </span>
               ))}
             </div>
@@ -184,7 +238,45 @@ export function QuickHostModal({ open, pack, onClose }: QuickHostModalProps) {
                   );
                 })}
               </div>
+              <p className="field-hint quick-host-timer-hint">
+                {timerSeconds === 0
+                  ? 'No clock — play at your squad’s pace.'
+                  : 'Countdown starts right away when the room opens.'}
+              </p>
             </fieldset>
+
+            <div className="quick-host-options">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={autoRevealWhenAllLocked}
+                  onChange={(e) => setAutoRevealWhenAllLocked(e.target.checked)}
+                />
+                <span>Auto-reveal once everyone locks in</span>
+              </label>
+
+              {initialPickCount > 0 && (
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={carryPicks}
+                    onChange={(e) => setCarryPicks(e.target.checked)}
+                  />
+                  <span>
+                    Bring my ranked picks ({initialPickCount}/{pack.items.length} placed)
+                  </span>
+                </label>
+              )}
+
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={streamerMode}
+                  onChange={(e) => setStreamerMode(e.target.checked)}
+                />
+                <span>Start in Streamer Mode (hide room code)</span>
+              </label>
+            </div>
 
             {error && (
               <p className="quick-host-alert" role="alert">

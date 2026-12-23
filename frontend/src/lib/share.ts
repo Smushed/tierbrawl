@@ -1,3 +1,4 @@
+import { getStarterPack } from '../../../shared/packs';
 import {
   TIER_KEYS,
   type ConsensusReport,
@@ -87,6 +88,69 @@ export async function sharePosterNative(
   } catch {
     return false;
   }
+}
+
+export function stripDiscordMarkdown(text: string): string {
+  return text.replace(/\*\*/g, '');
+}
+
+const VALID_TIER_KEY_SET = new Set<string>(TIER_KEYS);
+
+export function encodeSoloChallenge(
+  packSlug: string,
+  placements: Record<string, TierKey>,
+  challengerName?: string
+): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://tierbrawl.com';
+  const pack = getStarterPack(packSlug);
+  const resolvedSlug = pack?.slug ?? packSlug;
+  const baseUrl = `${origin}/solo/${encodeURIComponent(resolvedSlug)}`;
+  if (!pack) return baseUrl;
+
+  const chars = pack.items.map((item) => {
+    const tier = placements[item.id];
+    return tier && VALID_TIER_KEY_SET.has(tier) ? tier : '-';
+  });
+  const compact = chars.join('').replace(/-+$/, '');
+  if (!compact) return baseUrl;
+
+  const params = new URLSearchParams();
+  params.set('b', compact);
+  const cleanName = challengerName?.trim().slice(0, 32);
+  if (cleanName) {
+    params.set('by', cleanName);
+  }
+  return `${baseUrl}?${params.toString()}`;
+}
+
+export function decodeSoloChallenge(
+  search: string,
+  validItemIds: string[]
+): { challengerName: string; placements: Record<string, TierKey> } | null {
+  if (!search || validItemIds.length === 0) return null;
+  const query = search.includes('?') ? search.slice(search.indexOf('?')) : search;
+  const params = new URLSearchParams(query);
+  const rawBallot = (params.get('b') ?? '').trim().toUpperCase();
+  if (!rawBallot) return null;
+
+  const placements: Record<string, TierKey> = {};
+  const limit = Math.min(rawBallot.length, validItemIds.length);
+  for (let i = 0; i < limit; i += 1) {
+    const ch = rawBallot[i]!;
+    if (VALID_TIER_KEY_SET.has(ch)) {
+      placements[validItemIds[i]!] = ch as TierKey;
+    }
+  }
+  if (Object.keys(placements).length === 0) return null;
+
+  const rawBy = (params.get('by') ?? '').trim().slice(0, 32);
+  return {
+    challengerName: rawBy || 'A Friend',
+    placements,
+  };
 }
 
 export function buildRoomDiscordSummary(

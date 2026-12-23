@@ -2,15 +2,20 @@ import type {
   AppPublicConfig,
   BallotPlacements,
   CatalogSuggestion,
+  DiscordExchangeResponse,
   FanPollCategory,
   GroupSuggestion,
   ImageSearchKind,
   ImageSearchResponse,
+  KickParticipantRequest,
+  LobbyLockRequest,
   PackCrowdStatsDoc,
-  PrivacyPreferences,
   ReactionKind,
+  RematchRoomRequest,
+  ResolveImagesResponse,
   RoomListItem,
   RoomPublicResponse,
+  ShowtimeUpdateRequest,
   SoloCrowdComparison,
   StarterPack,
   TierConfig,
@@ -53,7 +58,6 @@ async function apiFetch<T>(
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
     useEtag?: boolean;
-    doNotSellHeader?: boolean;
     keepalive?: boolean;
   } = {}
 ): Promise<T> {
@@ -65,9 +69,6 @@ async function apiFetch<T>(
 
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
-  }
-  if (options.doNotSellHeader) {
-    headers['X-Do-Not-Sell'] = '1';
   }
 
   const token = await tokenGetter();
@@ -127,7 +128,6 @@ export interface MeResponse {
   authenticated: boolean;
   user: UserProfileSummary | null;
   hasGuestSession: boolean;
-  privacy: PrivacyPreferences;
 }
 
 export interface PacksDiscoveryResponse {
@@ -150,6 +150,7 @@ export interface CreateRoomPayload {
   category?: string;
   packId?: string | null;
   isPublic?: boolean;
+  streamerMode?: boolean;
   hostDisplayName?: string;
   timerSeconds?: number;
   startTimerImmediately?: boolean;
@@ -159,6 +160,8 @@ export interface CreateRoomPayload {
   items: Array<
     Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit' | 'hideLabel'> & { id?: string }
   >;
+  hostPlacements?: BallotPlacements;
+  hostPlacementOrder?: string[];
   clonedFromCode?: string | null;
 }
 
@@ -169,11 +172,10 @@ export const api = {
     apiFetch<{ deleted: boolean; roomsAnonymized: number; confirmationCode: string }>('/api/me', {
       method: 'DELETE',
     }),
-  getPrivacy: () => apiFetch<PrivacyPreferences>('/api/privacy'),
-  updatePrivacy: (doNotSell: boolean) =>
-    apiFetch<PrivacyPreferences>('/api/privacy', {
-      method: 'PUT',
-      body: { doNotSell },
+  exchangeDiscordToken: () =>
+    apiFetch<DiscordExchangeResponse>('/api/auth/discord/exchange', {
+      method: 'POST',
+      body: {},
     }),
   claimGuest: () =>
     apiFetch<{
@@ -212,7 +214,7 @@ export const api = {
       `/api/catalog/suggest?q=${encodeURIComponent(q)}`
     ),
   resolveImages: (queries: string[]) =>
-    apiFetch<{ images: Record<string, string | null> }>('/api/catalog/resolve-images', {
+    apiFetch<ResolveImagesResponse>('/api/catalog/resolve-images', {
       method: 'POST',
       body: { queries },
     }),
@@ -249,6 +251,22 @@ export const api = {
     return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/join`,
       { method: 'POST', body: { displayName } }
+    );
+  },
+  kickParticipant: (code: string, participantId: string) => {
+    clearRoomEtagCache(code);
+    const body: KickParticipantRequest = { participantId };
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/kick`,
+      { method: 'POST', body }
+    );
+  },
+  setLobbyLocked: (code: string, locked: boolean) => {
+    clearRoomEtagCache(code);
+    const body: LobbyLockRequest = { locked };
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/lock-lobby`,
+      { method: 'POST', body }
     );
   },
   saveBallot: (
@@ -325,11 +343,21 @@ export const api = {
       { method: 'POST', body: { category, targetParticipantId } }
     );
   },
-  rematchRoom: (code: string, options?: { title?: string; timerSeconds?: number; isPublic?: boolean }) =>
-    apiFetch<{ room: RoomPublicResponse }>(
+  rematchRoom: (code: string, options?: RematchRoomRequest) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/rematch`,
       { method: 'POST', body: options ?? {} }
-    ),
+    );
+  },
+  setShowtimeStage: (code: string, stage: number | null) => {
+    clearRoomEtagCache(code);
+    const body: ShowtimeUpdateRequest = { stage };
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/showtime`,
+      { method: 'POST', body }
+    );
+  },
 };
 
 export function sendTelemetry(

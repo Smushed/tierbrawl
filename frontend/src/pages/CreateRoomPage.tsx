@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Shuffle, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeftRight, Shuffle, Upload, X } from 'lucide-react';
 import { matchCustomBoardToCatalog } from '../../../shared/consensus';
 import {
   MAX_GUEST_ROOM_INLINE_IMAGES,
@@ -10,7 +10,6 @@ import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
-  TIER_COLOR_SWATCHES,
   TIMER_PRESETS,
   type BallotPlacements,
   type ImageFitMode,
@@ -20,13 +19,16 @@ import {
   type TierKey,
   type TimerPreset,
 } from '../../../shared/types';
-import { ImageCropModal } from '../components/ImageCropModal';
 import { ItemAutocomplete } from '../components/ItemAutocomplete';
 import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
+import { TierEditModal } from '../components/TierEditModal';
+
+const ImageCropModal = React.lazy(() =>
+  import('../components/ImageCropModal').then((m) => ({ default: m.ImageCropModal }))
+);
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/authContext';
-import { pickContrastInk } from '../lib/color';
 import {
   clearCreateDraft,
   getCachedWikiImages,
@@ -46,8 +48,41 @@ import {
 } from '../lib/imageCompression';
 import { isEditorialPack, pickRandomPack } from '../lib/packHints';
 import { buildCustomSoloPosterInput } from '../lib/posterCanvas';
+import { useNativeDialog } from '../lib/useNativeDialog';
 
 type DraftItem = StoredDraftItem;
+
+interface BuilderSnapshot {
+  templateValue: string;
+  title: string;
+  description: string;
+  category: string;
+  packId: string | null;
+  sourcePackId: string | null;
+  clonedFromCode: string | null;
+  timerSeconds: TimerPreset;
+  startTimerImmediately: boolean;
+  autoRevealWhenAllLocked: boolean;
+  autoRevealMinPlayers: number;
+  isPublic: boolean;
+  tiers: TierConfig[];
+  items: DraftItem[];
+  placements: BallotPlacements;
+  placementOrder: string[];
+  hasUserEdited: boolean;
+  loadedFromDraft: boolean;
+}
+
+type PendingBoardReplace =
+  | { kind: 'pack'; packId: string; packTitle: string }
+  | { kind: 'blank' }
+  | { kind: 'clear' };
+
+interface BuilderToast {
+  text: string;
+  undoSnapshot?: BuilderSnapshot;
+  durationMs: number;
+}
 
 const PENDING_LAUNCH_KEY = 'tb_pending_launch';
 const HOST_NAME_STORAGE_KEY = 'tb_host_name';
@@ -59,6 +94,14 @@ const QUICK_PICK_PACKS = [
   { id: 'greatest-video-games', label: 'Video Games' },
   { id: 'breakfast-foods', label: 'Breakfast' },
 ] as const;
+
+const EDITORIAL_PACK_ART_PREFIXES: readonly string[] = STARTER_PACKS.filter(
+  (p) => p.artStyle === 'editorial'
+).map((p) => `/art/packs/${p.id}/`);
+
+function isEditorialArtUrl(url?: string | null): boolean {
+  return Boolean(url && EDITORIAL_PACK_ART_PREFIXES.some((prefix) => url.startsWith(prefix)));
+}
 
 function readStoredHostName(): string {
   if (typeof window === 'undefined') return '';
@@ -86,6 +129,15 @@ function formatTimerPreset(seconds: TimerPreset): string {
   if (seconds === 0) return 'Untimed';
   if (seconds % 60 === 0) return `${seconds / 60}m`;
   return `${seconds}s`;
+}
+
+function slugItemId(name: string, idx: number): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return `item-${slug || 'entry'}-${idx + 1}`;
 }
 
 function areTiersModified(tiers: readonly TierConfig[] | undefined): boolean {
@@ -141,6 +193,7 @@ export function CreateRoomPage() {
   const { isAuthenticated, openAuthModal } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const carryNoteId = useId();
 
   const [templateValue, setTemplateValue] = useState<string>('custom');
   const [title, setTitle] = useState('');
@@ -155,6 +208,7 @@ export function CreateRoomPage() {
   const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(false);
   const [autoRevealMinPlayers, setAutoRevealMinPlayers] = useState(2);
   const [isPublic, setIsPublic] = useState(false);
+  const [streamerMode, setStreamerMode] = useState(false);
   const [tiers, setTiers] = useState<TierConfig[]>(() => structuredClone(DEFAULT_TIER_CONFIGS));
   const [items, setItems] = useState<DraftItem[]>([]);
   const [placements, setPlacements] = useState<BallotPlacements>({});
@@ -174,13 +228,17 @@ export function CreateRoomPage() {
     pendingSaveRef.current = true;
     setHasUserEdited(true);
     setPendingDraftBanner(null);
+    setTopicPickerOpen(false);
   }, []);
 
-  // Direct-click tier stamp popover state
+  // Direct-click tier stamp modal state
   const [editingTierKey, setEditingTierKey] = useState<TierKey | null>(null);
-  const tierPopoverRef = useRef<HTMLDivElement | null>(null);
 
   // Builder UI states
+  const [topicPickerOpen, setTopicPickerOpen] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<PendingBoardReplace | null>(null);
+  const topicToggleRef = useRef<HTMLButtonElement | null>(null);
+  const replaceDialogRef = useNativeDialog(Boolean(pendingReplace), () => setPendingReplace(null));
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [editingImageIdx, setEditingImageIdx] = useState<number | null>(null);
@@ -190,29 +248,62 @@ export function CreateRoomPage() {
   const dragDepthRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<BuilderToast | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const toastHoverRef = useRef(false);
+  const toastFocusRef = useRef(false);
   const autoLaunchTriggeredRef = useRef(false);
   const resolvingEpochRef = useRef(0);
   const autoPhotosRef = useRef(autoPhotos);
   autoPhotosRef.current = autoPhotos;
 
-  const showToast = useCallback((msg: string) => {
+  const clearToastTimer = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
-    }
-    setToastMsg(msg);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMsg(null);
       toastTimerRef.current = null;
-    }, 2500);
+    }
   }, []);
+
+  const scheduleToastDismiss = useCallback(
+    (durationMs: number) => {
+      clearToastTimer();
+      if (toastHoverRef.current || toastFocusRef.current) return;
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    [clearToastTimer]
+  );
+
+  const dismissToast = useCallback(() => {
+    clearToastTimer();
+    toastHoverRef.current = false;
+    toastFocusRef.current = false;
+    setToast(null);
+  }, [clearToastTimer]);
+
+  const showToast = useCallback(
+    (msg: string, options?: { undoSnapshot?: BuilderSnapshot; durationMs?: number }) => {
+      const durationMs = options?.durationMs ?? (options?.undoSnapshot ? 8000 : 2500);
+      toastHoverRef.current = false;
+      toastFocusRef.current = false;
+      setToast({ text: msg, undoSnapshot: options?.undoSnapshot, durationMs });
+      scheduleToastDismiss(durationMs);
+    },
+    [scheduleToastDismiss]
+  );
+
+  useEffect(() => {
+    const clean = title.trim();
+    document.title = clean ? `${clean} — Builder | Tier Brawl` : 'Create a Tier List | Tier Brawl';
+  }, [title]);
 
   useEffect(() => {
     return () => {
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      clearToastTimer();
     };
-  }, []);
+  }, [clearToastTimer]);
 
   const inlineImageCount = useMemo(
     () => items.filter((it) => Boolean(it.imageUrl?.startsWith('data:image/'))).length,
@@ -220,6 +311,45 @@ export function CreateRoomPage() {
   );
 
   const tiersModified = useMemo(() => areTiersModified(tiers), [tiers]);
+
+  const placedCount = useMemo(() => Object.keys(placements).length, [placements]);
+  const matchedActivePack = useMemo(
+    () => (packId ? getStarterPack(packId) : undefined),
+    [packId]
+  );
+  const isUnmodifiedStockPack = useMemo(
+    () =>
+      Boolean(
+        matchedActivePack &&
+          isUnmodifiedPack(matchedActivePack, items, tiersModified) &&
+          title.trim() === matchedActivePack.title &&
+          placedCount === 0
+      ),
+    [items, matchedActivePack, placedCount, tiersModified, title]
+  );
+  const hasBoardContent = useMemo(
+    () => hasMeaningfulDraftContent({ title, items, tiers }) || placedCount > 0,
+    [items, placedCount, tiers, title]
+  );
+  const hasInvestedWork = hasBoardContent && (hasUserEdited || !isUnmodifiedStockPack);
+
+  const currentBoardSummary = useMemo(() => {
+    const label = title.trim() ? `"${title.trim()}"` : 'your current board';
+    const parts: string[] = [];
+    if (items.length > 0) {
+      parts.push(`${items.length} ${items.length === 1 ? 'item' : 'items'}`);
+    }
+    if (inlineImageCount > 0) {
+      parts.push(`${inlineImageCount} uploaded ${inlineImageCount === 1 ? 'photo' : 'photos'}`);
+    }
+    if (placedCount > 0) {
+      parts.push(`${placedCount} ranked`);
+    }
+    if (tiersModified) {
+      parts.push('custom tiers');
+    }
+    return parts.length > 0 ? `${label} (${parts.join(', ')})` : label;
+  }, [inlineImageCount, items.length, placedCount, tiersModified, title]);
 
   // Stable board items keyed by localId so renaming never breaks placements
   const boardItems = useMemo<TierItem[]>(
@@ -287,33 +417,6 @@ export function CreateRoomPage() {
     });
   }, [boardItems, packId, placementOrder, placements, sourcePackId, tiers, title]);
 
-  // Close direct-click tier popover on Escape or outside click
-  useEffect(() => {
-    if (!editingTierKey) return;
-    const onMouseDown = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (tierPopoverRef.current && target && tierPopoverRef.current.contains(target)) {
-        return;
-      }
-      if (target?.closest('.tier-stamp.is-editable')) {
-        return;
-      }
-      setEditingTierKey(null);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setEditingTierKey(null);
-      }
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [editingTierKey]);
-
   const hydrateMissingPhotos = useCallback((targetItems: DraftItem[]) => {
     const missing = targetItems.filter((it) => !it.imageUrl);
     if (missing.length === 0) return;
@@ -321,9 +424,16 @@ export function CreateRoomPage() {
     const cached = getCachedWikiImages(missing.map((m) => m.name));
     if (Object.keys(cached).length > 0) {
       setItems((prev) =>
-        prev.map((it) =>
-          it.imageUrl ? it : cached[it.name] ? { ...it, imageUrl: cached[it.name] } : it
-        )
+        prev.map((it) => {
+          if (it.imageUrl) return it;
+          const found = cached[it.name];
+          if (!found) return it;
+          return {
+            ...it,
+            imageUrl: found,
+            ...(isEditorialArtUrl(found) ? { hideLabel: true } : {}),
+          };
+        })
       );
     }
 
@@ -340,7 +450,15 @@ export function CreateRoomPage() {
           prev.map((it) => {
             if (it.imageUrl) return it;
             const found = res.images[it.name];
-            return found ? { ...it, imageUrl: found } : it;
+            if (!found) return it;
+            const meta = res.meta?.[it.name];
+            const editorial = Boolean(meta?.isEditorial || isEditorialArtUrl(found));
+            return {
+              ...it,
+              imageUrl: found,
+              ...(meta?.imageFit ? { imageFit: meta.imageFit } : {}),
+              ...(editorial ? { hideLabel: true } : {}),
+            };
           })
         );
       })
@@ -509,13 +627,142 @@ export function CreateRoomPage() {
     return Promise.resolve();
   }, []);
 
+  const captureBoardSnapshot = useCallback(
+    (): BuilderSnapshot => ({
+      templateValue,
+      title,
+      description,
+      category,
+      packId,
+      sourcePackId,
+      clonedFromCode,
+      timerSeconds,
+      startTimerImmediately,
+      autoRevealWhenAllLocked,
+      autoRevealMinPlayers,
+      isPublic,
+      tiers: structuredClone(tiers),
+      items: items.map((it) => ({ ...it })),
+      placements: { ...placements },
+      placementOrder: [...placementOrder],
+      hasUserEdited: hasUserEditedRef.current,
+      loadedFromDraft: loadedFromDraftRef.current,
+    }),
+    [
+      autoRevealMinPlayers,
+      autoRevealWhenAllLocked,
+      category,
+      clonedFromCode,
+      description,
+      isPublic,
+      items,
+      packId,
+      placementOrder,
+      placements,
+      sourcePackId,
+      startTimerImmediately,
+      templateValue,
+      tiers,
+      timerSeconds,
+      title,
+    ]
+  );
+
+  const restoreBoardSnapshot = useCallback((snap: BuilderSnapshot) => {
+    setTemplateValue(snap.templateValue);
+    setTitle(snap.title);
+    setDescription(snap.description);
+    setCategory(snap.category);
+    setPackId(snap.packId);
+    setSourcePackId(snap.sourcePackId);
+    setClonedFromCode(snap.clonedFromCode);
+    setTimerSeconds(snap.timerSeconds);
+    setStartTimerImmediately(snap.startTimerImmediately);
+    setAutoRevealWhenAllLocked(snap.autoRevealWhenAllLocked);
+    setAutoRevealMinPlayers(snap.autoRevealMinPlayers);
+    setIsPublic(snap.isPublic);
+    setTiers(structuredClone(snap.tiers));
+    setItems(snap.items.map((it) => ({ ...it })));
+    setPlacements({ ...snap.placements });
+    setPlacementOrder([...snap.placementOrder]);
+    setEditingImageIdx(null);
+    setEditingTierKey(null);
+    setTopicPickerOpen(false);
+    setError(null);
+    loadedFromDraftRef.current = snap.loadedFromDraft;
+    hasUserEditedRef.current = snap.hasUserEdited;
+    pendingSaveRef.current = snap.hasUserEdited;
+    setHasUserEdited(snap.hasUserEdited);
+  }, []);
+
+  const executeBoardReplace = useCallback(
+    (action: PendingBoardReplace, withUndo: boolean) => {
+      const snapshot = withUndo ? captureBoardSnapshot() : undefined;
+      setTopicPickerOpen(false);
+      if (action.kind === 'pack') {
+        loadPack(action.packId, { silent: true });
+        showToast(
+          withUndo ? `Switched to ${action.packTitle}` : `Loaded ${action.packTitle}`,
+          withUndo ? { undoSnapshot: snapshot, durationMs: 8000 } : undefined
+        );
+        return;
+      }
+      if (action.kind === 'blank') {
+        loadBlankCanvas();
+        if (withUndo) {
+          showToast('Started blank board', { undoSnapshot: snapshot, durationMs: 8000 });
+        }
+        return;
+      }
+      const clearedCount = items.length;
+      setItems([]);
+      setDescription('');
+      setPlacements({});
+      setPlacementOrder([]);
+      setPackId(null);
+      setSourcePackId(null);
+      setTemplateValue('custom');
+      setEditingImageIdx(null);
+      setError(null);
+      markDirty();
+      showToast(`Cleared ${clearedCount} ${clearedCount === 1 ? 'item' : 'items'}`, {
+        undoSnapshot: snapshot,
+        durationMs: 8000,
+      });
+    },
+    [captureBoardSnapshot, items.length, loadBlankCanvas, loadPack, markDirty, showToast]
+  );
+
+  const requestBoardReplace = useCallback(
+    (action: PendingBoardReplace) => {
+      if (action.kind === 'blank' && !hasBoardContent) return;
+      if (
+        action.kind === 'pack' &&
+        !hasInvestedWork &&
+        templateValue === `pack:${action.packId}`
+      ) {
+        return;
+      }
+      if (hasInvestedWork) {
+        setPendingReplace(action);
+        return;
+      }
+      executeBoardReplace(action, action.kind === 'clear');
+    },
+    [executeBoardReplace, hasBoardContent, hasInvestedWork, templateValue]
+  );
+
   const handleUnifiedTemplateChange = (value: string) => {
     if (value === 'custom') {
-      loadBlankCanvas();
+      requestBoardReplace({ kind: 'blank' });
       return;
     }
     if (value.startsWith('pack:')) {
-      loadPack(value.slice(5));
+      const targetId = value.slice(5);
+      const pack = getStarterPack(targetId);
+      if (pack) {
+        requestBoardReplace({ kind: 'pack', packId: pack.id, packTitle: pack.title });
+      }
     }
   };
 
@@ -540,6 +787,8 @@ export function CreateRoomPage() {
     loadedFromDraftRef.current = false;
     setHasUserEdited(false);
     setPendingDraftBanner(null);
+    setTopicPickerOpen(false);
+    setPendingReplace(null);
 
     if (!hasPendingLaunch && paramResume !== '1' && !paramClone) {
       if (paramCustom === '1') {
@@ -807,7 +1056,14 @@ export function CreateRoomPage() {
   // Silent global clipboard paste handler (images OR multi-line text list outside inputs)
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (editingImageIdx !== null || shareOpen) return;
+      if (
+        editingImageIdx !== null ||
+        editingTierKey !== null ||
+        shareOpen ||
+        pendingReplace !== null
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isFormField =
         target &&
@@ -869,7 +1125,17 @@ export function CreateRoomPage() {
 
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [editingImageIdx, hydrateMissingPhotos, ingestImageFiles, items, markDirty, shareOpen, showToast]);
+  }, [
+    editingImageIdx,
+    editingTierKey,
+    hydrateMissingPhotos,
+    ingestImageFiles,
+    items,
+    markDirty,
+    pendingReplace,
+    shareOpen,
+    showToast,
+  ]);
 
   // Whole-page OS file drag-and-drop overlay handlers (does not conflict with @dnd-kit pointer events)
   const handlePageDragEnter = (e: React.DragEvent) => {
@@ -927,6 +1193,7 @@ export function CreateRoomPage() {
       subtitle: entry.subtitle,
       imageUrl: entry.imageUrl,
       imageFit: entry.imageFit,
+      ...(isEditorialArtUrl(entry.imageUrl) ? { hideLabel: true } : {}),
     };
     const next = [...items, newItem];
     setItems(next);
@@ -972,7 +1239,9 @@ export function CreateRoomPage() {
 
   const handleSurpriseTopic = () => {
     const pick = pickRandomPack(STARTER_PACKS, sourcePackId);
-    if (pick) loadPack(pick.id);
+    if (pick) {
+      requestBoardReplace({ kind: 'pack', packId: pick.id, packTitle: pick.title });
+    }
   };
 
   const launchRoomNow = useCallback(async () => {
@@ -1016,18 +1285,41 @@ export function CreateRoomPage() {
 
     setSubmitting(true);
     try {
+      const seenItemIds = new Set<string>();
+      const localToPayloadId = new Map<string, string>();
       const payloadItems: Array<
         Pick<TierItem, 'name' | 'subtitle' | 'imageUrl' | 'imageFit' | 'hideLabel'> & {
           id?: string;
         }
-      > = items.map((it) => ({
-        ...(it.id ? { id: it.id } : {}),
-        name: it.name.trim() || 'Item',
-        ...(it.subtitle ? { subtitle: it.subtitle } : {}),
-        ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
-        ...(it.imageFit ? { imageFit: it.imageFit } : {}),
-        ...(it.hideLabel ? { hideLabel: true } : {}),
-      }));
+      > = items.map((it, idx) => {
+        const cleanName = it.name.trim() || 'Item';
+        let resolvedId = (it.id?.trim() || slugItemId(cleanName, idx)).slice(0, 80);
+        let suffix = 2;
+        while (seenItemIds.has(resolvedId)) {
+          const tag = `-${suffix}`;
+          resolvedId = `${resolvedId.slice(0, 80 - tag.length)}${tag}`;
+          suffix += 1;
+        }
+        seenItemIds.add(resolvedId);
+        localToPayloadId.set(it.localId, resolvedId);
+        return {
+          id: resolvedId,
+          name: cleanName,
+          ...(it.subtitle ? { subtitle: it.subtitle } : {}),
+          ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
+          ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+          ...(it.hideLabel ? { hideLabel: true } : {}),
+        };
+      });
+
+      const hostPlacements: BallotPlacements = {};
+      for (const [localId, tier] of Object.entries(placements)) {
+        const mappedId = localToPayloadId.get(localId);
+        if (mappedId) hostPlacements[mappedId] = tier;
+      }
+      const hostPlacementOrder = placementOrder
+        .map((localId) => localToPayloadId.get(localId))
+        .filter((id): id is string => Boolean(id && hostPlacements[id]));
 
       const resolvedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
       const effectivePackId =
@@ -1044,6 +1336,7 @@ export function CreateRoomPage() {
         category: category.trim() || 'Custom',
         packId: effectivePackId,
         isPublic: isAuthenticated ? isPublic : false,
+        ...(streamerMode ? { streamerMode: true } : {}),
         hostDisplayName: isAuthenticated ? undefined : cleanGuestName || undefined,
         timerSeconds,
         startTimerImmediately,
@@ -1051,6 +1344,12 @@ export function CreateRoomPage() {
         autoRevealMinPlayers: clampedMinPlayers,
         tiers,
         items: payloadItems,
+        ...(Object.keys(hostPlacements).length > 0
+          ? {
+              hostPlacements,
+              ...(hostPlacementOrder.length > 0 ? { hostPlacementOrder } : {}),
+            }
+          : {}),
         clonedFromCode,
       });
 
@@ -1063,7 +1362,7 @@ export function CreateRoomPage() {
       if (shouldClearDraft) {
         await clearCreateDraft();
       }
-      navigate(`/r/${room.code}`);
+      navigate(`/r/${room.code}`, streamerMode ? { state: { streamerMode: true } } : undefined);
     } catch (err) {
       window.sessionStorage.removeItem(PENDING_LAUNCH_KEY);
       if (err instanceof ApiError && err.status === 401) {
@@ -1109,6 +1408,7 @@ export function CreateRoomPage() {
     placements,
     sourcePackId,
     startTimerImmediately,
+    streamerMode,
     tiers,
     tiersModified,
     timerSeconds,
@@ -1210,187 +1510,133 @@ export function CreateRoomPage() {
   const activeTierIdx = editingTierKey ? tiers.findIndex((t) => t.key === editingTierKey) : -1;
   const timerLabel = formatTimerPreset(timerSeconds);
 
-  const templatePickerStrip = (
-    <div className="builder-template-strip" role="group" aria-label="Starter templates">
-      <button
-        type="button"
-        className={`builder-template-btn ${
-          templateValue === 'custom' && items.length === 0 ? 'is-active' : ''
-        }`}
-        aria-pressed={templateValue === 'custom' && items.length === 0}
-        onClick={() => loadBlankCanvas()}
-      >
-        {items.length > 0 ? 'Start Blank' : 'Blank'}
-      </button>
+  const showExpandedTopicBar = !hasInvestedWork || topicPickerOpen;
 
-      {QUICK_PICK_PACKS.map((qp) => {
-        const active = templateValue === `pack:${qp.id}`;
-        return (
+  const topicBar = (
+    <div
+      className={`builder-topic-bar ${showExpandedTopicBar ? 'is-expanded' : 'is-collapsed'}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && hasInvestedWork && topicPickerOpen && !pendingReplace) {
+          e.stopPropagation();
+          setTopicPickerOpen(false);
+          window.requestAnimationFrame(() => topicToggleRef.current?.focus());
+        }
+      }}
+    >
+      {showExpandedTopicBar ? (
+        <div
+          className="builder-template-strip"
+          role="group"
+          aria-label={hasInvestedWork ? 'Switch topic' : 'Starter templates'}
+        >
+          <span className="builder-topic-label">
+            {hasInvestedWork ? 'Switch topic' : 'Start from'}
+          </span>
+
           <button
-            key={qp.id}
             type="button"
-            className={`builder-template-btn ${active ? 'is-active' : ''}`}
-            aria-pressed={active}
-            onClick={() => loadPack(qp.id)}
+            className={`builder-template-btn ${
+              templateValue === 'custom' && items.length === 0 ? 'is-active' : ''
+            }`}
+            aria-pressed={templateValue === 'custom' && items.length === 0}
+            onClick={() => requestBoardReplace({ kind: 'blank' })}
           >
-            {qp.label}
+            {items.length > 0 ? 'Start Blank' : 'Blank'}
           </button>
-        );
-      })}
 
-      <select
-        className="builder-pack-select"
-        aria-label="Choose a starter pack"
-        value={templateValue.startsWith('pack:') ? templateValue : ''}
-        onChange={(e) => {
-          if (e.target.value) handleUnifiedTemplateChange(e.target.value);
-        }}
-      >
-        <option value="" disabled>
-          All {STARTER_PACKS.length} Packs
-        </option>
-        {packsByCategory.map((group) => (
-          <optgroup key={group.category} label={group.category}>
-            {group.packs.map((p) => (
-              <option key={p.id} value={`pack:${p.id}`}>
-                {p.title} ({p.items.length})
-              </option>
+          {QUICK_PICK_PACKS.map((qp) => {
+            const active = !hasInvestedWork && templateValue === `pack:${qp.id}`;
+            return (
+              <button
+                key={qp.id}
+                type="button"
+                className={`builder-template-btn ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => {
+                  const pack = getStarterPack(qp.id);
+                  requestBoardReplace({
+                    kind: 'pack',
+                    packId: qp.id,
+                    packTitle: pack?.title ?? qp.label,
+                  });
+                }}
+              >
+                {qp.label}
+              </button>
+            );
+          })}
+
+          <select
+            className="builder-pack-select"
+            aria-label="Choose a starter pack"
+            value={!hasInvestedWork && templateValue.startsWith('pack:') ? templateValue : ''}
+            onChange={(e) => {
+              if (e.target.value) handleUnifiedTemplateChange(e.target.value);
+            }}
+          >
+            <option value="" disabled>
+              All {STARTER_PACKS.length} Packs
+            </option>
+            {packsByCategory.map((group) => (
+              <optgroup key={group.category} label={group.category}>
+                {group.packs.map((p) => (
+                  <option key={p.id} value={`pack:${p.id}`}>
+                    {p.title} ({p.items.length})
+                  </option>
+                ))}
+              </optgroup>
             ))}
-          </optgroup>
-        ))}
-      </select>
+          </select>
 
-      <button
-        type="button"
-        className="btn btn-ghost btn-icon builder-shuffle-btn"
-        title="Random pack"
-        aria-label="Random pack"
-        onClick={handleSurpriseTopic}
-      >
-        <Shuffle size={15} aria-hidden="true" />
-      </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon builder-shuffle-btn"
+            title="Random pack"
+            aria-label="Random pack"
+            onClick={handleSurpriseTopic}
+          >
+            <Shuffle size={15} aria-hidden="true" />
+          </button>
+
+          {hasInvestedWork && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon builder-topic-close"
+              aria-label="Hide topic switcher"
+              title="Close"
+              onClick={() => {
+                setTopicPickerOpen(false);
+                window.requestAnimationFrame(() => topicToggleRef.current?.focus());
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          ref={topicToggleRef}
+          type="button"
+          className="builder-topic-toggle"
+          aria-expanded={false}
+          onClick={() => setTopicPickerOpen(true)}
+        >
+          <ArrowLeftRight size={13} aria-hidden="true" />
+          <span>Switch topic</span>
+        </button>
+      )}
     </div>
   );
 
-  const renderSelectedItemBar = (selectedBoardItem: TierItem) => {
-    const idx = itemIndexByLocalId.get(selectedBoardItem.id);
-    if (idx === undefined) return null;
-    const draft = items[idx];
-    if (!draft) return null;
-
-    const isContain = draft.imageFit === 'contain';
-    return (
-      <div className="builder-selected-bar" role="region" aria-label="Selected contender controls">
-        <input
-          type="text"
-          className="builder-inline-rename"
-          maxLength={80}
-          value={draft.hideLabel ? '' : draft.name}
-          placeholder="Add label (optional)…"
-          aria-label="Selected contender label"
-          onChange={(e) => {
-            const raw = e.target.value.replace(/[\r\n]+/g, ' ');
-            const hasText = raw.trim().length > 0;
-            setItems((prev) =>
-              prev.map((row, i) => {
-                if (i !== idx) return row;
-                if (hasText) {
-                  return {
-                    ...row,
-                    id: undefined,
-                    name: raw,
-                    hideLabel: false,
-                  };
-                }
-                if (row.imageUrl) {
-                  return {
-                    ...row,
-                    id: undefined,
-                    name: `Photo ${idx + 1}`,
-                    hideLabel: true,
-                  };
-                }
-                return {
-                  ...row,
-                  id: undefined,
-                  name: '',
-                  hideLabel: false,
-                };
-              })
-            );
-            setPackId(null);
-            markDirty();
-          }}
-          onBlur={() => {
-            setItems((prev) =>
-              prev.map((row, i) => {
-                if (i !== idx) return row;
-                if (!row.imageUrl && !row.name.trim()) {
-                  return { ...row, name: `Contender ${idx + 1}` };
-                }
-                return row;
-              })
-            );
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === 'Escape') {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
-        />
-
-        {draft.imageUrl && (
-          <div className="mini-seg builder-fit-toggle" role="group" aria-label="Tile framing">
-            <button
-              type="button"
-              aria-pressed={!isContain}
-              className={`mini-seg-btn ${!isContain ? 'is-active' : ''}`}
-              onClick={() => {
-                setItems((prev) =>
-                  prev.map((row, i) => (i === idx ? { ...row, imageFit: 'cover' } : row))
-                );
-                markDirty();
-              }}
-            >
-              Fill
-            </button>
-            <button
-              type="button"
-              aria-pressed={isContain}
-              className={`mini-seg-btn ${isContain ? 'is-active' : ''}`}
-              onClick={() => {
-                setItems((prev) =>
-                  prev.map((row, i) => (i === idx ? { ...row, imageFit: 'contain' } : row))
-                );
-                markDirty();
-              }}
-            >
-              Logo Fit
-            </button>
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="btn btn-secondary btn-xs"
-          onClick={() => setEditingImageIdx(idx)}
-        >
-          Swap Art
-        </button>
-
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon builder-selected-remove"
-          onClick={() => removeItemByLocalId(draft.localId)}
-          aria-label={`Remove ${draft.name}`}
-          title={`Remove ${draft.name}`}
-        >
-          <Trash2 size={14} aria-hidden="true" />
-        </button>
-      </div>
-    );
-  };
+  const openEditorForLocalId = useCallback(
+    (localId: string) => {
+      const idx = itemIndexByLocalId.get(localId);
+      if (idx !== undefined) {
+        setEditingImageIdx(idx);
+      }
+    },
+    [itemIndexByLocalId]
+  );
 
   const ingestZone = (
     <div className="builder-ingest-zone">
@@ -1432,18 +1678,7 @@ export function CreateRoomPage() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setItems([]);
-              setDescription('');
-              setPlacements({});
-              setPlacementOrder([]);
-              setPackId(null);
-              setSourcePackId(null);
-              setTemplateValue('custom');
-              setEditingImageIdx(null);
-              setError(null);
-              markDirty();
-            }}
+            onClick={() => requestBoardReplace({ kind: 'clear' })}
           >
             Clear
           </button>
@@ -1488,7 +1723,19 @@ export function CreateRoomPage() {
       onDragLeave={handlePageDragLeave}
       onDrop={handlePageDrop}
     >
-      <h1 className="sr-only">Build a Tier List</h1>
+      <h1
+        style={{
+          fontFamily: 'var(--font-mono)',
+          fontSize: '0.76rem',
+          fontWeight: 700,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          color: 'var(--ink-muted)',
+          margin: '0 0 0.35rem',
+        }}
+      >
+        Build a Tier List
+      </h1>
 
       {isDragHovering && (
         <div className="page-drop-overlay" aria-live="polite">
@@ -1564,6 +1811,7 @@ export function CreateRoomPage() {
             type="button"
             className="btn btn-primary btn-sm"
             disabled={items.length < 4 || submitting}
+            aria-describedby={items.length > 0 && placedCount > 0 ? carryNoteId : undefined}
             onClick={() => void launchRoomNow()}
           >
             {submitting ? 'Launching…' : 'Launch Room'}
@@ -1620,6 +1868,7 @@ export function CreateRoomPage() {
           <span className="builder-options-label">Room &amp; Tier Options</span>
           <span className="builder-options-status mono-dim">
             {timerLabel} · {autoRevealWhenAllLocked ? 'Auto-reveal' : 'Manual reveal'}
+            {streamerMode ? ' · Streamer' : ''}
             {tiersModified ? ' · Custom tiers' : ''}
           </span>
         </summary>
@@ -1733,6 +1982,18 @@ export function CreateRoomPage() {
               )}
             </div>
 
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={streamerMode}
+                onChange={(e) => {
+                  setStreamerMode(e.target.checked);
+                  markDirty();
+                }}
+              />
+              <span>Launch in Streamer Mode (hide room code)</span>
+            </label>
+
             {isAuthenticated && (
               <label className="checkbox-row">
                 <input
@@ -1769,136 +2030,8 @@ export function CreateRoomPage() {
         </p>
       )}
 
-      {/* Live Interactive S–F Board + Anchored Inline Tier Stamp Popover */}
+      {/* Live Interactive S–F Board */}
       <div className="builder-board-stage">
-        {activeTierObj && activeTierIdx >= 0 && (
-          <div
-            ref={tierPopoverRef}
-            className="tier-edit-popover"
-            role="region"
-            aria-label={`Edit ${activeTierObj.key} tier`}
-            data-editing-tier={activeTierObj.key}
-          >
-            <div className="tier-edit-popover-head">
-              <span className="tier-edit-popover-title">
-                <span
-                  className="tier-edit-swatch-dot"
-                  style={{ backgroundColor: activeTierObj.color }}
-                  aria-hidden="true"
-                />
-                Editing {activeTierObj.key}-Tier
-              </span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                onClick={() => setEditingTierKey(null)}
-                aria-label="Close tier editor"
-              >
-                <X size={15} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="tier-edit-fields">
-              <label className="field">
-                <span>Label</span>
-                <input
-                  type="text"
-                  maxLength={12}
-                  value={activeTierObj.label}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setTiers((prev) =>
-                      prev.map((row, i) => (i === activeTierIdx ? { ...row, label: val } : row))
-                    );
-                    markDirty();
-                  }}
-                />
-              </label>
-
-              <label className="field">
-                <span>Subtitle</span>
-                <input
-                  type="text"
-                  maxLength={18}
-                  value={activeTierObj.subtitle}
-                  placeholder="e.g. TOP"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setTiers((prev) =>
-                      prev.map((row, i) => (i === activeTierIdx ? { ...row, subtitle: val } : row))
-                    );
-                    markDirty();
-                  }}
-                />
-              </label>
-            </div>
-
-            <div className="tier-edit-colors">
-              <span className="mono-dim">Color</span>
-              <div className="color-swatches-mini">
-                {TIER_COLOR_SWATCHES.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    className={`swatch-dot ${
-                      activeTierObj.color.toUpperCase() === hex.toUpperCase() ? 'is-selected' : ''
-                    }`}
-                    style={{ backgroundColor: hex }}
-                    aria-label={`Set ${activeTierObj.key} tier color to ${hex}`}
-                    onClick={() => {
-                      setTiers((prev) =>
-                        prev.map((row, i) =>
-                          i === activeTierIdx
-                            ? { ...row, color: hex, textColor: pickContrastInk(hex) }
-                            : row
-                        )
-                      );
-                      markDirty();
-                    }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  value={activeTierObj.color}
-                  aria-label={`Custom color for ${activeTierObj.key} tier`}
-                  onChange={(e) => {
-                    const hex = e.target.value;
-                    setTiers((prev) =>
-                      prev.map((row, i) =>
-                        i === activeTierIdx
-                          ? { ...row, color: hex, textColor: pickContrastInk(hex) }
-                          : row
-                      )
-                    );
-                    markDirty();
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="tier-edit-popover-foot">
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => {
-                  setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
-                  setEditingTierKey(null);
-                  markDirty();
-                }}
-              >
-                Reset Tiers
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-xs"
-                onClick={() => setEditingTierKey(null)}
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        )}
-
         <TierBoardRanking
           items={boardItems}
           tiers={tiers}
@@ -1915,22 +2048,156 @@ export function CreateRoomPage() {
           allowEmptyBoard={true}
           hideMobileDock={true}
           editorialArt={isEditorialPack(packId)}
-          onClickTierStamp={(tierKey) =>
-            setEditingTierKey((prev) => (prev === tierKey ? null : tierKey))
-          }
+          onClickTierStamp={(tierKey) => setEditingTierKey(tierKey)}
           onRemoveItem={removeItemByLocalId}
-          unrankedHeaderSlot={templatePickerStrip}
-          selectedItemActions={renderSelectedItemBar}
+          onEditItem={openEditorForLocalId}
+          actionSlot={
+            <span
+              id={carryNoteId}
+              className={`builder-carry-note ${placedCount > 0 ? 'is-active' : ''}`}
+              role="note"
+              data-builder-carry-note
+            >
+              {placedCount > 0
+                ? `${placedCount} ${placedCount === 1 ? 'pick carries' : 'picks carry'} into the room`
+                : 'Picks carry into the room'}
+            </span>
+          }
+          beforeUnrankedSlot={topicBar}
           unrankedFooterSlot={ingestZone}
         />
       </div>
 
-      {/* Ephemeral auto-clearing feedback toast (2.5s) */}
-      {toastMsg && (
-        <div className="builder-toast" role="status" aria-live="polite">
-          {toastMsg}
+      {/* Persistent live region for crisp screen-reader toast announcements */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {toast && !pendingReplace
+          ? toast.undoSnapshot
+            ? `${toast.text}. Undo available.`
+            : toast.text
+          : ''}
+      </div>
+
+      {/* Ephemeral feedback / Undo toast */}
+      {toast && !pendingReplace && (
+        <div
+          className="builder-toast"
+          role="region"
+          aria-label="Notification"
+          onMouseEnter={() => {
+            toastHoverRef.current = true;
+            clearToastTimer();
+          }}
+          onMouseLeave={() => {
+            toastHoverRef.current = false;
+            scheduleToastDismiss(toast.undoSnapshot ? 3500 : toast.durationMs);
+          }}
+          onFocusCapture={() => {
+            toastFocusRef.current = true;
+            clearToastTimer();
+          }}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              toastFocusRef.current = false;
+              scheduleToastDismiss(toast.undoSnapshot ? 3500 : toast.durationMs);
+            }
+          }}
+        >
+          <span className="builder-toast-text">{toast.text}</span>
+          {toast.undoSnapshot && (
+            <button
+              type="button"
+              className="btn btn-primary btn-xs"
+              onClick={() => {
+                const snap = toast.undoSnapshot!;
+                dismissToast();
+                restoreBoardSnapshot(snap);
+              }}
+            >
+              Undo
+            </button>
+          )}
+          {toast.undoSnapshot && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon builder-toast-dismiss"
+              aria-label="Dismiss notification"
+              onClick={dismissToast}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
+
+      {/* Destructive topic-switch / clear confirmation dialog (only when board has invested work) */}
+      <dialog
+        ref={replaceDialogRef}
+        className="native-dialog confirm-dialog"
+        aria-labelledby="replace-confirm-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+      >
+        {pendingReplace && (
+          <>
+            <div className="dialog-header">
+              <div className="dialog-title-wrap">
+                <h2 id="replace-confirm-title">
+                  {pendingReplace.kind === 'pack'
+                    ? 'Replace current board?'
+                    : pendingReplace.kind === 'blank'
+                      ? 'Start a blank board?'
+                      : 'Clear all items?'}
+                </h2>
+              </div>
+            </div>
+            <div className="dialog-body">
+              <p className="confirm-copy">
+                {pendingReplace.kind === 'pack' ? (
+                  <>
+                    Switching to <strong>{pendingReplace.packTitle}</strong> will replace{' '}
+                    <strong>{currentBoardSummary}</strong>. You can undo right after switching.
+                  </>
+                ) : pendingReplace.kind === 'blank' ? (
+                  <>
+                    Starting blank will clear <strong>{currentBoardSummary}</strong>. You can undo
+                    right after.
+                  </>
+                ) : (
+                  <>
+                    This removes all items from <strong>{currentBoardSummary}</strong>. You can undo
+                    right after.
+                  </>
+                )}
+              </p>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  autoFocus
+                  onClick={() => setPendingReplace(null)}
+                >
+                  {pendingReplace.kind === 'clear' ? 'Keep Items' : 'Keep Editing'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const action = pendingReplace;
+                    setPendingReplace(null);
+                    executeBoardReplace(action, true);
+                  }}
+                  data-confirm-replace-btn
+                >
+                  {pendingReplace.kind === 'pack'
+                    ? 'Replace Board'
+                    : pendingReplace.kind === 'blank'
+                      ? 'Start Blank'
+                      : 'Clear Items'}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </dialog>
 
       {/* Mobile sticky bottom action bar (shown via CSS on <640px) */}
       <div className="builder-mobile-bar" role="region" aria-label="Board actions">
@@ -1946,6 +2213,7 @@ export function CreateRoomPage() {
           type="button"
           className="btn btn-primary btn-sm"
           disabled={items.length < 4 || submitting}
+          aria-describedby={items.length > 0 && placedCount > 0 ? carryNoteId : undefined}
           onClick={() => void launchRoomNow()}
         >
           {submitting ? 'Launching…' : 'Launch Room'}
@@ -1953,46 +2221,94 @@ export function CreateRoomPage() {
       </div>
 
       {editingItem && editingImageIdx !== null && (
-        <ImageCropModal
-          open={true}
-          itemKey={editingItem.localId}
-          itemName={editingItem.name}
-          itemIndex={editingImageIdx}
-          itemCount={items.length}
-          currentImageUrl={editingItem.imageUrl}
-          currentImageFit={editingItem.imageFit}
-          expectedInlineCount={Math.max(inlineImageCount, 12)}
-          isAuthenticated={isAuthenticated}
-          onSave={(imageUrl, imageFit, nextName) => {
-            const targetIdx = editingImageIdx;
-            const trimmedNext = nextName?.trim();
-            let renamed = false;
-            setItems((prev) =>
-              prev.map((row, idx) => {
-                if (idx !== targetIdx) return row;
-                const nameChanged = Boolean(trimmedNext && trimmedNext !== row.name);
-                if (nameChanged) renamed = true;
-                return {
-                  ...row,
-                  ...(nameChanged ? { id: undefined, name: trimmedNext, hideLabel: false } : {}),
-                  imageUrl,
-                  imageFit,
-                  ...(!imageUrl ? { hideLabel: false } : {}),
-                };
-              })
-            );
-            if (renamed) setPackId(null);
-            markDirty();
-          }}
-          onNavigate={(delta) => {
-            setEditingImageIdx((prev) => {
-              if (prev === null || items.length === 0) return null;
-              return (prev + delta + items.length) % items.length;
-            });
-          }}
-          onClose={() => setEditingImageIdx(null)}
-        />
+        <Suspense fallback={null}>
+          <ImageCropModal
+            open={true}
+            itemKey={editingItem.localId}
+            itemName={editingItem.name}
+            itemIndex={editingImageIdx}
+            itemCount={items.length}
+            currentImageUrl={editingItem.imageUrl}
+            currentImageFit={editingItem.imageFit}
+            currentHideLabel={Boolean(editingItem.hideLabel)}
+            expectedInlineCount={Math.max(inlineImageCount, 12)}
+            isAuthenticated={isAuthenticated}
+            onSave={(imageUrl, imageFit, nextName, hideLabel) => {
+              const targetIdx = editingImageIdx;
+              const trimmedNext = nextName?.trim();
+              let renamed = false;
+              setItems((prev) =>
+                prev.map((row, idx) => {
+                  if (idx !== targetIdx) return row;
+                  if (hideLabel && imageUrl) {
+                    if (!row.hideLabel) renamed = true;
+                    return {
+                      ...row,
+                      ...(row.hideLabel ? {} : { id: undefined }),
+                      name: row.name.trim() || `Photo ${idx + 1}`,
+                      imageUrl,
+                      imageFit,
+                      hideLabel: true,
+                    };
+                  }
+                  const nameChanged = Boolean(trimmedNext && trimmedNext !== row.name);
+                  const unhidLabel = Boolean(row.hideLabel && trimmedNext);
+                  if (nameChanged || unhidLabel) renamed = true;
+                  return {
+                    ...row,
+                    ...(nameChanged || unhidLabel
+                      ? { id: undefined, name: trimmedNext!, hideLabel: false }
+                      : {}),
+                    imageUrl,
+                    imageFit,
+                    ...(!imageUrl ? { hideLabel: false } : {}),
+                  };
+                })
+              );
+              if (renamed) setPackId(null);
+              markDirty();
+            }}
+            onRemove={() => removeItemByLocalId(editingItem.localId)}
+            onNavigate={(delta) => {
+              setEditingImageIdx((prev) => {
+                if (prev === null || items.length === 0) return null;
+                return (prev + delta + items.length) % items.length;
+              });
+            }}
+            onClose={() => setEditingImageIdx(null)}
+          />
+        </Suspense>
       )}
+
+      <TierEditModal
+        open={Boolean(activeTierObj)}
+        tier={activeTierObj}
+        tierIndex={activeTierIdx}
+        tierCount={tiers.length}
+        onSave={(tierKey, updates) => {
+          setTiers((prev) =>
+            prev.map((row) => (row.key === tierKey ? { ...row, ...updates } : row))
+          );
+          markDirty();
+        }}
+        onResetAll={() => {
+          const wasModified = areTiersModified(tiers);
+          setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
+          setEditingTierKey(null);
+          if (wasModified) {
+            markDirty();
+          }
+        }}
+        onNavigate={(delta) => {
+          setEditingTierKey((prev) => {
+            if (!prev || tiers.length === 0) return null;
+            const cur = tiers.findIndex((t) => t.key === prev);
+            if (cur < 0) return null;
+            return tiers[(cur + delta + tiers.length) % tiers.length]?.key ?? null;
+          });
+        }}
+        onClose={() => setEditingTierKey(null)}
+      />
 
       <ShareModal
         open={shareOpen}

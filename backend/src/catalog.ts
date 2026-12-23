@@ -6,10 +6,12 @@ import type {
   ImageSearchKind,
   ImageSearchResponse,
   ImageSearchResult,
+  ResolveImageMeta,
+  ResolveImagesResponse,
 } from '../../shared/types.js';
 import { LruCache } from './cache.js';
 
-const WIKI_USER_AGENT = 'TierBrawl/1.0 (https://tierbrawl.com; smushedcode@gmail.com)';
+const WIKI_USER_AGENT = 'TierBrawl/1.0 (https://tierbrawl.com; privacy@tierbrawl.com)';
 const FREE_COMMONS_LICENSE_RE =
   /^(?:public domain|cc0|cc[- ]?by(?:[- ]?sa)?|pd[- ]|gfdl|mit|bsd|apache|gpl|lgpl|free art|fal|attribution|copyrighted free use)/i;
 const BLOCKED_COMMONS_LICENSE_RE = /non-free|fair use|all rights reserved|unknown|restricted/i;
@@ -338,8 +340,9 @@ export function searchLocalCatalog(query: string, limit = 8): CatalogSuggestion[
 
   for (const entry of LOCAL_INDEX) {
     if (entry.lower.startsWith(q)) {
+      const staticImg = !entry.isEditorial ? entry.staticImageUrl : undefined;
       const cachedImg =
-        entry.staticImageUrl ?? imageCache.get(normalizeLookupKey(entry.wikiTitle)) ?? undefined;
+        staticImg ?? imageCache.get(normalizeLookupKey(entry.wikiTitle)) ?? undefined;
       startsWith.push({
         name: entry.name,
         subtitle: entry.subtitle,
@@ -347,8 +350,9 @@ export function searchLocalCatalog(query: string, limit = 8): CatalogSuggestion[
         source: 'pack',
       });
     } else if (entry.lower.includes(q)) {
+      const staticImg = !entry.isEditorial ? entry.staticImageUrl : undefined;
       const cachedImg =
-        entry.staticImageUrl ?? imageCache.get(normalizeLookupKey(entry.wikiTitle)) ?? undefined;
+        staticImg ?? imageCache.get(normalizeLookupKey(entry.wikiTitle)) ?? undefined;
       contains.push({
         name: entry.name,
         subtitle: entry.subtitle,
@@ -827,18 +831,33 @@ async function resolveWikiBatchTitles(
 
 export async function resolveImagesBatch(
   rawQueries: string[]
-): Promise<Record<string, string | null>> {
-  const out: Record<string, string | null> = {};
-  const toResolve: Array<{ orig: string; lookupTitle: string; cacheKey: string }> = [];
+): Promise<ResolveImagesResponse> {
+  const images: Record<string, string | null> = {};
+  const meta: Record<string, ResolveImageMeta> = {};
+  const toResolve: Array<{
+    orig: string;
+    lookupTitle: string;
+    cacheKey: string;
+    wasEditorialPackHit: boolean;
+  }> = [];
 
   for (const raw of rawQueries.slice(0, 40)) {
     const orig = raw.trim();
     if (!orig) continue;
     const lower = normalizeLookupKey(orig);
     const localHit = LOCAL_INDEX.find((e) => e.lower === lower);
-    if (localHit?.staticImageUrl) {
-      out[orig] = localHit.staticImageUrl;
+    if (localHit?.staticImageUrl && !localHit.isEditorial) {
+      images[orig] = localHit.staticImageUrl;
+      meta[orig] = {
+        imageFit: localHit.imageFit ?? 'cover',
+        isEditorial: false,
+      };
       continue;
+    }
+
+    const wasEditorialPackHit = Boolean(localHit?.isEditorial);
+    if (wasEditorialPackHit) {
+      meta[orig] = { isEditorial: true };
     }
 
     const lookupTitle = localHit?.wikiTitle ?? orig;
@@ -846,20 +865,27 @@ export async function resolveImagesBatch(
 
     const cached = imageCache.get(cacheKey);
     if (cached !== undefined) {
-      out[orig] = cached;
+      images[orig] = cached;
+      if (cached) {
+        meta[orig] = { imageFit: 'cover', isEditorial: false };
+      }
       continue;
     }
 
     const inflight = inflightImages.get(cacheKey);
     if (inflight) {
-      out[orig] = await inflight;
+      const found = await inflight;
+      images[orig] = found;
+      if (found) {
+        meta[orig] = { imageFit: 'cover', isEditorial: false };
+      }
       continue;
     }
 
-    toResolve.push({ orig, lookupTitle, cacheKey });
+    toResolve.push({ orig, lookupTitle, cacheKey, wasEditorialPackHit });
   }
 
-  if (toResolve.length === 0) return out;
+  if (toResolve.length === 0) return { images, meta };
 
   // Deduplicate by cacheKey and dispatch 18-item MediaWiki chunks in parallel!
   const uniqueEntries = new Map<string, { lookupTitle: string; origs: string[] }>();
@@ -901,7 +927,10 @@ export async function resolveImagesBatch(
             imageCache.set(cacheKey, null, 10 * 60 * 1000);
           }
           for (const orig of info.origs) {
-            out[orig] = img;
+            images[orig] = img;
+            if (img) {
+              meta[orig] = { imageFit: 'cover', isEditorial: false };
+            }
           }
         }
       } finally {
@@ -912,13 +941,15 @@ export async function resolveImagesBatch(
     })
   );
 
-  return out;
+  return { images, meta };
 }
 
 export interface RawImageCandidate {
   title: string;
   url: string;
-  source: 'pack' | 'wikipedia' | 'commons' | 'openverse' | 'pexels';
+  source: 'pack' | 'wikipedia' | 'commons' | 'openverse';
+  /** Underlying Openverse provider slug (e.g. 'stocksnap', 'wordpress', 'rawpixel', 'nappy', 'flickr') */
+  openverseSource?: string;
   rank: number;
   mime?: string;
   width?: number;
@@ -933,7 +964,6 @@ export interface RawImageCandidate {
 export interface SearchCatalogImagesOptions {
   kind?: ImageSearchKind;
   page?: number;
-  pexelsApiKey?: string | null;
   openverseClientId?: string | null;
   openverseClientSecret?: string | null;
 }
@@ -976,10 +1006,9 @@ export function rankAndFilterImageCandidates(
 
   const sourceOrderMap: Record<RawImageCandidate['source'], number> = {
     pack: 0,
-    pexels: 1,
-    wikipedia: 2,
-    openverse: 3,
-    commons: 4,
+    wikipedia: 1,
+    openverse: 2,
+    commons: 3,
   };
 
   for (const c of candidates) {
@@ -1034,14 +1063,16 @@ export function rankAndFilterImageCandidates(
 
     const phraseInTitle = phrase.length >= 3 && titleNorm.includes(phrase);
     const phraseInDesc = !phraseInTitle && phrase.length >= 3 && descNorm.includes(phrase);
+    const queryAsksForLogo = /\blogo\b/i.test(sanitized);
+    const isCuratedStock =
+      c.source === 'openverse' &&
+      !isLogo &&
+      Boolean(c.openverseSource && OPENVERSE_STOCK_SOURCES.has(c.openverseSource.toLowerCase()));
 
     let score = 0;
     switch (c.source) {
       case 'pack':
         score = 68 - Math.min(c.rank, 8) * 2;
-        break;
-      case 'pexels':
-        score = 48 - Math.min(c.rank, 20) * 1.1;
         break;
       case 'wikipedia':
         score = 44 - Math.min(c.rank, 18) * 1.4;
@@ -1054,6 +1085,17 @@ export function rankAndFilterImageCandidates(
           ? 41 - Math.min(c.rank, 15) * 1.2
           : 31 - Math.min(c.rank, 40) * 0.6;
         break;
+    }
+
+    // Boost Openverse's curated CC0 stock-photo libraries (StockSnap, WP Photo Directory, Rawpixel, Nappy)
+    // above generic Flickr/Commons hits for photo searches when the result actually matches the query
+    if (
+      isCuratedStock &&
+      kind !== 'logo' &&
+      !(kind === 'all' && queryAsksForLogo) &&
+      (tokens.length === 0 || titleHits > 0 || descHits > 0)
+    ) {
+      score += kind === 'photo' ? 8 : 6;
     }
 
     if (tokens.length > 0) {
@@ -1069,7 +1111,7 @@ export function rankAndFilterImageCandidates(
 
     if (kind === 'logo') {
       score += isLogo ? 36 : -22;
-    } else if (kind === 'all' && isLogo && /\blogo\b/i.test(sanitized)) {
+    } else if (kind === 'all' && isLogo && queryAsksForLogo) {
       score += 18;
     }
 
@@ -1407,45 +1449,6 @@ async function fetchCommonsImageCandidates(
   return out;
 }
 
-async function fetchPexelsImageCandidates(
-  sanitized: string,
-  apiKey: string
-): Promise<RawImageCandidate[]> {
-  const resp = await fetchJsonWithTimeout(
-    `https://api.pexels.com/v1/search?query=${encodeURIComponent(sanitized)}&per_page=20`,
-    3_500,
-    { Authorization: apiKey }
-  );
-  const data = resp?.data as {
-    photos?: Array<{
-      id?: number;
-      alt?: string;
-      photographer?: string;
-      width?: number;
-      height?: number;
-      src?: { medium?: string; large?: string };
-    }>;
-  } | null;
-  if (!data?.photos) return [];
-
-  const out: RawImageCandidate[] = [];
-  data.photos.forEach((photo, idx) => {
-    const url = cleanRemoteImageUrl(photo.src?.medium ?? photo.src?.large);
-    if (!url) return;
-    out.push({
-      title: photo.alt?.trim() || `${sanitized} photo`,
-      url,
-      source: 'pexels',
-      rank: idx,
-      mime: 'image/jpeg',
-      width: photo.width,
-      height: photo.height,
-      creatorKey: photo.photographer ? `pexels:${photo.photographer.toLowerCase()}` : undefined,
-    });
-  });
-  return out;
-}
-
 async function getOpenverseBearerToken(
   clientId: string,
   clientSecret: string
@@ -1503,6 +1506,94 @@ async function getOpenverseBearerToken(
 }
 
 const GENERIC_OPENVERSE_TITLE_RE = /^(?:untitled|dsc[_ -]?\d+|img[_ -]?\d+|pxl[_ -]?\d+|p\d{5,}|photo|\d+)$/i;
+const OPENVERSE_STOCK_SOURCES = new Set(['stocksnap', 'wordpress', 'rawpixel', 'nappy']);
+const OPENVERSE_STOCK_SOURCE_PARAM = Array.from(OPENVERSE_STOCK_SOURCES).join(',');
+
+interface OpenverseImageItem {
+  title?: string;
+  thumbnail?: string;
+  source?: string;
+  creator?: string;
+  filetype?: string;
+  width?: number;
+  height?: number;
+  mature?: boolean;
+  unstable__sensitivity?: unknown[];
+  tags?: Array<{ name?: string }>;
+}
+
+async function fetchOpenverseQueryPage(
+  token: string,
+  sanitized: string,
+  params: URLSearchParams
+): Promise<{ ok: boolean; items: RawImageCandidate[] }> {
+  if (!openverseBudget.tryConsume()) return { ok: false, items: [] };
+
+  const resp = await fetchJsonWithTimeout(
+    `https://api.openverse.org/v1/images/?${params.toString()}`,
+    3_800,
+    { Authorization: `Bearer ${token}` }
+  );
+  if (!resp) return { ok: false, items: [] };
+
+  if (resp.status === 429) {
+    const waitMs = Math.max(60_000, resp.retryAfterMs ?? 15 * 60_000);
+    openverseBudget.backoff(waitMs);
+    return { ok: false, items: [] };
+  }
+  if (resp.status === 401 || resp.status === 403) {
+    openverseTokenCache = null;
+    openverseAuthBackoffUntil = Date.now() + 60_000;
+    return { ok: false, items: [] };
+  }
+  if (resp.rateLimitRemaining !== null && resp.rateLimitRemaining <= 2) {
+    openverseBudget.backoff(60_000);
+  }
+
+  const data = resp.data as { results?: OpenverseImageItem[] } | null;
+  if (!data?.results) return { ok: false, items: [] };
+
+  const out: RawImageCandidate[] = [];
+  data.results.forEach((item, idx) => {
+    if (item.mature) return;
+    if (Array.isArray(item.unstable__sensitivity) && item.unstable__sensitivity.length > 0) {
+      return;
+    }
+    if (item.filetype?.toLowerCase() === 'svg') return;
+    const providerSlug = item.source?.trim().toLowerCase() ?? '';
+    // Skip duplicate Wikimedia entries already covered directly by Commons search
+    if (providerSlug === 'wikimedia') return;
+    const url = cleanRemoteImageUrl(item.thumbnail);
+    if (!url) return;
+
+    const tagNames = (item.tags ?? [])
+      .map((t) => t.name?.trim())
+      .filter((t): t is string => Boolean(t && t.length <= 40))
+      .slice(0, 12);
+    const rawTitle = item.title?.trim() ?? '';
+    const displayTitle =
+      rawTitle && !GENERIC_OPENVERSE_TITLE_RE.test(rawTitle)
+        ? rawTitle
+        : tagNames.slice(0, 3).join(' ') || sanitized;
+
+    out.push({
+      title: displayTitle,
+      url,
+      source: 'openverse',
+      openverseSource: providerSlug || undefined,
+      rank: idx,
+      mime: 'image/jpeg',
+      width: item.width,
+      height: item.height,
+      description: tagNames.join(' '),
+      creatorKey: item.creator
+        ? `openverse:${providerSlug}:${item.creator.toLowerCase()}`
+        : undefined,
+    });
+  });
+
+  return { ok: true, items: out };
+}
 
 async function fetchOpenverseImageCandidates(
   sanitized: string,
@@ -1525,88 +1616,48 @@ async function fetchOpenverseImageCandidates(
   const task = (async (): Promise<RawImageCandidate[]> => {
     const token = await getOpenverseBearerToken(clientId, clientSecret);
     if (!token) return [];
-    if (!openverseBudget.tryConsume()) return [];
 
-    const params = new URLSearchParams({
+    // Exclude Wikimedia upstream so Openverse never wastes result slots on Commons duplicates
+    const generalParams = new URLSearchParams({
       q: queryText,
-      page_size: '40',
+      page_size: kind === 'logo' ? '40' : '30',
       mature: 'false',
       license_type: 'commercial',
+      excluded_source: 'wikimedia',
     });
 
-    const resp = await fetchJsonWithTimeout(
-      `https://api.openverse.org/v1/images/?${params.toString()}`,
-      3_800,
-      { Authorization: `Bearer ${token}` }
-    );
-    if (!resp) return [];
+    const wantCuratedStock = kind !== 'logo' && !(kind === 'all' && /\blogo\b/i.test(sanitized));
 
-    if (resp.status === 429) {
-      const waitMs = Math.max(60_000, resp.retryAfterMs ?? 15 * 60_000);
-      openverseBudget.backoff(waitMs);
-      return [];
-    }
-    if (resp.status === 401 || resp.status === 403) {
-      openverseTokenCache = null;
-      openverseAuthBackoffUntil = Date.now() + 60_000;
-      return [];
-    }
-    if (resp.rateLimitRemaining !== null && resp.rateLimitRemaining <= 2) {
-      openverseBudget.backoff(60_000);
-    }
+    // Reserve budget for the broad Openverse query first so tight rate windows degrade gracefully
+    // to 1 broad call instead of starving named-entity queries; under normal traffic both run in parallel.
+    const generalPromise = fetchOpenverseQueryPage(token, sanitized, generalParams);
+    const stockPromise = wantCuratedStock
+      ? fetchOpenverseQueryPage(
+          token,
+          sanitized,
+          new URLSearchParams({
+            q: queryText,
+            page_size: '20',
+            mature: 'false',
+            license_type: 'commercial',
+            source: OPENVERSE_STOCK_SOURCE_PARAM,
+          })
+        )
+      : Promise.resolve({ ok: false, items: [] as RawImageCandidate[] });
 
-    const data = resp.data as {
-      results?: Array<{
-        title?: string;
-        thumbnail?: string;
-        source?: string;
-        creator?: string;
-        filetype?: string;
-        width?: number;
-        height?: number;
-        mature?: boolean;
-        unstable__sensitivity?: unknown[];
-        tags?: Array<{ name?: string }>;
-      }>;
-    } | null;
-    if (!data?.results) return [];
+    const [stockRes, generalRes] = await Promise.all([stockPromise, generalPromise]);
+    if (!stockRes.ok && !generalRes.ok) return [];
 
     const out: RawImageCandidate[] = [];
-    data.results.forEach((item, idx) => {
-      if (item.mature) return;
-      if (Array.isArray(item.unstable__sensitivity) && item.unstable__sensitivity.length > 0) {
-        return;
+    const seenUrls = new Set<string>();
+    for (const batch of [stockRes, generalRes]) {
+      for (const candidate of batch.items) {
+        const key = candidate.url.toLowerCase();
+        if (seenUrls.has(key)) continue;
+        seenUrls.add(key);
+        out.push(candidate);
       }
-      if (item.filetype?.toLowerCase() === 'svg') return;
-      // Skip duplicate Wikimedia entries already covered directly by Commons search
-      if (item.source?.toLowerCase() === 'wikimedia') return;
-      const url = cleanRemoteImageUrl(item.thumbnail);
-      if (!url) return;
-
-      const tagNames = (item.tags ?? [])
-        .map((t) => t.name?.trim())
-        .filter((t): t is string => Boolean(t && t.length <= 40))
-        .slice(0, 12);
-      const rawTitle = item.title?.trim() ?? '';
-      const displayTitle =
-        rawTitle && !GENERIC_OPENVERSE_TITLE_RE.test(rawTitle)
-          ? rawTitle
-          : tagNames.slice(0, 3).join(' ') || sanitized;
-
-      out.push({
-        title: displayTitle,
-        url,
-        source: 'openverse',
-        rank: idx,
-        mime: 'image/jpeg',
-        width: item.width,
-        height: item.height,
-        description: tagNames.join(' '),
-        creatorKey: item.creator
-          ? `openverse:${item.source ?? ''}:${item.creator.toLowerCase()}`
-          : undefined,
-      });
-    });
+    }
 
     openverseQueryCache.set(cacheKey, out, out.length > 0 ? 12 * 60 * 60 * 1000 : 10 * 60 * 1000);
     return out;
@@ -1622,7 +1673,7 @@ async function fetchOpenverseImageCandidates(
 
 /**
  * Multi-source, free-licensed visual thumbnail search (Local Pack Art + Wikipedia + Wikimedia Commons,
- * plus optional Pexels / authenticated Openverse when configured) for the Photo Picker modal.
+ * plus optional authenticated Openverse when configured) for the Photo Picker modal.
  */
 export async function searchCatalogImages(
   rawQuery: string,
@@ -1672,7 +1723,6 @@ export async function searchCatalogImages(
       return localOnly;
     }
 
-    const pexelsKey = options.pexelsApiKey ?? (process.env.PEXELS_API_KEY?.trim() || null);
     const openverseId =
       options.openverseClientId ?? (process.env.OPENVERSE_CLIENT_ID?.trim() || null);
     const openverseSecret =
@@ -1683,9 +1733,6 @@ export async function searchCatalogImages(
       fetchCommonsImageCandidates(sanitized, kind),
     ];
 
-    if (pexelsKey && kind !== 'logo') {
-      upstreamCalls.push(fetchPexelsImageCandidates(sanitized, pexelsKey));
-    }
     if (openverseId && openverseSecret) {
       upstreamCalls.push(
         fetchOpenverseImageCandidates(sanitized, kind, openverseId, openverseSecret)

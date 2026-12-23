@@ -16,6 +16,10 @@ import { useNativeDialog } from '../lib/useNativeDialog';
 const RAW_UPLOAD_NAME_RE = /^(IMG|DSC|PXL|Screenshot|Image|Photo)\b/i;
 const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
+function isFinePointerDevice(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: fine)').matches);
+}
+
 export interface ImageCropModalProps {
   open: boolean;
   itemKey?: string;
@@ -24,13 +28,16 @@ export interface ImageCropModalProps {
   itemCount?: number;
   currentImageUrl?: string;
   currentImageFit?: ImageFitMode;
+  currentHideLabel?: boolean;
   expectedInlineCount?: number;
   isAuthenticated?: boolean;
   onSave: (
     imageUrl: string | undefined,
     imageFit?: ImageFitMode,
-    nextName?: string
+    nextName?: string,
+    hideLabel?: boolean
   ) => void;
+  onRemove?: () => void;
   onNavigate?: (delta: -1 | 1) => void;
   onClose: () => void;
 }
@@ -57,9 +64,11 @@ export function ImageCropModal({
   itemCount,
   currentImageUrl,
   currentImageFit = 'cover',
+  currentHideLabel = false,
   expectedInlineCount = 12,
   isAuthenticated,
   onSave,
+  onRemove,
   onNavigate,
   onClose,
 }: ImageCropModalProps) {
@@ -73,8 +82,9 @@ export function ImageCropModal({
   });
   const searchEpochRef = useRef(0);
 
-  const [nameInput, setNameInput] = useState(itemName);
-  const [tab, setTab] = useState<ModalTab>(() => (itemName.trim() ? 'search' : 'upload'));
+  const initialLabel = currentHideLabel ? '' : itemName;
+  const [nameInput, setNameInput] = useState(initialLabel);
+  const [tab, setTab] = useState<ModalTab>(() => (initialLabel.trim() ? 'search' : 'upload'));
   const [urlInput, setUrlInput] = useState(
     currentImageUrl && !currentImageUrl.startsWith('data:') ? currentImageUrl : ''
   );
@@ -88,7 +98,7 @@ export function ImageCropModal({
   const [dragOver, setDragOver] = useState(false);
 
   // Photo search tab state
-  const [searchQuery, setSearchQuery] = useState(itemName);
+  const [searchQuery, setSearchQuery] = useState(initialLabel);
   const [searchKind, setSearchKind] = useState<ImageSearchKind>('all');
   const [searchResults, setSearchResults] = useState<ImageSearchResult[]>([]);
   const [searchPage, setSearchPage] = useState(1);
@@ -107,6 +117,7 @@ export function ImageCropModal({
       return;
     }
     setError(null);
+    setFit('cover');
     setZoom(1);
     setFocalY(28);
     setUploadedFile(file);
@@ -117,7 +128,8 @@ export function ImageCropModal({
   // Sync contender state when stepping Prev / Next while keeping active tab sticky
   useEffect(() => {
     searchEpochRef.current += 1;
-    setNameInput(itemName);
+    const nextLabel = currentHideLabel ? '' : itemName;
+    setNameInput(nextLabel);
     setUrlInput(
       currentImageUrl && !currentImageUrl.startsWith('data:') ? currentImageUrl : ''
     );
@@ -129,7 +141,7 @@ export function ImageCropModal({
     setBusy(false);
     setError(null);
     setDragOver(false);
-    setSearchQuery(itemName);
+    setSearchQuery(nextLabel);
     setSearchKind('all');
     setSearchResults([]);
     setSearchPage(1);
@@ -233,6 +245,7 @@ export function ImageCropModal({
           setUploadedFile(null);
           setUrlInput(text);
           setPreviewUrl(text);
+          setFit(text === currentImageUrl ? currentImageFit : 'cover');
           setError(null);
           setTab('url');
         }
@@ -240,7 +253,7 @@ export function ImageCropModal({
     };
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, [acceptLocalImageFile, open]);
+  }, [acceptLocalImageFile, currentImageFit, currentImageUrl, open]);
 
   // Re-compress uploaded local file whenever fit / zoom / focalY changes
   useEffect(() => {
@@ -304,6 +317,7 @@ export function ImageCropModal({
     }
     setUploadedFile(null);
     setPreviewUrl(trimmed);
+    setFit(trimmed === currentImageUrl ? currentImageFit : 'cover');
   };
 
   const commitSave = (): boolean => {
@@ -315,7 +329,11 @@ export function ImageCropModal({
       }
     }
     const cleanName = nameInput.replace(/[\r\n]+/g, ' ').trim();
-    onSave(previewUrl, fit, cleanName || itemName);
+    if (previewUrl) {
+      onSave(previewUrl, fit, cleanName || undefined, cleanName.length === 0);
+    } else {
+      onSave(undefined, fit, cleanName || itemName, false);
+    }
     return true;
   };
 
@@ -324,17 +342,31 @@ export function ImageCropModal({
     onClose();
   };
 
+  // Focus Name input only on fine-pointer (desktop/mouse) devices so touch keyboards don't jump open
+  useEffect(() => {
+    if (!open || !isFinePointerDevice()) return;
+    const raf = window.requestAnimationFrame(() => {
+      const input = nameInputRef.current;
+      if (input) {
+        input.focus();
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
   const handleStep = (delta: -1 | 1) => {
     if (!onNavigate || busy) return;
     if (!commitSave()) return;
     onNavigate(delta);
-    window.requestAnimationFrame(() => {
-      const input = nameInputRef.current;
-      if (input) {
-        input.focus();
-        input.select();
-      }
-    });
+    if (isFinePointerDevice()) {
+      window.requestAnimationFrame(() => {
+        const input = nameInputRef.current;
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      });
+    }
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIdx: number) => {
@@ -365,7 +397,7 @@ export function ImageCropModal({
     >
       <div className="dialog-header crop-dialog-header">
         <div className="crop-header-left">
-          <h1 id="image-dialog-title">Edit Contender</h1>
+          <h2 id="image-dialog-title">Edit Contender</h2>
           {canStep && itemIndex !== undefined && (
             <div className="modal-stepper" role="group" aria-label="Step between contenders">
               <button
@@ -429,6 +461,7 @@ export function ImageCropModal({
                     setPreviewUrl(undefined);
                     setUploadedFile(null);
                     setUrlInput('');
+                    setFit('cover');
                     setError(null);
                   }}
                   aria-label="Remove photo"
@@ -451,8 +484,8 @@ export function ImageCropModal({
                 type="text"
                 maxLength={80}
                 value={nameInput}
-                placeholder="Contender name…"
-                enterKeyHint={canStep ? 'next' : 'done'}
+                placeholder={previewUrl ? 'Add label (optional)…' : 'Contender name…'}
+                enterKeyHint="done"
                 onFocus={(e) => {
                   if (RAW_UPLOAD_NAME_RE.test(e.currentTarget.value.trim())) {
                     e.currentTarget.select();
@@ -469,20 +502,16 @@ export function ImageCropModal({
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                    if (canStep) {
-                      handleStep(e.shiftKey ? -1 : 1);
-                    } else {
-                      handleSave();
-                    }
+                    handleSave();
                   }
                 }}
               />
             </label>
 
             {previewUrl && (
-              <div className="image-fit-inline-row">
+              <div className="crop-fit-toggle" role="group" aria-label="Image framing mode">
                 <span className="mono-dim">Framing</span>
-                <div className="mini-seg" role="group" aria-label="Tile image framing">
+                <div className="mini-seg">
                   <button
                     type="button"
                     aria-pressed={fit === 'cover'}
@@ -497,7 +526,7 @@ export function ImageCropModal({
                     className={`mini-seg-btn ${fit === 'contain' ? 'is-active' : ''}`}
                     onClick={() => setFit('contain')}
                   >
-                    Logo Fit
+                    Fit
                   </button>
                 </div>
               </div>
@@ -769,6 +798,7 @@ export function ImageCropModal({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       handleApplyUrl();
                     }
                   }}
@@ -792,17 +822,31 @@ export function ImageCropModal({
         )}
 
         <div className="crop-footer">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={busy}
-            onClick={handleSave}
-          >
-            Done
-          </button>
+          {onRemove && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm crop-footer-delete"
+              onClick={onRemove}
+              aria-label="Remove contender"
+              title="Remove contender from board"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+          )}
+          <div className="crop-footer-actions">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={busy}
+              onClick={handleSave}
+            >
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </dialog>

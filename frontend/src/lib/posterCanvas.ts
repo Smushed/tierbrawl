@@ -13,7 +13,7 @@ import {
 import { MAX_INLINE_IMAGE_BYTES } from '../../../shared/imageUrl';
 import { isEditorialPack } from './packHints';
 
-export type PosterTheme = 'dark' | 'light';
+export type PosterTheme = 'dark';
 export type PosterFormat = 'feed' | 'story';
 
 export interface PosterRowItem {
@@ -175,10 +175,13 @@ async function loadCanvasImage(url: string): Promise<HTMLImageElement | null> {
     try {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 2800);
+      const isSameOriginArt =
+        url.startsWith('/art/') ||
+        (typeof window !== 'undefined' && url.startsWith(`${window.location.origin}/art/`));
       const res = await fetch(url, {
-        mode: 'cors',
+        mode: isSameOriginArt ? 'same-origin' : 'cors',
         credentials: 'omit',
-        cache: 'no-store',
+        cache: isSameOriginArt ? 'force-cache' : 'no-store',
         signal: controller.signal,
       });
       window.clearTimeout(timer);
@@ -360,14 +363,14 @@ export function buildRoomPosterInput(
     callouts.push({
       tag: 'WILDEST PERSONAL HOT TAKE',
       headline: pStats.wildestPick.itemName,
-      detail: `Put in ${pLbl}-Tier while the room averaged ${rLbl}-Tier (${pStats.wildestPick.roomMean.toFixed(2)}).`,
+      detail: `Put in ${pLbl}-Tier while the room landed on ${rLbl}-Tier (${pStats.wildestPick.roomMean.toFixed(1)}/5).`,
     });
   }
   if (pStats) {
     callouts.push({
       tag: 'CONTRARIAN INDEX',
       headline: `${pStats.contrarianIndex}/100`,
-      detail: `Avg grade ${pStats.averageScore.toFixed(2)} · ${pStats.maeFromConsensus.toFixed(2)} tiers off room mean.`,
+      detail: `Avg grade ${pStats.averageScore.toFixed(1)}/5 · ${pStats.maeFromConsensus.toFixed(1)} tiers off room consensus.`,
     });
   }
 
@@ -443,7 +446,7 @@ export function buildSoloPosterInput(
     callouts.push({
       tag: 'WILDEST TAKE VS. GLOBAL CROWD',
       headline: comparison.wildestTake.itemName,
-      detail: `You chose ${pLbl}-Tier vs Global Crowd ${cLbl}-Tier (${comparison.wildestTake.crowdMean.toFixed(2)}).`,
+      detail: `You chose ${pLbl}-Tier vs Global Crowd ${cLbl}-Tier (${comparison.wildestTake.crowdMean.toFixed(1)}/5).`,
     });
   }
   callouts.push({
@@ -518,54 +521,28 @@ export function buildCustomSoloPosterInput(board: {
   };
 }
 
-function getPosterColors(theme: PosterTheme) {
-  if (theme === 'light') {
-    return {
-      bleed: '#F1F2EE',
-      card: '#FFFFFF',
-      cardBorder: '#D8DBD3',
-      rowBg: '#FAFAF8',
-      rowBorder: '#D8DBD3',
-      tileBg: '#FFFFFF',
-      tileBorder: '#D8DBD3',
-      title: '#101012',
-      sub: '#4A5260',
-      muted: '#5D6574',
-      badgeBg: '#EE342C',
-      badgeFg: '#FFFFFF',
-      badgeHotBg: '#EE342C',
-      badgeHotFg: '#FFFFFF',
-      spotlightBg: '#FDECE9',
-      spotlightBorder: '#EE342C',
-      spotlightTag: '#B81E17',
-      calloutBg: '#F6F7F4',
-      calloutBorder: '#D8DBD3',
-      ctaInk: '#101012',
-    };
-  }
-  return {
-    bleed: '#101012',
-    card: '#17171B',
-    cardBorder: '#2C2C34',
-    rowBg: '#141418',
-    rowBorder: '#000000',
-    tileBg: '#1E1E24',
-    tileBorder: '#2C2C34',
-    title: '#F5F5F0',
-    sub: '#B8B8C2',
-    muted: '#8A8A96',
-    badgeBg: '#FFB800',
-    badgeFg: '#0A0A0C',
-    badgeHotBg: '#EE342C',
-    badgeHotFg: '#FFFFFF',
-    spotlightBg: '#231316',
-    spotlightBorder: '#EE342C',
-    spotlightTag: '#FF6B63',
-    calloutBg: '#141418',
-    calloutBorder: '#2C2C34',
-    ctaInk: '#FFB800',
-  };
-}
+const POSTER_COLORS = {
+  bleed: '#101012',
+  card: '#17171B',
+  cardBorder: '#2C2C34',
+  rowBg: '#141418',
+  rowBorder: '#000000',
+  tileBg: '#1E1E24',
+  tileBorder: '#2C2C34',
+  title: '#F5F5F0',
+  sub: '#B8B8C2',
+  muted: '#9494A0',
+  badgeBg: '#FFB800',
+  badgeFg: '#0A0A0C',
+  badgeHotBg: '#C9241D',
+  badgeHotFg: '#FFFFFF',
+  spotlightBg: '#231316',
+  spotlightBorder: '#EE342C',
+  spotlightTag: '#FF6B63',
+  calloutBg: '#141418',
+  calloutBorder: '#2C2C34',
+  ctaInk: '#FFB800',
+} as const;
 
 function drawSquarePosterTile(
   ctx: CanvasRenderingContext2D,
@@ -574,7 +551,6 @@ function drawSquarePosterTile(
   x: number,
   y: number,
   size: number,
-  theme: PosterTheme,
   editorialArt = false
 ): void {
   const radius = 2;
@@ -601,7 +577,7 @@ function drawSquarePosterTile(
 
       ctx.fillStyle = '#F5F5F0';
       if (size >= 130) {
-        ctx.font = '700 13px "DM Sans", system-ui, sans-serif';
+        ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
         const lines = wrapLines(ctx, item.name, size - 12, 2);
         const lineH = 14;
         const startY =
@@ -610,7 +586,7 @@ function drawSquarePosterTile(
           ctx.fillText(line, x + 6, startY + idx * lineH);
         });
       } else {
-        ctx.font = '700 10.5px "DM Sans", system-ui, sans-serif';
+        ctx.font = '700 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
         const fitted = fitText(ctx, item.name, size - 10);
         ctx.fillText(fitted, x + 5, y + artH + 15);
       }
@@ -618,7 +594,7 @@ function drawSquarePosterTile(
   } else {
     // Crisp dark typographic poster tile
     const jewel = hashJewel(item.name);
-    ctx.fillStyle = theme === 'light' ? '#1E1E24' : jewel.bg;
+    ctx.fillStyle = jewel.bg;
     ctx.fillRect(x, y, size, size);
     ctx.fillStyle = jewel.accent;
     ctx.fillRect(x, y, size, 3);
@@ -634,7 +610,7 @@ function drawSquarePosterTile(
           : item.name.length <= 22
             ? 12.5
             : 11;
-    ctx.font = `800 ${fontSize}px "DM Sans", system-ui, sans-serif`;
+    ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
     const lines = wrapLines(ctx, item.name, size - 14, 3);
     const lineH = fontSize + 3;
     const startY = y + size / 2 - ((lines.length - 1) * lineH) / 2 + fontSize * 0.34;
@@ -648,7 +624,7 @@ function drawSquarePosterTile(
   // Corner score/status micro-stamps
   if (item.highlight === 'hot') {
     roundRect(ctx, x + 4, y + 4, 32, 16, 2);
-    ctx.fillStyle = '#EE342C';
+    ctx.fillStyle = '#C9241D';
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 9.5px "IBM Plex Mono", monospace';
@@ -670,7 +646,7 @@ function drawSquarePosterTile(
     ctx.font = '700 10px "IBM Plex Mono", monospace';
     const badgeW = Math.min(size - 12, ctx.measureText(item.scoreBadge).width + 10);
     roundRect(ctx, x + size - badgeW - 4, y + 4, badgeW, 16, 2);
-    ctx.fillStyle = item.highlight === 'hot' ? 'rgba(238, 52, 44, 0.94)' : 'rgba(10, 10, 12, 0.88)';
+    ctx.fillStyle = item.highlight === 'hot' ? 'rgba(201, 36, 29, 0.94)' : 'rgba(10, 10, 12, 0.88)';
     ctx.fill();
     ctx.fillStyle = '#F5F5F0';
     ctx.textAlign = 'center';
@@ -687,9 +663,7 @@ function drawSquarePosterTile(
       ? '#EE342C'
       : item.highlight === 'lock'
         ? '#FFB800'
-        : theme === 'light'
-          ? 'rgba(16, 16, 18, 0.16)'
-          : '#2C2C34';
+        : '#2C2C34';
   ctx.lineWidth = item.highlight ? 2.5 : 1.25;
   ctx.stroke();
 }
@@ -700,10 +674,9 @@ function drawLandscapeTextTile(
   x: number,
   y: number,
   w: number,
-  h: number,
-  theme: PosterTheme
+  h: number
 ): void {
-  const c = getPosterColors(theme);
+  const c = POSTER_COLORS;
   const jewel = hashJewel(item.name);
 
   roundRect(ctx, x, y, w, h, 2);
@@ -727,7 +700,7 @@ function drawLandscapeTextTile(
   ctx.restore();
 
   ctx.fillStyle = c.title;
-  ctx.font = '700 14px "DM Sans", system-ui, sans-serif';
+  ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
   const lines = wrapLines(ctx, item.name, w - 20, 2);
   const baseY = lines.length === 1 ? y + 32 : y + 25;
   lines.forEach((line, idx) => {
@@ -753,9 +726,8 @@ async function renderStoryPoster(
   imageMap: Map<string, HTMLImageElement>,
   failedExternalImageCount: number
 ): Promise<{ canvas: HTMLCanvasElement; blob: Blob; dataUrl: string; failedExternalImageCount: number }> {
-  const theme = input.theme ?? 'dark';
   const editorialArt = Boolean(input.editorialArt);
-  const c = getPosterColors(theme);
+  const c = POSTER_COLORS;
   const width = 1080;
   const height = 1920;
   const padX = 64;
@@ -791,29 +763,29 @@ async function renderStoryPoster(
   ctx.fillRect(28 + segW * 2, 28, segW + 2, 8);
   ctx.restore();
 
-  // Header Brand + Badge
-  drawBrandIcon(ctx, padX, 74, 48, 2);
-  ctx.font = '700 18px "IBM Plex Mono", monospace';
-  const badgeW = Math.min(380, ctx.measureText(input.badgeText).width + 38);
-  roundRect(ctx, padX + 64, 78, badgeW, 40, 2);
+  // Safe-Zone Header Brand + Badge (placed cleanly below y=240 IG/TikTok Story header chrome)
+  drawBrandIcon(ctx, padX, 248, 44, 2);
+  ctx.font = '700 17px "IBM Plex Mono", monospace';
+  const badgeW = Math.min(380, ctx.measureText(input.badgeText).width + 36);
+  roundRect(ctx, padX + 60, 251, badgeW, 38, 2);
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
   ctx.fill();
   ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
-  ctx.fillText(input.badgeText, padX + 83, 104);
+  ctx.fillText(input.badgeText, padX + 78, 276);
 
   // Title + Subtitle
   ctx.fillStyle = c.title;
-  ctx.font = '800 58px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.font = '800 54px "Barlow Condensed", system-ui, sans-serif';
   const titleLines = wrapLines(ctx, input.title, innerW, 2);
-  let curY = 196;
+  let curY = 350;
   for (const line of titleLines) {
     ctx.fillText(line, padX, curY);
-    curY += 66;
+    curY += 58;
   }
   ctx.fillStyle = c.sub;
-  ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
-  ctx.fillText(fitText(ctx, input.subtitle, innerW), padX, curY + 6);
-  curY += 56;
+  ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(fitText(ctx, input.subtitle, innerW), padX, curY + 2);
+  curY += 36;
 
   // S-Tier & F-Tier Highlight Showcase (plus A-Tier if F is empty)
   const sCfg = input.tiers.find((t) => t.key === 'S') ?? DEFAULT_TIER_CONFIGS[0]!;
@@ -838,7 +810,7 @@ async function renderStoryPoster(
   }
 
   for (const sec of showcaseSections) {
-    const boxH = 264;
+    const boxH = 246;
     roundRect(ctx, padX, curY, innerW, boxH, 2);
     ctx.fillStyle = c.rowBg;
     ctx.fill();
@@ -848,40 +820,40 @@ async function renderStoryPoster(
 
     // Tier stamp header
     const pillColor = sec.cfg.color === '#262930' ? '#475063' : sec.cfg.color;
-    roundRect(ctx, padX + 20, curY + 20, 260, 38, 2);
+    roundRect(ctx, padX + 20, curY + 18, 260, 36, 2);
     ctx.fillStyle = pillColor;
     ctx.fill();
     ctx.fillStyle = sec.cfg.textColor;
-    ctx.font = '800 18px "IBM Plex Mono", monospace';
-    ctx.fillText(fitText(ctx, sec.heading, 236), padX + 34, curY + 45);
+    ctx.font = '800 17px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, sec.heading, 236), padX + 34, curY + 42);
 
     if (sec.items.length === 0) {
       ctx.fillStyle = c.muted;
-      ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
-      ctx.fillText('No items landed here.', padX + 24, curY + 152);
+      ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText('No items landed here.', padX + 24, curY + 144);
     } else {
-      const tileSize = 164;
-      const gap = 16;
+      const tileSize = 156;
+      const gap = 18;
       sec.items.forEach((it, idx) => {
         const tx = padX + 20 + idx * (tileSize + gap);
-        const ty = curY + 76;
+        const ty = curY + 70;
         const img = it.imageUrl ? (imageMap.get(it.imageUrl) ?? null) : null;
-        drawSquarePosterTile(ctx, it, img, tx, ty, tileSize, theme, editorialArt);
+        drawSquarePosterTile(ctx, it, img, tx, ty, tileSize, editorialArt);
       });
     }
 
-    curY += boxH + 28;
+    curY += boxH + 18;
   }
 
   // Remaining compact board mini-summary
   const miniTiers = input.tiers.filter((t) => input.rows[t.key].length > 0).slice(0, 6);
   if (miniTiers.length > 0) {
     ctx.fillStyle = c.muted;
-    ctx.font = '700 17px "IBM Plex Mono", monospace';
-    ctx.fillText('FULL BOARD SNAPSHOT', padX, curY + 18);
-    curY += 32;
+    ctx.font = '700 16px "IBM Plex Mono", monospace';
+    ctx.fillText('FULL BOARD SNAPSHOT', padX, curY + 14);
+    curY += 26;
     for (const cfg of miniTiers) {
-      const rowH = 54;
+      const rowH = 44;
       roundRect(ctx, padX, curY, innerW, rowH, 2);
       ctx.fillStyle = c.rowBg;
       ctx.fill();
@@ -889,29 +861,32 @@ async function renderStoryPoster(
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      roundRect(ctx, padX, curY, 64, rowH, 2);
+      roundRect(ctx, padX, curY, 60, rowH, 2);
       ctx.fillStyle = cfg.color === '#262930' ? '#475063' : cfg.color;
       ctx.fill();
       ctx.fillStyle = cfg.textColor;
-      ctx.font = '800 26px "Bricolage Grotesque", sans-serif';
+      ctx.font = '800 24px "Barlow Condensed", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(fitText(ctx, cfg.label, 52), padX + 32, curY + 36);
+      ctx.fillText(fitText(ctx, cfg.label, 48), padX + 30, curY + 31);
       ctx.textAlign = 'left';
 
       const summaryNames = input.rows[cfg.key].map((r) => r.name).join(' · ');
       ctx.fillStyle = c.title;
-      ctx.font = '600 20px "DM Sans", system-ui, sans-serif';
-      ctx.fillText(fitText(ctx, summaryNames, innerW - 96), padX + 82, curY + 34);
-      curY += rowH + 10;
+      ctx.font = '600 19px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, summaryNames, innerW - 92), padX + 78, curY + 29);
+      curY += rowH + 7;
     }
-    curY += 16;
+    curY += 12;
   }
 
-  // Spotlight Wildest Hot Take Card
+  // Safe-Zone Bottom Viral CTA Bar (pinned well above 1920 - 230 = 1690 so Story reply bar never clips)
+  const footY = 1636;
+
+  // Spotlight Wildest Hot Take Card (positioned cleanly above CTA bar)
   const heroCallout = input.callouts[0];
   if (heroCallout) {
-    const cardH = 228;
-    const cardY = Math.min(curY + 8, height - 390);
+    const cardH = 196;
+    const cardY = Math.min(curY + 6, footY - cardH - 28);
     roundRect(ctx, padX, cardY, innerW, cardH, 2);
     ctx.fillStyle = c.spotlightBg;
     ctx.fill();
@@ -920,29 +895,27 @@ async function renderStoryPoster(
     ctx.stroke();
 
     ctx.fillStyle = c.spotlightTag;
-    ctx.font = '700 20px "IBM Plex Mono", monospace';
-    ctx.fillText(fitText(ctx, heroCallout.tag, innerW - 56), padX + 28, cardY + 48);
+    ctx.font = '700 18px "IBM Plex Mono", monospace';
+    ctx.fillText(fitText(ctx, heroCallout.tag, innerW - 56), padX + 26, cardY + 40);
 
     ctx.fillStyle = c.title;
-    ctx.font = '800 44px "Bricolage Grotesque", sans-serif';
-    ctx.fillText(fitText(ctx, heroCallout.headline, innerW - 56), padX + 28, cardY + 106);
+    ctx.font = '800 40px "Barlow Condensed", system-ui, sans-serif';
+    ctx.fillText(fitText(ctx, heroCallout.headline, innerW - 56), padX + 26, cardY + 90);
 
     ctx.fillStyle = c.sub;
-    ctx.font = '600 24px "DM Sans", system-ui, sans-serif';
+    ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
     const dLines = wrapLines(ctx, heroCallout.detail, innerW - 56, 2);
     dLines.forEach((l, i) => {
-      ctx.fillText(l, padX + 28, cardY + 154 + i * 32);
+      ctx.fillText(l, padX + 26, cardY + 132 + i * 30);
     });
   }
 
-  // Bottom Viral CTA Bar
-  const footY = height - 110;
   ctx.fillStyle = c.muted;
-  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  ctx.font = '700 17px "IBM Plex Mono", monospace';
   ctx.fillText('ROAST THIS BOARD OR PLAY BLIND', padX, footY);
   ctx.fillStyle = c.ctaInk;
-  ctx.font = '700 26px "IBM Plex Mono", monospace';
-  ctx.fillText(input.footerRight, padX, footY + 36);
+  ctx.font = '700 25px "IBM Plex Mono", monospace';
+  ctx.fillText(input.footerRight, padX, footY + 34);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => {
@@ -966,7 +939,6 @@ export async function renderPosterCanvas(
     await document.fonts.ready.catch(() => {});
   }
 
-  const theme = input.theme ?? 'dark';
   const format = input.format ?? 'feed';
   const editorialArt = Boolean(input.editorialArt);
 
@@ -993,7 +965,7 @@ export async function renderPosterCanvas(
     return renderStoryPoster(input, imageMap, failedExternalImageCount);
   }
 
-  const c = getPosterColors(theme);
+  const c = POSTER_COLORS;
   const useVisualSquareGrid = imageMap.size > 0;
   const width = 1200;
   const padX = 48;
@@ -1081,12 +1053,12 @@ export async function renderPosterCanvas(
 
   // Main Title
   ctx.fillStyle = c.title;
-  ctx.font = '800 44px "Bricolage Grotesque", system-ui, sans-serif';
+  ctx.font = '800 44px "Barlow Condensed", system-ui, sans-serif';
   ctx.fillText(fitText(ctx, input.title, boardWidth), padX, 126);
 
   // Subtitle
   ctx.fillStyle = c.sub;
-  ctx.font = '600 18px "DM Sans", system-ui, sans-serif';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(fitText(ctx, input.subtitle, boardWidth), padX, 155);
 
   // Draw Tier Rows
@@ -1106,7 +1078,7 @@ export async function renderPosterCanvas(
     ctx.stroke();
 
     // Left Tier Stamp (lift legacy F #262930 on dark)
-    const stampFill = theme === 'dark' && cfg.color === '#262930' ? '#475063' : cfg.color;
+    const stampFill = cfg.color === '#262930' ? '#475063' : cfg.color;
     ctx.save();
     if (isEmpty) ctx.globalAlpha = 0.5;
     roundRect(ctx, padX, curY, labelW, h, 2);
@@ -1116,8 +1088,8 @@ export async function renderPosterCanvas(
     ctx.fillStyle = cfg.textColor;
     ctx.textAlign = 'center';
     ctx.font = isEmpty
-      ? '800 24px "Bricolage Grotesque", system-ui, sans-serif'
-      : '800 36px "Bricolage Grotesque", system-ui, sans-serif';
+      ? '800 24px "Barlow Condensed", system-ui, sans-serif'
+      : '800 36px "Barlow Condensed", system-ui, sans-serif';
     ctx.fillText(fitText(ctx, cfg.label, labelW - 12), padX + labelW / 2, curY + (isEmpty ? h / 2 + 9 : h / 2 + 8));
     if (cfg.subtitle && !isEmpty) {
       ctx.font = '700 10px "IBM Plex Mono", monospace';
@@ -1139,9 +1111,9 @@ export async function renderPosterCanvas(
         const img = item.imageUrl ? (imageMap.get(item.imageUrl) ?? null) : null;
 
         if (useVisualSquareGrid) {
-          drawSquarePosterTile(ctx, item, img, tx, ty, tileW, theme, editorialArt);
+          drawSquarePosterTile(ctx, item, img, tx, ty, tileW, editorialArt);
         } else {
-          drawLandscapeTextTile(ctx, item, tx, ty, tileW, tileH, theme);
+          drawLandscapeTextTile(ctx, item, tx, ty, tileW, tileH);
         }
       });
     }
@@ -1171,11 +1143,11 @@ export async function renderPosterCanvas(
     ctx.fillText(fitText(ctx, spotlightCallout.tag, boardWidth - 44), padX + 22, curY + 28);
 
     ctx.fillStyle = c.title;
-    ctx.font = '800 24px "Bricolage Grotesque", sans-serif';
+    ctx.font = '800 24px "Barlow Condensed", system-ui, sans-serif';
     ctx.fillText(fitText(ctx, spotlightCallout.headline, boardWidth - 44), padX + 22, curY + 56);
 
     ctx.fillStyle = c.sub;
-    ctx.font = '500 15px "DM Sans", system-ui, sans-serif';
+    ctx.font = '500 15px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(fitText(ctx, spotlightCallout.detail, boardWidth - 44), padX + 22, curY + 80);
 
     curY += spotlightH + 14;
@@ -1199,11 +1171,11 @@ export async function renderPosterCanvas(
       ctx.fillText(fitText(ctx, sc.tag, cardW - 28), cx + 16, curY + 24);
 
       ctx.fillStyle = c.title;
-      ctx.font = '800 20px "Bricolage Grotesque", sans-serif';
+      ctx.font = '800 20px "Barlow Condensed", system-ui, sans-serif';
       ctx.fillText(fitText(ctx, sc.headline, cardW - 28), cx + 16, curY + 49);
 
       ctx.fillStyle = c.sub;
-      ctx.font = '500 13px "DM Sans", system-ui, sans-serif';
+      ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(fitText(ctx, sc.detail, cardW - 28), cx + 16, curY + 71);
     });
     curY += cardH + 14;

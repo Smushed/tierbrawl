@@ -174,7 +174,7 @@ export function ItemAutocomplete({
     imageFit?: ImageFitMode;
   }) => {
     const clean = item.name.trim();
-    if (!clean) return;
+    if (!clean || existingNames.has(clean.toLowerCase())) return;
     onSelect({
       name: clean,
       subtitle: item.subtitle,
@@ -188,8 +188,11 @@ export function ItemAutocomplete({
     inputRef.current?.focus();
   };
 
+  const trimmedQuery = query.trim();
+  const queryAlreadyAdded = trimmedQuery.length > 0 && existingNames.has(trimmedQuery.toLowerCase());
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const hasCustomAdd = query.trim().length > 0;
+    const hasCustomAdd = trimmedQuery.length > 0;
     const totalOptions = combined.length + (hasCustomAdd ? 1 : 0);
 
     if (e.key === 'ArrowDown') {
@@ -205,9 +208,12 @@ export function ItemAutocomplete({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (open && activeIndex < combined.length && combined[activeIndex]) {
-        commitItem(combined[activeIndex]!);
-      } else if (query.trim()) {
-        commitItem({ name: query.trim() });
+        const chosen = combined[activeIndex]!;
+        if (!existingNames.has(chosen.name.toLowerCase())) {
+          commitItem(chosen);
+        }
+      } else if (trimmedQuery && !queryAlreadyAdded) {
+        commitItem({ name: trimmedQuery });
       }
     }
   };
@@ -228,6 +234,7 @@ export function ItemAutocomplete({
           ref={inputRef}
           type="text"
           role="combobox"
+          aria-label="Search or add contender"
           aria-expanded={showDropdown}
           aria-controls={listboxId}
           aria-autocomplete="list"
@@ -249,8 +256,8 @@ export function ItemAutocomplete({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          disabled={!query.trim()}
-          onClick={() => commitItem({ name: query.trim() })}
+          disabled={!trimmedQuery || queryAlreadyAdded}
+          onClick={() => commitItem({ name: trimmedQuery })}
         >
           <Plus size={15} aria-hidden="true" />
           <span>Add</span>
@@ -271,12 +278,13 @@ export function ItemAutocomplete({
                 id={`${listboxId}-opt-${idx}`}
                 role="option"
                 aria-selected={activeIndex === idx}
+                aria-disabled={alreadyAdded || undefined}
                 className={`autocomplete-option ${activeIndex === idx ? 'is-active' : ''} ${
                   alreadyAdded ? 'is-added' : ''
                 }`}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  commitItem(item);
+                  if (!alreadyAdded) commitItem(item);
                 }}
                 onMouseEnter={() => setActiveIndex(idx)}
               >
@@ -302,18 +310,27 @@ export function ItemAutocomplete({
             id={`${listboxId}-custom`}
             role="option"
             aria-selected={activeIndex === combined.length}
+            aria-disabled={queryAlreadyAdded || undefined}
             className={`autocomplete-option autocomplete-custom ${
               activeIndex === combined.length ? 'is-active' : ''
-            }`}
+            } ${queryAlreadyAdded ? 'is-added' : ''}`}
             onMouseDown={(e) => {
               e.preventDefault();
-              commitItem({ name: query.trim() });
+              if (!queryAlreadyAdded) commitItem({ name: trimmedQuery });
             }}
             onMouseEnter={() => setActiveIndex(combined.length)}
           >
             <Plus size={15} aria-hidden="true" />
             <span>
-              Add custom item: <strong>&ldquo;{query.trim()}&rdquo;</strong>
+              {queryAlreadyAdded ? (
+                <>
+                  Already on board: <strong>&ldquo;{trimmedQuery}&rdquo;</strong>
+                </>
+              ) : (
+                <>
+                  Add custom item: <strong>&ldquo;{trimmedQuery}&rdquo;</strong>
+                </>
+              )}
             </span>
             {loading && <span className="autocomplete-src">SEARCHING…</span>}
           </li>

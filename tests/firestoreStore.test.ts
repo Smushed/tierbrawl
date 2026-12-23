@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { FirestoreStore } from '../backend/src/store/firestoreStore.js';
+import { FirestoreStore, pruneRoomAuditUids } from '../backend/src/store/firestoreStore.js';
 import { DEFAULT_TIER_CONFIGS, type RoomDocument } from '../shared/types.js';
 
-/** Minimal in-memory Firestore fake implementing the exact subset used by FirestoreStore. */
+/** Minimal in-memory Firestore fake supporting FieldValue.arrayUnion, FieldValue.increment, nested merge, and Timestamp. */
 function createFakeFirestore() {
   const collections = new Map<string, Map<string, Record<string, unknown>>>();
   const readLog: string[] = [];
@@ -18,18 +18,40 @@ function createFakeFirestore() {
     return col;
   };
 
+  const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v) &&
+    typeof v === 'object' &&
+    !Array.isArray(v) &&
+    !(v instanceof Timestamp) &&
+    Object.getPrototypeOf(v) === Object.prototype;
+
+  const getIncrementOperand = (v: unknown): number | null => {
+    if (!v || typeof v !== 'object') return null;
+    const obj = v as { operand?: unknown; constructor?: { name?: string } };
+    if (typeof obj.operand === 'number' && obj.constructor?.name === 'NumericIncrementTransform') {
+      return obj.operand;
+    }
+    return null;
+  };
+
   const applyMerge = (
     existing: Record<string, unknown> | undefined,
     incoming: Record<string, unknown>
   ): Record<string, unknown> => {
     const base: Record<string, unknown> = existing ? structuredClone(existing) : {};
     for (const [k, v] of Object.entries(incoming)) {
-      if (v && typeof v === 'object' && Array.isArray((v as { elements?: unknown[] }).elements)) {
+      const inc = getIncrementOperand(v);
+      if (inc !== null) {
+        const curNum = typeof base[k] === 'number' ? (base[k] as number) : 0;
+        base[k] = curNum + inc;
+      } else if (v && typeof v === 'object' && Array.isArray((v as { elements?: unknown[] }).elements)) {
         const cur = Array.isArray(base[k]) ? [...(base[k] as unknown[])] : [];
         for (const el of (v as { elements: unknown[] }).elements) {
           if (!cur.includes(el)) cur.push(el);
         }
         base[k] = cur;
+      } else if (isPlainObject(v) && (isPlainObject(base[k]) || base[k] === undefined)) {
+        base[k] = applyMerge(base[k] as Record<string, unknown> | undefined, v);
       } else {
         base[k] = v instanceof Timestamp ? v : structuredClone(v);
       }
@@ -140,12 +162,13 @@ function createFakeFirestore() {
 function makeRoomDoc(overrides: Partial<RoomDocument> = {}): RoomDocument {
   const now = Date.now();
   return {
-    code: 'ABC123',
+    code: 'ABC234',
     title: 'Test Board',
     description: '',
     category: 'Food & Drink',
     packId: 'fast-food-chains',
     isPublic: false,
+    lobbyLocked: false,
     ownerUid: null,
     ownerGuestId: 'guest-1',
     expiresAt: now + 86_400_000,
@@ -186,44 +209,53 @@ function makeRoomDoc(overrides: Partial<RoomDocument> = {}): RoomDocument {
   };
 }
 
-test('FirestoreStore writes/strips ttlAt, enforces negative & monotonic caching, and gates pack_stats reads on mayReveal', async () => {
+test('FirestoreStore decouples pack_stats via FieldValue.increment, enforces TTL & expiresAt, singleflights cold reads, and gates public rooms to starter packs', async () => {
   const { db, collections, readLog } = createFakeFirestore();
   const store = new FirestoreStore('tierbrawl-test', db);
 
-  // 1. Missing room & pack stats are negatively cached (second read hits 0 Firestore reads)
-  assert.equal(await store.getRoom('NOPE99'), null);
+  // 1. Singleflight coalescing: 5 concurrent cold reads trigger ONLY 1 Firestore read
+  readLog.length = 0;
+  const misses = await Promise.all([
+    store.getRoom('NOPE99'),
+    store.getRoom('NOPE99'),
+    store.getRoom('NOPE99'),
+    store.getRoom('NOPE99'),
+    store.getRoom('NOPE99'),
+  ]);
+  assert.ok(misses.every((m) => m === null));
+  assert.equal(readLog.filter((r) => r === 'rooms/NOPE99').length, 1);
+
+  // Negative caching hits 0 reads on follow-up
   const readsAfterMiss = readLog.length;
   assert.equal(await store.getRoom('NOPE99'), null);
-  assert.equal(readLog.length, readsAfterMiss, 'Missing room should be negatively cached');
+  assert.equal(readLog.length, readsAfterMiss);
 
   assert.equal(await store.getPackCrowdStats('fast-food-chains'), null);
   const readsAfterPackMiss = readLog.length;
   assert.equal(await store.getPackCrowdStats('fast-food-chains'), null);
-  assert.equal(readLog.length, readsAfterPackMiss, 'Missing pack_stats should be negatively cached');
+  assert.equal(readLog.length, readsAfterPackMiss);
 
-  // 2. Guest room writes Timestamp ttlAt in Firestore, stripped cleanly when returned
+  // 2. Guest room & guest_links persist Timestamp ttlAt in Firestore, stripped on read
   const room = makeRoomDoc();
   await store.createRoom(room);
-  const rawStored = collections.get('rooms')?.get('ABC123');
+  const rawStored = collections.get('rooms')?.get('ABC234');
   assert.ok(rawStored?.ttlAt instanceof Timestamp, 'Guest room must persist Firestore ttlAt Timestamp');
-  const fetched = await store.getRoom('ABC123');
+  const fetched = await store.getRoom('ABC234');
   assert.equal('ttlAt' in (fetched as unknown as Record<string, unknown>), false);
 
-  // 3. Non-reveal mutateRoom (mayReveal omitted/false) must NOT read pack_stats in transaction
-  readLog.length = 0;
-  await store.mutateRoom('ABC123', (r) => {
-    r.version += 1;
-    return { room: r, result: undefined };
-  });
-  assert.ok(
-    !readLog.some((entry) => entry.startsWith('pack_stats/')),
-    'Non-reveal mutation must skip pack_stats transaction read'
-  );
+  await store.recordGuestRoomLink('guest-1', 'ABC234');
+  const rawGuestLink = collections.get('guest_links')?.get('guest-1');
+  assert.ok(rawGuestLink?.ttlAt instanceof Timestamp, 'guest_links must persist 30d ttlAt Timestamp');
 
-  // 4. Reveal mutateRoom (mayReveal: true) reads & atomically updates pack_stats
+  // 3. Expired room returns null from getRoom() even before Firestore async TTL deletes the doc
+  const expiredRoom = makeRoomDoc({ code: 'EXP234', expiresAt: Date.now() - 5_000 });
+  collections.get('rooms')?.set('EXP234', expiredRoom as unknown as Record<string, unknown>);
+  assert.equal(await store.getRoom('EXP234'), null);
+
+  // 4. Reveal mutateRoom NEVER reads pack_stats inside transaction (decoupled via FieldValue.increment)
   readLog.length = 0;
   await store.mutateRoom(
-    'ABC123',
+    'ABC234',
     (r) => {
       r.phase = 'revealed';
       r.crowdStatsApplied = true;
@@ -239,62 +271,149 @@ test('FirestoreStore writes/strips ttlAt, enforces negative & monotonic caching,
     },
     { mayReveal: true }
   );
-  assert.ok(readLog.includes('pack_stats/fast-food-chains'));
+  assert.ok(
+    !readLog.some((entry) => entry.startsWith('pack_stats/')),
+    'Room transaction must NEVER acquire a read lock on pack_stats'
+  );
   const stats = await store.getPackCrowdStats('fast-food-chains');
   assert.equal(stats?.roomsCompleted, 1);
   assert.equal(stats?.items['item-1']?.scoreSum, 5);
+  assert.equal(stats?.items['item-1']?.voteCount, 1);
 
   // 5. Monotonic room cache rejects stale lower-version overwrites from out-of-order list queries
-  const staleDoc = collections.get('rooms')?.get('ABC123');
+  const staleDoc = collections.get('rooms')?.get('ABC234');
   assert.ok(staleDoc);
   staleDoc.version = 1;
   staleDoc.memberUids = ['stale-viewer'];
   await store.listUserRooms('stale-viewer');
-  const cachedRoom = await store.getRoom('ABC123');
-  assert.equal(cachedRoom?.version, 3, 'Stale version 1 read must not overwrite cached version 3');
+  const cachedRoom = await store.getRoom('ABC234');
+  assert.equal(cachedRoom?.version, 2, 'Stale version 1 read must not overwrite cached version 2');
+
+  // 6. listPublicRevealedRooms filters out custom rooms (packId === null)
+  const pubCustom = makeRoomDoc({
+    code: 'CST234',
+    packId: null,
+    isPublic: true,
+    phase: 'revealed',
+    revealedAt: Date.now(),
+    expiresAt: null,
+  });
+  const pubPack = makeRoomDoc({
+    code: 'PCK234',
+    packId: 'fast-food-chains',
+    isPublic: true,
+    phase: 'revealed',
+    revealedAt: Date.now(),
+    expiresAt: null,
+  });
+  await store.createRoom(pubCustom);
+  await store.createRoom(pubPack);
+  const publicRooms = await store.listPublicRevealedRooms(10);
+  assert.deepEqual(
+    publicRooms.map((r) => r.code),
+    ['PCK234']
+  );
 });
 
-test('FirestoreStore claimGuestToAccount promotes ownership (clearing ttlAt) and deleteAndAnonymizeAccount scrubs all traces', async () => {
+test('FirestoreStore duplicate guest-seat claim leaves zero orphaned seats, auditUids prunes evicted reactions, and deleteAndAnonymizeAccount randomizes voter hashes', async () => {
   const { db, collections } = createFakeFirestore();
   const store = new FirestoreStore('tierbrawl-test', db);
 
+  const now = Date.now();
   const room = makeRoomDoc({
+    code: 'DUP234',
     phase: 'revealed',
+    ownerUid: 'host-1',
+    ownerGuestId: null,
+    expiresAt: null,
+    memberUids: ['host-1', 'user-1'],
+    auditUids: ['host-1', 'user-1', 'evicted-spectator'],
+    participants: [
+      {
+        id: 'p-host',
+        displayName: 'Host',
+        uid: 'host-1',
+        guestId: null,
+        isHost: true,
+        joinedAt: now,
+        lockedIn: true,
+        lockedAt: now,
+        placements: { 'item-1': 'A' },
+        updatedAt: now,
+      },
+      {
+        id: 'p-uid',
+        displayName: 'AccountSeat',
+        uid: 'user-1',
+        guestId: null,
+        isHost: false,
+        joinedAt: now,
+        lockedIn: false,
+        lockedAt: null,
+        placements: {},
+        updatedAt: now,
+      },
+      {
+        id: 'p-guest',
+        displayName: 'GuestSeat',
+        uid: null,
+        guestId: 'guest-dup',
+        isHost: false,
+        joinedAt: now,
+        lockedIn: true,
+        lockedAt: now,
+        placements: { 'item-1': 'S' },
+        updatedAt: now,
+      },
+    ],
     reactions: [
       {
         id: 'rx-1',
         kind: 'CRIMINAL',
-        authorName: 'GuestHost',
-        authorKey: 'guest:guest-1',
-        createdAt: Date.now(),
+        authorName: 'GuestSeat',
+        authorKey: 'guest:guest-dup',
+        createdAt: now,
       },
     ],
     fanVotes: [
-      { voterKey: 'guest:guest-1', category: 'best', targetParticipantId: 'p-1', createdAt: 1 },
-      { voterKey: 'guest:guest-1', category: 'unhinged', targetParticipantId: 'p-1', createdAt: 1 },
-      { voterKey: 'uid:user-1', category: 'best', targetParticipantId: 'p-1', createdAt: 2 },
+      { voterKey: 'guest:guest-dup', category: 'best', targetParticipantId: 'p-host', createdAt: 1 },
+      { voterKey: 'guest:guest-dup', category: 'unhinged', targetParticipantId: 'p-host', createdAt: 1 },
+      { voterKey: 'uid:user-1', category: 'best', targetParticipantId: 'p-host', createdAt: 2 },
     ],
   });
+
+  // pruneRoomAuditUids removes evicted-spectator (no active footprint in room)
+  pruneRoomAuditUids(room);
+  assert.equal(room.auditUids.includes('evicted-spectator'), false);
+
   await store.createRoom(room);
-  await store.recordGuestRoomLink('guest-1', 'ABC123');
+  await store.recordGuestRoomLink('guest-dup', 'DUP234');
 
-  const claim = await store.claimGuestToAccount('guest-1', 'user-1', 'PromotedUser');
-  assert.deepEqual(claim, { roomsClaimed: 1, votesMigrated: 1, duplicateVotesDropped: 1 });
+  const claim = await store.claimGuestToAccount('guest-dup', 'user-1', 'PromotedUser');
+  assert.deepEqual(claim, { roomsClaimed: 0, votesMigrated: 1, duplicateVotesDropped: 1 });
 
-  // Promoted permanent room must drop ttlAt from Firestore doc
-  const rawAfterClaim = collections.get('rooms')?.get('ABC123');
-  assert.equal('ttlAt' in (rawAfterClaim ?? {}), false, 'Claimed room must clear TTL');
-  assert.equal(rawAfterClaim?.ownerUid, 'user-1');
-  assert.equal(rawAfterClaim?.ownerGuestId, null);
+  const afterClaim = (await store.getRoom('DUP234'))!;
+  // Duplicate guest seat was merged into p-uid and removed (ZERO orphaned uid:null, guestId:null seats!)
+  assert.equal(afterClaim.participants.length, 2);
+  assert.equal(
+    afterClaim.participants.some((p) => p.uid === null && p.guestId === null),
+    false,
+    'Claim must never leave orphaned un-anonymizable seats'
+  );
+  const accountSeat = afterClaim.participants.find((p) => p.uid === 'user-1');
+  assert.deepEqual(accountSeat?.placements, { 'item-1': 'S' });
 
-  // Deleting user-1 scrubs ownership, memberUids, auditUids, reactions, and migrated fanVotes
+  // Deleting user-1 scrubs all traces and writes randomized deleted:<16-hex> voter hash
   const del = await store.deleteAndAnonymizeAccount('user-1', null);
   assert.equal(del.roomsAnonymized, 1);
 
-  const rawAfterDelete = collections.get('rooms')?.get('ABC123') as unknown as RoomDocument;
-  assert.equal(rawAfterDelete.ownerUid, 'deleted');
-  assert.deepEqual(rawAfterDelete.memberUids, []);
-  assert.deepEqual(rawAfterDelete.auditUids, []);
+  const rawAfterDelete = collections.get('rooms')?.get('DUP234') as unknown as RoomDocument;
+  assert.equal(rawAfterDelete.memberUids.includes('user-1'), false);
+  assert.equal(rawAfterDelete.auditUids.includes('user-1'), false);
   assert.ok(rawAfterDelete.reactions.every((r) => r.authorKey === 'deleted' && r.authorName === 'Deleted User'));
-  assert.ok(rawAfterDelete.fanVotes.every((v) => !v.voterKey.includes('user-1')));
+  assert.ok(
+    rawAfterDelete.fanVotes.every(
+      (v) => !v.voterKey.includes('user-1') && /^deleted:[a-f0-9]{16}$/.test(v.voterKey)
+    )
+  );
 });

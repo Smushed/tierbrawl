@@ -1,15 +1,20 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { User } from 'firebase/auth';
-import type { AppPublicConfig, PrivacyPreferences, UserProfileSummary } from '../../../shared/types';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { AppPublicConfig, UserProfileSummary } from '../../../shared/types';
 import { api, ApiError, clearRoomEtagCache, setApiTokenGetter } from './api';
-import {
-  getFirebaseAuth,
-  initFirebaseClient,
-  signInWithDiscordToken,
-  signInWithProvider,
-  signOutFirebase,
-  subscribeFirebaseAuth,
-} from './firebase';
+
+type FirebaseModule = typeof import('./firebase');
+
+interface MinimalFirebaseUser {
+  getIdToken: () => Promise<string>;
+}
+
+let firebaseModPromise: Promise<FirebaseModule> | null = null;
+function loadFirebaseModule(): Promise<FirebaseModule> {
+  if (!firebaseModPromise) {
+    firebaseModPromise = import('./firebase');
+  }
+  return firebaseModPromise;
+}
 
 const LOCAL_TOKEN_STORAGE_KEY = 'tierbrawl_local_token_v2';
 const LEGACY_LOCAL_USER_STORAGE_KEY = 'tierbrawl_local_user_v1';
@@ -42,7 +47,6 @@ export interface AuthContextValue {
   loading: boolean;
   user: UserProfileSummary | null;
   isAuthenticated: boolean;
-  privacy: PrivacyPreferences;
   authModalOpen: boolean;
   authModalReason: string | null;
   openAuthModal: (reason?: string) => void;
@@ -51,7 +55,6 @@ export interface AuthContextValue {
   startDiscordSignIn: (nextPath?: string) => void;
   completeDiscordSignIn: (customToken: string) => Promise<void>;
   signOutUser: () => Promise<void>;
-  updateDoNotSell: (doNotSell: boolean) => Promise<void>;
   deleteAccount: () => Promise<{ roomsAnonymized: number; confirmationCode: string }>;
   refreshMe: () => Promise<void>;
 }
@@ -62,15 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<AppPublicConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<UserProfileSummary | null>(null);
-  const [privacy, setPrivacy] = useState<PrivacyPreferences>({
-    doNotSell: false,
-    gpcDetected: false,
-    commercialSaleEligible: true,
-  });
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
 
-  const firebaseUserRef = useRef<User | null>(null);
+  const firebaseUserRef = useRef<MinimalFirebaseUser | null>(null);
   const localTokenRef = useRef<string | null>(null);
   const refreshInflightRef = useRef<Promise<void> | null>(null);
 
@@ -81,7 +79,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const task = (async () => {
       try {
         const me = await api.getMe();
-        setPrivacy(me.privacy);
         if (me.authenticated && me.user) {
           setUser(me.user);
           if (me.hasGuestSession) {
@@ -98,8 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           writeStoredLocalToken(null);
           clearRoomEtagCache();
           try {
-            const me = await api.getMe();
-            setPrivacy(me.privacy);
+            await api.getMe();
           } catch {
             // Ignore secondary failure
           }
@@ -125,15 +121,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (cfg.authMode === 'firebase') {
           writeStoredLocalToken(null);
-          const fbAuth = initFirebaseClient(cfg);
+          const fbMod = await loadFirebaseModule();
+          if (!active) return;
+          const fbAuth = fbMod.initFirebaseClient(cfg);
           setApiTokenGetter(async () => {
-            const cur = firebaseUserRef.current ?? getFirebaseAuth()?.currentUser ?? null;
+            const cur = firebaseUserRef.current ?? fbMod.getFirebaseAuth()?.currentUser ?? null;
             if (!cur) return null;
             return cur.getIdToken();
           });
 
           if (fbAuth) {
-            unsubscribe = subscribeFirebaseAuth(fbAuth, (fbUser) => {
+            unsubscribe = fbMod.subscribeFirebaseAuth(fbAuth, (fbUser) => {
               firebaseUserRef.current = fbUser;
               clearRoomEtagCache();
               void refreshMe().finally(() => {
@@ -189,13 +187,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (provider !== 'google') {
         throw new Error('Use Discord OAuth redirect to sign in with Discord.');
       }
-      const fbAuth = getFirebaseAuth();
+      const fbMod = await loadFirebaseModule();
+      const fbAuth = fbMod.getFirebaseAuth() ?? (config ? fbMod.initFirebaseClient(config) : null);
       if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await signInWithProvider(fbAuth, 'google');
+      await fbMod.signInWithProvider(fbAuth, 'google');
       await refreshMe();
       closeAuthModal();
     },
-    [closeAuthModal, config?.authMode, refreshMe]
+    [closeAuthModal, config, refreshMe]
   );
 
   const startDiscordSignIn = useCallback((nextPath?: string) => {
@@ -205,12 +204,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const completeDiscordSignIn = useCallback(
     async (customToken: string) => {
-      const fbAuth = getFirebaseAuth();
+      const fbMod = await loadFirebaseModule();
+      const fbAuth = fbMod.getFirebaseAuth() ?? (config ? fbMod.initFirebaseClient(config) : null);
       if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
-      await signInWithDiscordToken(fbAuth, customToken);
+      await fbMod.signInWithDiscordToken(fbAuth, customToken);
       await refreshMe();
     },
-    [refreshMe]
+    [config, refreshMe]
   );
 
   const signOutUser = useCallback(async () => {
@@ -218,8 +218,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localTokenRef.current = null;
       writeStoredLocalToken(null);
     } else {
-      const fbAuth = getFirebaseAuth();
-      if (fbAuth) await signOutFirebase(fbAuth);
+      const fbMod = await loadFirebaseModule();
+      const fbAuth = fbMod.getFirebaseAuth();
+      if (fbAuth) await fbMod.signOutFirebase(fbAuth);
       firebaseUserRef.current = null;
     }
     clearRoomEtagCache();
@@ -227,31 +228,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshMe();
   }, [config?.authMode, refreshMe]);
 
-  const updateDoNotSell = useCallback(async (doNotSell: boolean) => {
-    const previous = privacy;
-    setPrivacy((prev) => ({
-      ...prev,
-      doNotSell: doNotSell || prev.gpcDetected,
-      commercialSaleEligible: !(doNotSell || prev.gpcDetected),
-    }));
-    try {
-      const next = await api.updatePrivacy(doNotSell);
-      setPrivacy(next);
-      setUser((prev) => (prev ? { ...prev, doNotSell: next.doNotSell } : prev));
-    } catch (err) {
-      setPrivacy(previous);
-      throw err;
-    }
-  }, [privacy]);
-
   const deleteAccount = useCallback(async () => {
     const res = await api.deleteMe();
     if (config?.authMode === 'local') {
       localTokenRef.current = null;
       writeStoredLocalToken(null);
     } else {
-      const fbAuth = getFirebaseAuth();
-      if (fbAuth) await signOutFirebase(fbAuth).catch(() => {});
+      const fbMod = await loadFirebaseModule();
+      const fbAuth = fbMod.getFirebaseAuth();
+      if (fbAuth) await fbMod.signOutFirebase(fbAuth).catch(() => {});
       firebaseUserRef.current = null;
     }
     clearRoomEtagCache();
@@ -262,30 +247,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [config?.authMode]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        config,
-        loading,
-        user,
-        isAuthenticated: Boolean(user),
-        privacy,
-        authModalOpen,
-        authModalReason,
-        openAuthModal,
-        closeAuthModal,
-        signInProvider,
-        startDiscordSignIn,
-        completeDiscordSignIn,
-        signOutUser,
-        updateDoNotSell,
-        deleteAccount,
-        refreshMe,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const contextValue = useMemo<AuthContextValue>(
+    () => ({
+      config,
+      loading,
+      user,
+      isAuthenticated: Boolean(user),
+      authModalOpen,
+      authModalReason,
+      openAuthModal,
+      closeAuthModal,
+      signInProvider,
+      startDiscordSignIn,
+      completeDiscordSignIn,
+      signOutUser,
+      deleteAccount,
+      refreshMe,
+    }),
+    [
+      authModalOpen,
+      authModalReason,
+      closeAuthModal,
+      completeDiscordSignIn,
+      config,
+      deleteAccount,
+      loading,
+      openAuthModal,
+      refreshMe,
+      signInProvider,
+      signOutUser,
+      startDiscordSignIn,
+      user,
+    ]
   );
+
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

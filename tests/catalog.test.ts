@@ -6,8 +6,10 @@ import {
   normalizeSeriesKey,
   parseRetryAfterMs,
   rankAndFilterImageCandidates,
+  resolveImagesBatch,
   sanitizeImageSearchQuery,
   searchCatalogImages,
+  searchLocalCatalog,
   searchLocalPackImages,
   SlidingWindowRateBudget,
   type RawImageCandidate,
@@ -316,4 +318,116 @@ test('rankAndFilterImageCandidates deduplicates identical Openverse album photos
   assert.equal(ranked.length, 2);
   assert.equal(ranked[0]!.title, 'The Dark Knight Rises');
   assert.equal(ranked[1]!.title, 'White Knight');
+});
+
+test('rankAndFilterImageCandidates boosts curated Openverse stock providers for photos while preserving pack priority and logo queries', () => {
+  const candidates: RawImageCandidate[] = [
+    {
+      title: 'Iced Coffee Mug',
+      url: 'https://api.openverse.org/v1/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/thumb/',
+      source: 'openverse',
+      openverseSource: 'flickr',
+      rank: 0,
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+    },
+    {
+      title: 'Iced Coffee Glass',
+      url: 'https://api.openverse.org/v1/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/thumb/',
+      source: 'openverse',
+      openverseSource: 'stocksnap',
+      rank: 1,
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+    },
+    {
+      title: 'Iced Coffee Pour',
+      url: 'https://api.openverse.org/v1/images/cccccccc-cccc-cccc-cccc-cccccccccccc/thumb/',
+      source: 'openverse',
+      openverseSource: 'wordpress',
+      rank: 2,
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+    },
+    {
+      title: 'Iced Coffee',
+      url: '/art/packs/coffee-drinks/iced-coffee.webp',
+      source: 'pack',
+      rank: 0,
+    },
+  ];
+
+  // In 'photo' mode, local pack stays first, then curated stock (StockSnap, WP Photo Directory) beats Flickr
+  const photoRanked = rankAndFilterImageCandidates('iced coffee', candidates, 'photo');
+  assert.deepEqual(
+    photoRanked.map((r) => r.url),
+    [
+      '/art/packs/coffee-drinks/iced-coffee.webp',
+      'https://api.openverse.org/v1/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/thumb/',
+      'https://api.openverse.org/v1/images/cccccccc-cccc-cccc-cccc-cccccccccccc/thumb/',
+      'https://api.openverse.org/v1/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/thumb/',
+    ]
+  );
+
+  // In 'logo' mode, curated stock photo does NOT beat a matching Commons logo
+  const logoRanked = rankAndFilterImageCandidates(
+    'coffee',
+    [
+      {
+        title: 'Coffee Latte',
+        url: 'https://api.openverse.org/v1/images/dddddddd-dddd-dddd-dddd-dddddddddddd/thumb/',
+        source: 'openverse',
+        openverseSource: 'stocksnap',
+        rank: 0,
+        mime: 'image/jpeg',
+        width: 1200,
+        height: 800,
+      },
+      {
+        title: 'Coffee House Logo',
+        url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Coffee_House_logo.svg/330px-Coffee_House_logo.svg.png',
+        source: 'commons',
+        rank: 2,
+        mime: 'image/svg+xml',
+        width: 512,
+        height: 512,
+        filename: 'File:Coffee_House_logo.svg',
+      },
+    ],
+    'logo'
+  );
+  assert.equal(logoRanked[0]!.source, 'commons');
+  assert.equal(logoRanked[0]!.isLogo, true);
+});
+
+test('resolveImagesBatch returns imageFit/isEditorial meta and excludes editorial poster cards from custom auto-hydration', async () => {
+  const prevDisable = process.env.DISABLE_WIKI_LOOKUP;
+  process.env.DISABLE_WIKI_LOOKUP = '1';
+  try {
+    const res = await resolveImagesBatch([
+      'In-N-Out Burger',
+      'Spider-Man: Into the Spider-Verse',
+    ]);
+    assert.ok(res.images['In-N-Out Burger']?.startsWith('/art/packs/'));
+    assert.equal(res.meta?.['In-N-Out Burger']?.isEditorial, false);
+    assert.ok(
+      res.meta?.['In-N-Out Burger']?.imageFit === 'cover' ||
+        res.meta?.['In-N-Out Burger']?.imageFit === 'contain'
+    );
+
+    // Editorial poster item must not hydrate a text-baked card onto a custom tile
+    assert.equal(res.images['Spider-Man: Into the Spider-Verse'], null);
+    assert.equal(res.meta?.['Spider-Man: Into the Spider-Verse']?.isEditorial, true);
+
+    // Autocomplete searchLocalCatalog also omits editorial poster cards
+    const suggestions = searchLocalCatalog('Spider-Man: Into the Spider-Verse', 5);
+    assert.ok(suggestions.length >= 1);
+    assert.equal(suggestions[0]!.imageUrl, undefined);
+  } finally {
+    if (prevDisable === undefined) delete process.env.DISABLE_WIKI_LOOKUP;
+    else process.env.DISABLE_WIKI_LOOKUP = prevDisable;
+  }
 });

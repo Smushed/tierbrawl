@@ -4,7 +4,6 @@ import { ArrowRight, Play, Plus, Shuffle, Users } from 'lucide-react';
 import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import type { RoomListItem, StarterPack, SuggestionCategory } from '../../../shared/types';
-import { AdSlot } from '../components/AdSlot';
 import { QuickHostModal } from '../components/QuickHostModal';
 import { StarterPackCard } from '../components/StarterPackCard';
 import { api, sendTelemetry } from '../lib/api';
@@ -25,7 +24,7 @@ interface HeroPreviewRow {
 const HERO_PREVIEW_ROWS: readonly HeroPreviewRow[] = [
   {
     tier: 'S',
-    bg: '#EE342C',
+    bg: '#C9241D',
     fg: '#FFFFFF',
     tiles: [
       { lookupName: 'Chick-fil-A', shortName: 'Chick-fil-A' },
@@ -86,6 +85,14 @@ export function HomePage() {
   }, [activeCategory, spotlight.pack.id]);
 
   useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'Tier Brawl — Multiplayer Blind Tier-List & Consensus Reveal';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
+
+  useEffect(() => {
     void api
       .getPublicRooms()
       .then((res) => setPublicRooms(res.rooms))
@@ -143,7 +150,7 @@ export function HomePage() {
             </p>
 
             <div className="hero-cta-row">
-              <Link to="/packs" className="btn btn-primary btn-lg">
+              <Link to="/packs?mode=host" className="btn btn-primary btn-lg">
                 <span>Start a Room</span>
                 <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </Link>
@@ -213,7 +220,17 @@ export function HomePage() {
                             <span
                               className={`hero-preview-art ${art.fit === 'contain' ? 'is-fit-contain' : ''}`}
                             >
-                              <img src={art.url} alt="" decoding="async" />
+                              <img
+                                src={art.url}
+                                alt=""
+                                width={56}
+                                height={56}
+                                fetchPriority="high"
+                                decoding="async"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
                             </span>
                           )}
                           <span className="hero-preview-name">{shortName}</span>
@@ -248,7 +265,17 @@ export function HomePage() {
                     key={it.id}
                     className={`spotlight-thumb ${it.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
                   >
-                    <img src={it.imageUrl} alt="" loading="lazy" decoding="async" />
+                    <img
+                      src={it.imageUrl}
+                      alt=""
+                      width={48}
+                      height={48}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
                   </span>
                 ))}
               </div>
@@ -258,6 +285,7 @@ export function HomePage() {
                 Today&apos;s Board · {spotlight.pack.items.length} contenders
               </span>
               <h2 className="spotlight-title">{spotlight.pack.title}</h2>
+              <p className="spotlight-hook">{spotlight.promptHook}</p>
             </div>
           </div>
 
@@ -323,7 +351,18 @@ export function HomePage() {
                   {cat === 'All' ? (
                     <span className="cat-card-mosaic" aria-hidden="true">
                       {ALL_MOSAIC_ARTS.map((art) => (
-                        <img key={art.url} src={art.url} alt="" loading="eager" decoding="async" />
+                        <img
+                          key={art.url}
+                          src={art.url}
+                          alt=""
+                          width={22}
+                          height={22}
+                          loading="eager"
+                          decoding="async"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
                       ))}
                     </span>
                   ) : (
@@ -334,8 +373,13 @@ export function HomePage() {
                       <img
                         src={CATEGORY_COVER_ART[cat].url}
                         alt=""
+                        width={44}
+                        height={44}
                         loading="eager"
                         decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
                       />
                     </span>
                   )}
@@ -359,13 +403,6 @@ export function HomePage() {
               </Link>
             </div>
           )}
-        </div>
-      </section>
-
-      {/* Zero-CLS Ad / Custom Board Break */}
-      <section className="home-section home-section-tight">
-        <div className="container">
-          <AdSlot variant="leaderboard" placement="home-mid" />
         </div>
       </section>
 

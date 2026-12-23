@@ -2,13 +2,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import type { RoomPublicResponse, SoloCrowdComparison, TierConfig } from '../../../shared/types';
 import { sendTelemetry } from '../lib/api';
-import {
-  buildRoomPosterInput,
-  buildSoloPosterInput,
-  renderPosterCanvas,
-  type PosterFormat,
-  type PosterInput,
-} from '../lib/posterCanvas';
+import type { PosterFormat, PosterInput } from '../lib/posterCanvas';
 import {
   buildRoomDiscordSummary,
   buildSoloDiscordSummary,
@@ -17,6 +11,7 @@ import {
   copyTextToClipboard,
   downloadPngBlob,
   sharePosterNative,
+  stripDiscordMarkdown,
 } from '../lib/share';
 import { useNativeDialog } from '../lib/useNativeDialog';
 
@@ -29,6 +24,7 @@ interface ShareModalProps {
   soloTiers?: TierConfig[];
   customPosterInput?: PosterInput | null;
   personalPlacementOrder?: string[];
+  shareUrlOverride?: string;
   onRematch?: () => void;
   rematchBusy?: boolean;
 }
@@ -42,6 +38,9 @@ export function ShareModal({
   soloTiers,
   customPosterInput,
   personalPlacementOrder,
+  shareUrlOverride,
+  onRematch,
+  rematchBusy = false,
 }: ShareModalProps) {
   const dialogRef = useNativeDialog(open, onClose);
 
@@ -78,9 +77,11 @@ export function ShareModal({
 
     async function build() {
       try {
+        const posterMod = await import('../lib/posterCanvas');
+        if (cancelled) return;
         let input: PosterInput;
         if (room && room.consensus) {
-          input = buildRoomPosterInput(
+          input = posterMod.buildRoomPosterInput(
             posterMode === 'personal' && hasPersonalBallot ? 'personal' : 'consensus',
             {
               code: room.code,
@@ -101,7 +102,7 @@ export function ShareModal({
           input =
             soloPosterMode === 'clean' && soloCleanPosterInput
               ? soloCleanPosterInput
-              : buildSoloPosterInput(soloComparison, personalPlacementOrder, {
+              : posterMod.buildSoloPosterInput(soloComparison, personalPlacementOrder, {
                   tiers: soloTiers,
                 });
         } else if (customPosterInput) {
@@ -110,7 +111,7 @@ export function ShareModal({
           return;
         }
 
-        const rendered = await renderPosterCanvas({
+        const rendered = await posterMod.renderPosterCanvas({
           ...input,
           theme: 'dark',
           format: posterFormat,
@@ -154,15 +155,23 @@ export function ShareModal({
   );
   const activeCleanInput = soloCleanPosterInput ?? customPosterInput ?? null;
 
-  const shareUrl = room
-    ? `${window.location.origin}/r/${room.code}`
-    : soloComparison && soloComparison.packId !== 'custom'
-      ? `${window.location.origin}/solo/${soloComparison.packId}`
-      : activeCleanInput?.sharePath && activeCleanInput.sharePath.startsWith('/solo/')
-        ? `${window.location.origin}${activeCleanInput.sharePath}`
-        : window.location.href;
+  const normalizedOverride = shareUrlOverride?.trim()
+    ? /^https?:\/\//i.test(shareUrlOverride.trim())
+      ? shareUrlOverride.trim()
+      : `${window.location.origin}${shareUrlOverride.trim().startsWith('/') ? '' : '/'}${shareUrlOverride.trim()}`
+    : null;
 
-  const summaryText =
+  const shareUrl =
+    normalizedOverride ??
+    (room
+      ? `${window.location.origin}/r/${room.code}`
+      : soloComparison && soloComparison.packId !== 'custom'
+        ? `${window.location.origin}/solo/${soloComparison.packId}`
+        : activeCleanInput?.sharePath && activeCleanInput.sharePath.startsWith('/solo/')
+          ? `${window.location.origin}${activeCleanInput.sharePath}`
+          : window.location.href);
+
+  const rawSummaryText =
     room && room.consensus
       ? buildRoomDiscordSummary(
           {
@@ -176,6 +185,13 @@ export function ShareModal({
       : soloComparison && !isCleanSoloActive
         ? buildSoloDiscordSummary(soloComparison, shareUrl)
         : `${activeCleanInput?.title ?? soloComparison?.packTitle ?? 'Tier Brawl'} (My Tier List): ${shareUrl}`;
+
+  const summaryText = stripDiscordMarkdown(rawSummaryText);
+  const supportsNativeShare = canNativeShareFiles();
+  const preferNativeShare =
+    supportsNativeShare &&
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
   const headline = room
     ? `Tier Brawl Consensus: ${room.title}. See who dropped the wildest hot take`
@@ -269,7 +285,7 @@ export function ShareModal({
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="dialog-header">
-        <h1 id="share-dialog-title">Share Poster</h1>
+        <h2 id="share-dialog-title">Share Poster</h2>
         <button
           type="button"
           className="btn btn-ghost btn-icon"
@@ -388,33 +404,66 @@ export function ShareModal({
         )}
 
         <div className="share-primary-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!posterBlob || rendering}
-            onClick={() => void handleCopyPng()}
-          >
-            Copy PNG
-          </button>
+          {preferNativeShare ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!posterBlob || rendering}
+                onClick={() => void handleNativeShare()}
+              >
+                {rendering ? 'Rendering…' : 'Share Sheet'}
+              </button>
 
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={!posterBlob || rendering}
-            onClick={handleDownloadPng}
-          >
-            Download PNG
-          </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!posterBlob || rendering}
+                onClick={handleDownloadPng}
+              >
+                Download PNG
+              </button>
 
-          {canNativeShareFiles() && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={!posterBlob || rendering}
-              onClick={() => void handleNativeShare()}
-            >
-              Share Sheet
-            </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!posterBlob || rendering}
+                onClick={() => void handleCopyPng()}
+              >
+                Copy PNG
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!posterBlob || rendering}
+                onClick={() => void handleCopyPng()}
+              >
+                {rendering ? 'Rendering…' : 'Copy PNG'}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={!posterBlob || rendering}
+                onClick={handleDownloadPng}
+              >
+                Download PNG
+              </button>
+
+              {supportsNativeShare && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={!posterBlob || rendering}
+                  onClick={() => void handleNativeShare()}
+                >
+                  Share Sheet
+                </button>
+              )}
+            </>
           )}
         </div>
 
@@ -431,6 +480,20 @@ export function ShareModal({
             {statusMsg && <span className="share-status-text">{statusMsg}</span>}
           </div>
         </div>
+
+        {onRematch && (
+          <div className="rematch-footer-bar">
+            <span className="mono-dim">Run it back with a fresh room code?</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={rematchBusy}
+              onClick={onRematch}
+            >
+              {rematchBusy ? 'Cloning…' : 'Start Rematch'}
+            </button>
+          </div>
+        )}
       </div>
     </dialog>
   );

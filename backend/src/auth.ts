@@ -1,17 +1,34 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import { LruCache } from './cache.js';
 import type { AppConfig } from './config.js';
 import { HttpError } from './errors.js';
 import { getAdminAuth } from './firebaseAdmin.js';
 
 export const SESSION_COOKIE_NAME = '__session';
 
+const DISCORD_FETCH_TIMEOUT_MS = 5_000;
+const DISCORD_EXCHANGE_TTL_MS = 60_000;
+
+// In-memory replay guard for 60s single-use Discord custom-token exchange nonces
+const consumedDiscordNonces = new LruCache<string, true>(1_000, 2 * 60 * 1000);
+
 export interface SessionCookiePayload {
   v: 1;
   gid?: string;
-  dns?: boolean;
   oauth?: {
     state: string;
+    verifier: string;
+    next: string;
+    exp: number;
+  };
+  /**
+   * 60-second single-use Discord custom token exchange payload stored inside __session
+   * (Firebase Hosting strips every cookie except __session when rewriting to Cloud Run).
+   */
+  dex?: {
+    n: string;
+    ct: string;
     next: string;
     exp: number;
   };
@@ -45,6 +62,37 @@ function hmacSign(data: string, secret: string): string {
   return base64UrlEncode(crypto.createHmac('sha256', secret).update(data, 'utf8').digest());
 }
 
+function deriveExchangeAesKey(secret: string): Buffer {
+  return crypto.createHash('sha256').update(`tierbrawl-discord-exchange:${secret}`, 'utf8').digest();
+}
+
+function encryptExchangeToken(plaintext: string, secret: string): string {
+  const key = deriveExchangeAesKey(secret);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${base64UrlEncode(iv)}.${base64UrlEncode(tag)}.${base64UrlEncode(encrypted)}`;
+}
+
+function decryptExchangeToken(encoded: string, secret: string): string | null {
+  const parts = encoded.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const iv = base64UrlDecode(parts[0]!);
+    const tag = base64UrlDecode(parts[1]!);
+    const ciphertext = base64UrlDecode(parts[2]!);
+    if (iv.length !== 12 || tag.length !== 16) return null;
+    const key = deriveExchangeAesKey(secret);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
 export function signSessionCookie(payload: SessionCookiePayload, secret: string): string {
   const encoded = base64UrlEncode(JSON.stringify(payload));
   const sig = hmacSign(encoded, secret);
@@ -74,16 +122,23 @@ export function verifySessionCookie(rawValue: string | undefined, secret: string
     if (typeof parsed.gid === 'string' && /^[a-f0-9-]{8,64}$/i.test(parsed.gid)) {
       clean.gid = parsed.gid;
     }
-    if (typeof parsed.dns === 'boolean') {
-      clean.dns = parsed.dns;
-    }
     if (
       parsed.oauth &&
       typeof parsed.oauth.state === 'string' &&
+      typeof parsed.oauth.verifier === 'string' &&
       typeof parsed.oauth.next === 'string' &&
       typeof parsed.oauth.exp === 'number'
     ) {
       clean.oauth = parsed.oauth;
+    }
+    if (
+      parsed.dex &&
+      typeof parsed.dex.n === 'string' &&
+      typeof parsed.dex.ct === 'string' &&
+      typeof parsed.dex.next === 'string' &&
+      typeof parsed.dex.exp === 'number'
+    ) {
+      clean.dex = parsed.dex;
     }
     return clean;
   } catch {
@@ -155,6 +210,64 @@ export function ensureGuestId(
   const next: SessionCookiePayload = { ...session, v: 1, gid: guestId };
   writeSessionCookie(res, next, config);
   return { guestId, session: next };
+}
+
+export function writeDiscordExchangeCookie(
+  res: Response,
+  session: SessionCookiePayload,
+  payload: { customToken: string; nextPath: string },
+  config: AppConfig,
+  ttlMs = DISCORD_EXCHANGE_TTL_MS
+): void {
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const nextSession: SessionCookiePayload = {
+    v: 1,
+    ...(session.gid ? { gid: session.gid } : {}),
+    dex: {
+      n: nonce,
+      ct: encryptExchangeToken(payload.customToken, config.guestCookieSecret),
+      next: sanitizeReturnPath(payload.nextPath),
+      exp: Date.now() + ttlMs,
+    },
+  };
+  writeSessionCookie(res, nextSession, config);
+}
+
+export function consumeDiscordExchangeCookie(
+  res: Response,
+  session: SessionCookiePayload,
+  config: AppConfig
+): { customToken: string; nextPath: string } {
+  const dex = session.dex;
+  // Always clear dex from __session immediately (single-use)
+  if (session.gid) {
+    writeSessionCookie(res, { v: 1, gid: session.gid }, config);
+  } else {
+    clearSessionCookie(res, config);
+  }
+
+  if (!dex || Date.now() > dex.exp || consumedDiscordNonces.get(dex.n)) {
+    throw new HttpError(
+      400,
+      'INVALID_DISCORD_EXCHANGE',
+      'Discord sign-in session expired or already used. Please sign in again.'
+    );
+  }
+
+  const customToken = decryptExchangeToken(dex.ct, config.guestCookieSecret);
+  if (!customToken) {
+    throw new HttpError(
+      400,
+      'INVALID_DISCORD_EXCHANGE',
+      'Discord sign-in session could not be verified. Please sign in again.'
+    );
+  }
+
+  consumedDiscordNonces.set(dex.n, true);
+  return {
+    customToken,
+    nextPath: sanitizeReturnPath(dex.next),
+  };
 }
 
 const DISCORD_ID_RE = /^\d{1,24}$/;
@@ -362,6 +475,25 @@ export function sanitizeReturnPath(raw: unknown): string {
   return trimmed.slice(0, 200);
 }
 
+async function fetchDiscordWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = DISCORD_FETCH_TIMEOUT_MS
+): Promise<globalThis.Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new HttpError(504, 'DISCORD_TIMEOUT', 'Discord sign-in timed out. Please try again.');
+    }
+    throw new HttpError(502, 'DISCORD_NETWORK_ERROR', 'Could not reach Discord OAuth service.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function startDiscordOAuth(
   req: Request,
   res: Response,
@@ -376,12 +508,17 @@ export function startDiscordOAuth(
     );
   }
   const state = crypto.randomBytes(24).toString('hex');
+  const verifier = base64UrlEncode(crypto.randomBytes(32));
+  const codeChallenge = base64UrlEncode(
+    crypto.createHash('sha256').update(verifier, 'ascii').digest()
+  );
   const nextPath = sanitizeReturnPath(req.query.next);
   const updated: SessionCookiePayload = {
-    ...session,
     v: 1,
+    ...(session.gid ? { gid: session.gid } : {}),
     oauth: {
       state,
+      verifier,
       next: nextPath,
       exp: Date.now() + 10 * 60 * 1000,
     },
@@ -395,7 +532,8 @@ export function startDiscordOAuth(
     response_type: 'code',
     scope: 'identify email',
     state,
-    prompt: 'consent',
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
   });
   return `https://discord.com/api/oauth2/authorize?${params.toString()}`;
 }
@@ -405,7 +543,14 @@ export async function completeDiscordOAuth(
   res: Response,
   session: SessionCookiePayload,
   config: AppConfig
-): Promise<{ customToken: string; nextPath: string; uid: string; email: string | null; displayName: string }> {
+): Promise<{
+  customToken: string;
+  nextPath: string;
+  uid: string;
+  email: string | null;
+  displayName: string;
+  clearedSession: SessionCookiePayload;
+}> {
   if (!config.discord || config.authMode !== 'firebase') {
     throw new HttpError(503, 'DISCORD_NOT_CONFIGURED', 'Discord OAuth2 is not configured.');
   }
@@ -418,11 +563,10 @@ export async function completeDiscordOAuth(
   const clearedSession: SessionCookiePayload = {
     v: 1,
     ...(session.gid ? { gid: session.gid } : {}),
-    ...(session.dns !== undefined ? { dns: session.dns } : {}),
   };
   writeSessionCookie(res, clearedSession, config);
 
-  if (!code || !state || !oauthState || Date.now() > oauthState.exp) {
+  if (!code || !state || !oauthState || !oauthState.verifier || Date.now() > oauthState.exp) {
     throw new HttpError(400, 'INVALID_OAUTH_STATE', 'Discord sign-in state expired or invalid.');
   }
 
@@ -433,7 +577,7 @@ export async function completeDiscordOAuth(
   }
 
   const redirectUri = `${config.appOrigin}/api/auth/discord/callback`;
-  const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
+  const tokenRes = await fetchDiscordWithTimeout('https://discord.com/api/oauth2/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -441,6 +585,7 @@ export async function completeDiscordOAuth(
       client_secret: config.discord.clientSecret,
       grant_type: 'authorization_code',
       code,
+      code_verifier: oauthState.verifier,
       redirect_uri: redirectUri,
     }),
   });
@@ -454,7 +599,7 @@ export async function completeDiscordOAuth(
     throw new HttpError(502, 'DISCORD_TOKEN_ERROR', 'Discord did not return an access token.');
   }
 
-  const meRes = await fetch('https://discord.com/api/users/@me', {
+  const meRes = await fetchDiscordWithTimeout('https://discord.com/api/users/@me', {
     headers: { Authorization: `Bearer ${tokenJson.access_token}` },
   });
   if (!meRes.ok) {
@@ -522,5 +667,6 @@ export async function completeDiscordOAuth(
     uid,
     email: verifiedEmail,
     displayName,
+    clearedSession,
   };
 }

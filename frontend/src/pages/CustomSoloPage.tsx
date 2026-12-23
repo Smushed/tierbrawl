@@ -16,7 +16,6 @@ import {
   type TierConfig,
   type TierItem,
 } from '../../../shared/types';
-import { AdSlot } from '../components/AdSlot';
 import { ItemTile } from '../components/ItemTile';
 import { ShareModal } from '../components/ShareModal';
 import { TierBoardRanking } from '../components/TierBoardRanking';
@@ -60,6 +59,16 @@ export function CustomSoloPage() {
   const playerTabRef = useRef<HTMLButtonElement | null>(null);
   const crowdTabRef = useRef<HTMLButtonElement | null>(null);
   const { labelMode, setLabelMode } = useTileLabelMode();
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = board?.title
+      ? `${board.title} — Custom Solo | Tier Brawl`
+      : 'Custom Solo Tier List | Tier Brawl';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [board?.title]);
 
   const packsByCategory = useMemo(
     () =>
@@ -251,6 +260,7 @@ export function CustomSoloPage() {
 
     setHosting(true);
     try {
+      const hasPlacements = Object.keys(placements).length > 0;
       const { room } = await api.createRoom({
         title: board.title.trim() || 'Custom Tier Brawl',
         category: board.category.trim() || 'Custom',
@@ -258,6 +268,10 @@ export function CustomSoloPage() {
         isPublic: false,
         timerSeconds: 180,
         tiers: board.tiers,
+        ...(hasPlacements ? { hostPlacements: placements } : {}),
+        ...(hasPlacements && placementOrder.length > 0
+          ? { hostPlacementOrder: placementOrder }
+          : {}),
         items: board.items.map((it) => ({
           ...(it.id ? { id: it.id } : {}),
           name: it.name.trim() || 'Item',
@@ -420,21 +434,23 @@ export function CustomSoloPage() {
       {!comparison && (
         <header className="solo-header-row">
           <div className="solo-title-switcher">
-            <h1 className="sr-only">{board.title}</h1>
+            <h1 className="solo-visible-heading">{board.title}</h1>
             <label className="sr-only" htmlFor="custom-solo-pack-switcher">
               Switch Pack
             </label>
             <select
               id="custom-solo-pack-switcher"
               className="pack-select-title"
-              value="__custom__"
+              value=""
               onChange={(e) => {
-                if (e.target.value && e.target.value !== '__custom__') {
+                if (e.target.value) {
                   navigate(`/solo/${e.target.value}`);
                 }
               }}
             >
-              <option value="__custom__">{board.title}</option>
+              <option value="" disabled>
+                Switch pack…
+              </option>
               {packsByCategory.map((group) => (
                 <optgroup key={group.category} label={group.category}>
                   {group.packs.map((p) => (
@@ -478,6 +494,7 @@ export function CustomSoloPage() {
           tiers={board.tiers}
           items={board.items}
           placements={placements}
+          shuffleSeed={`custom-${board.updatedAt}`}
           onChangePlacements={setPlacements}
           placementOrder={placementOrder}
           onChangePlacementOrder={setPlacementOrder}
@@ -579,8 +596,8 @@ export function CustomSoloPage() {
           <section className="reveal-hero">
             <div className="reveal-hero-grid">
               <div className="reveal-hero-main">
-                <h1 className="reveal-pack-title">{board.title}</h1>
-                <h2 className="reveal-title">{comparison.agreementSummary}</h2>
+                <p className="reveal-pack-title">{board.title}</p>
+                <h1 className="reveal-title">{comparison.agreementSummary}</h1>
                 <p className="reveal-meta-line">
                   <span className="reveal-verdict-label">{comparison.agreementLabel}</span>
                   <span>Contrarian {comparison.contrarianScore}/100</span>
@@ -626,7 +643,8 @@ export function CustomSoloPage() {
               </div>
             </div>
 
-            {comparison.wildestTake && (
+            {comparison.wildestTake &&
+              comparison.wildestTake.playerTier !== comparison.wildestTake.crowdTier && (
               <div className="solo-wildest-banner">
                 <Flame size={15} aria-hidden="true" />
                 <span>
@@ -643,7 +661,7 @@ export function CustomSoloPage() {
                       comparison.wildestTake.crowdTier}
                     -Tier
                   </strong>{' '}
-                  ({comparison.wildestTake.crowdMean.toFixed(2)}/5).
+                  ({comparison.wildestTake.crowdMean.toFixed(1)}/5).
                 </span>
               </div>
             )}
@@ -698,7 +716,7 @@ export function CustomSoloPage() {
           <div
             className={`tier-board is-revealed ${
               hasAnyImages ? 'is-visual-board' : 'is-text-board'
-            }`}
+            } ${board.items.length >= 34 ? 'is-compact-board' : ''}`}
           >
             {board.tiers.map((tier) => {
               if (viewMode === 'crowd') {
@@ -808,10 +826,6 @@ export function CustomSoloPage() {
                 </div>
               );
             })}
-          </div>
-
-          <div className="spacer-top">
-            <AdSlot variant="leaderboard" placement="solo-result" />
           </div>
         </div>
       )}

@@ -27,7 +27,7 @@ const FONT_DIR = path.join(ROOT, 'backend/assets/fonts');
 const MANIFEST_PATH = path.join(ROOT, 'shared/packArtManifest.ts');
 const ATTRIBUTION_PATH = path.join(OUT_DIR, 'ATTRIBUTION.json');
 
-const USER_AGENT = 'TierBrawlPackArtBuilder/1.0 (https://tierbrawl.com)';
+const USER_AGENT = 'TierBrawl/1.0 (https://tierbrawl.com; privacy@tierbrawl.com)';
 
 const FREE_LICENSE_RE =
   /^(?:public domain|cc0|cc[- ]?by(?:[- ]?sa)?|pd[- ]|gfdl|mit|bsd|apache|gpl|lgpl|free art|fal|attribution|copyrighted free use)/i;
@@ -41,6 +41,11 @@ const BAD_FILE_RE =
  * Every override still passes through the strict Commons license verifier below.
  */
 const COMMONS_FILE_OVERRIDES = {
+  'fast-food-chains-culver-s-3': "File:Culver's ButterBurger Deluxe with Cheese Sauce.jpg",
+  'fast-food-chains-taco-bell-7': 'File:A modern Taco Bell restaurant in Hiawassee, Georgia.jpg',
+  'fast-food-chains-domino-s-18': "File:Domino's pizza logo.svg",
+  'fast-food-chains-little-caesars-25': 'File:Little Caesars Pizza Edmonton Callingwood July 2023.jpg',
+  'worst-inconveniences-bit-the-inside-of-your-cheek-twice-2': 'File:Whole apple and bitten apple.jpg',
   'programming-languages-dart-19': 'File:Dart programming language logo.svg',
   'programming-languages-haskell-20': 'File:Haskell-Logo.svg',
   'programming-languages-java-17': 'File:Duke (Java mascot) waving.svg',
@@ -137,14 +142,14 @@ const FONT_FILES = fs
   .map((f) => path.join(FONT_DIR, f));
 
 const EDITORIAL_PALETTES = [
-  { bg1: '#0F1E34', bg2: '#08101E', accent: '#38BDF8' },
-  { bg1: '#2B131B', bg2: '#13090E', accent: '#FF5C72' },
-  { bg1: '#281A10', bg2: '#130C08', accent: '#FF9642' },
-  { bg1: '#1C1635', bg2: '#0D0A1B', accent: '#F5C542' },
-  { bg1: '#0E2622', bg2: '#081412', accent: '#34D399' },
-  { bg1: '#11252D', bg2: '#091419', accent: '#2DD4BF' },
-  { bg1: '#23132C', bg2: '#100916', accent: '#C084FC' },
-  { bg1: '#1A1F30', bg2: '#0C0F19', accent: '#818CF8' },
+  { bg1: '#231316', bg2: '#100A0C', accent: '#EE342C', ink: '#F5F5F0' },
+  { bg1: '#231B0E', bg2: '#110D08', accent: '#FFB800', ink: '#F5F5F0' },
+  { bg1: '#111D2D', bg2: '#090F18', accent: '#2D88FF', ink: '#F5F5F0' },
+  { bg1: '#10231B', bg2: '#08120E', accent: '#29C766', ink: '#F5F5F0' },
+  { bg1: '#241810', bg2: '#120C08', accent: '#FF7A1A', ink: '#F5F5F0' },
+  { bg1: '#1E1428', bg2: '#0F0A14', accent: '#A855F7', ink: '#F5F5F0' },
+  { bg1: '#102226', bg2: '#081114', accent: '#06B6D4', ink: '#F5F5F0' },
+  { bg1: '#261420', bg2: '#130910', accent: '#EC4899', ink: '#F5F5F0' },
 ];
 
 function pickEditorialPalette(item, pack) {
@@ -155,46 +160,44 @@ function renderBespokePng(item, pack) {
   const h = hashStr(`${pack.id}:${item.name}`);
   const palette = pickEditorialPalette(item, pack);
   const rawName = item.name.trim();
-  const name =
+  const cleanName =
     rawName.startsWith('"') && rawName.endsWith('"') ? rawName.slice(1, -1).trim() : rawName;
-  const longestWord = Math.max(...name.split(/\s+/).map((w) => w.length));
+  const displayName = cleanName.toUpperCase();
+  const longestWord = Math.max(...displayName.split(/\s+/).map((w) => w.length));
 
-  let fontSize = 23;
-  let maxChars = 10;
+  // Barlow Condensed is taller and narrower than geometric sans, so it fits bold collectible titles crisply
+  let fontSize = 31;
+  let maxChars = 11;
   let maxLines = 3;
-  if (name.length <= 9 && longestWord <= 9) {
-    fontSize = 26;
-    maxChars = 9;
+  if (displayName.length <= 10 && longestWord <= 10) {
+    fontSize = 36;
+    maxChars = 10;
     maxLines = 2;
-  } else if (name.length <= 16 && longestWord <= 11) {
-    fontSize = 21;
-    maxChars = 11;
+  } else if (displayName.length <= 18 && longestWord <= 12) {
+    fontSize = 29;
+    maxChars = 12;
     maxLines = 3;
-  } else if (name.length <= 24 && longestWord <= 12) {
-    fontSize = 18;
-    maxChars = 13;
+  } else if (displayName.length <= 28 && longestWord <= 14) {
+    fontSize = 24;
+    maxChars = 15;
     maxLines = 3;
   } else {
-    fontSize = 15.5;
-    maxChars = 16;
+    fontSize = 20;
+    maxChars = 17;
     maxLines = 4;
   }
 
-  const lines = wrapLines(name, maxChars, maxLines);
-  const lineHeight = Math.round(fontSize * 1.14);
+  const lines = wrapLines(displayName, maxChars, maxLines);
+  const lineHeight = Math.round(fontSize * 1.04);
   const totalTextH = lines.length * lineHeight;
-  const startY = Math.round(80 - totalTextH / 2 + fontSize * 0.78);
+  const subtitle = (item.subtitle || pack.shortTitle || '').trim().toUpperCase().slice(0, 22);
+  const startY = Math.round(74 - totalTextH / 2 + fontSize * 0.8);
 
-  // Subtle bottom-right Swiss geometric accent (keeps top-right completely calm for /create icons)
-  const geoVariant = h % 3;
-  const geoMarkup =
-    geoVariant === 0
-      ? `<circle cx="146" cy="144" r="36" fill="none" stroke="${palette.accent}" stroke-opacity="0.15" stroke-width="1.5" />
-  <circle cx="146" cy="144" r="22" fill="none" stroke="${palette.accent}" stroke-opacity="0.1" stroke-width="1" />`
-      : geoVariant === 1
-        ? `<line x1="108" y1="160" x2="160" y2="108" stroke="${palette.accent}" stroke-opacity="0.16" stroke-width="1.5" />
-  <line x1="124" y1="160" x2="160" y2="124" stroke="${palette.accent}" stroke-opacity="0.12" stroke-width="1.5" />`
-        : `<rect x="122" y="114" width="44" height="44" rx="4" fill="none" stroke="${palette.accent}" stroke-opacity="0.14" stroke-width="1.5" />`;
+  // Subtle arcade diagonal speed-lines & top accent bar (zero broken-looking hollow rectangles)
+  const stripeOffset = (h % 3) * 10;
+  const geoMarkup = `
+  <polygon points="${114 + stripeOffset},160 160,${114 + stripeOffset} 160,${124 + stripeOffset} ${124 + stripeOffset},160" fill="${palette.accent}" fill-opacity="0.18" />
+  <polygon points="${132 + stripeOffset},160 160,${132 + stripeOffset} 160,${140 + stripeOffset} ${140 + stripeOffset},160" fill="${palette.accent}" fill-opacity="0.12" />`;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
   <defs>
@@ -202,21 +205,27 @@ function renderBespokePng(item, pack) {
       <stop offset="0%" stop-color="${palette.bg1}" />
       <stop offset="100%" stop-color="${palette.bg2}" />
     </linearGradient>
-    <radialGradient id="glow" cx="12%" cy="88%" r="72%">
-      <stop offset="0%" stop-color="${palette.accent}" stop-opacity="0.22" />
+    <radialGradient id="glow" cx="10%" cy="14%" r="78%">
+      <stop offset="0%" stop-color="${palette.accent}" stop-opacity="0.24" />
       <stop offset="100%" stop-color="${palette.accent}" stop-opacity="0" />
     </radialGradient>
   </defs>
   <rect width="160" height="160" fill="url(#bg)" />
   <rect width="160" height="160" fill="url(#glow)" />
   ${geoMarkup}
-  <rect x="0" y="0" width="5" height="160" fill="${palette.accent}" />
+  <rect x="0" y="0" width="160" height="4" fill="${palette.accent}" />
+  <rect x="0" y="4" width="4" height="156" fill="${palette.accent}" fill-opacity="0.85" />
   ${lines
     .map(
       (line, idx) =>
-        `<text x="15" y="${startY + idx * lineHeight}" text-anchor="start" fill="#F8FAFC" font-family="Bricolage Grotesque" font-size="${fontSize}" font-weight="800">${escapeXml(line)}</text>`
+        `<text x="14" y="${startY + idx * lineHeight}" text-anchor="start" fill="${palette.ink}" font-family="Barlow Condensed" font-size="${fontSize}" font-weight="800" letter-spacing="0.4">${escapeXml(line)}</text>`
     )
     .join('\n  ')}
+  ${
+    subtitle
+      ? `<text x="14" y="146" text-anchor="start" fill="${palette.accent}" font-family="Plus Jakarta Sans" font-size="9.5" font-weight="700" letter-spacing="0.6">${escapeXml(subtitle)}</text>`
+      : ''
+  }
 </svg>`;
 
   const resvg = new Resvg(svg, {
@@ -224,7 +233,7 @@ function renderBespokePng(item, pack) {
     font: {
       fontFiles: FONT_FILES,
       loadSystemFonts: false,
-      defaultFontFamily: 'Bricolage Grotesque',
+      defaultFontFamily: 'Barlow Condensed',
     },
   });
   return resvg.render().asPng();
@@ -341,10 +350,11 @@ async function fetchFreeWikimediaCandidateBatch(items) {
         if (!/\.png(\?|$)/i.test(thumbUrl || '')) continue;
       }
 
+      // Only classify SVGs or explicit logo/emblem filenames as contain-fit logos
+      // (avoid wrapping real .png photographs like portraits/food in white padding bars)
       const isLogoLike =
         /logo|wordmark|emblem|icon|symbol|seal|mascot|duke/i.test(page.title) ||
-        info.mime === 'image/svg+xml' ||
-        info.mime === 'image/png';
+        info.mime === 'image/svg+xml';
 
       fileLicenseInfo.set(page.title.replace(/ /g, '_'), {
         file: page.title,
@@ -386,8 +396,9 @@ size = 160
 
 if fit == 'contain':
     img = img.convert('RGBA')
-    bg = Image.new('RGBA', (size, size), (244, 245, 247, 255))
-    inner = size - 16
+    # Soft warm stone backing harmonizes with the dark arcade board while preserving logo legibility
+    bg = Image.new('RGBA', (size, size), (232, 232, 228, 255))
+    inner = size - 22
     img.thumbnail((inner, inner), Image.Resampling.LANCZOS)
     x = (size - img.width) // 2
     y = (size - img.height) // 2
@@ -477,8 +488,18 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const forceAll = process.argv.includes('--force');
   const editorialOnly = process.argv.includes('--editorial-only');
+  const refreshItemsArg = process.argv.find((a) => a.startsWith('--refresh-items='));
+  const refreshItemIds = new Set(
+    refreshItemsArg
+      ? refreshItemsArg
+          .slice('--refresh-items='.length)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : []
+  );
 
-  // Preserve already-generated assets when running with --only-pack=<id>
+  // Preserve already-generated assets unless force-refreshed
   const onlyPackArg = process.argv.find((a) => a.startsWith('--only-pack='));
   const onlyPackId = onlyPackArg ? onlyPackArg.slice('--only-pack='.length) : null;
   const existingEntriesByItemId = new Map();
@@ -486,6 +507,10 @@ async function main() {
     try {
       const prev = JSON.parse(fs.readFileSync(ATTRIBUTION_PATH, 'utf8'));
       for (const entry of prev.items || []) {
+        if (refreshItemIds.has(entry.itemId)) continue;
+        // Also refresh any entry whose COMMONS_FILE_OVERRIDES target changed
+        const overrideTarget = COMMONS_FILE_OVERRIDES[entry.itemId];
+        if (overrideTarget && entry.file !== overrideTarget) continue;
         const shouldPreserve =
           (onlyPackId && entry.packId !== onlyPackId) ||
           entry.source === 'Wikimedia Commons';

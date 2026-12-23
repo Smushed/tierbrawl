@@ -19,8 +19,10 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const XML_ILLEGAL_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
 export function escapeXml(str: string): string {
-  return escapeHtml(str);
+  return escapeHtml(str.replace(XML_ILLEGAL_CONTROL_RE, ''));
 }
 
 export function safeJsonForScript(obj: unknown): string {
@@ -72,7 +74,7 @@ export function buildPageMeta(
       };
     }
 
-    const indexable = room.isPublic && room.phase === 'revealed';
+    const indexable = room.isPublic && room.phase === 'revealed' && Boolean(room.packId);
     const title =
       room.phase === 'revealed'
         ? `${room.title}: Consensus Reveal | Tier Brawl`
@@ -192,9 +194,9 @@ export function buildPageMeta(
 
   if (cleanPath === '/privacy') {
     return {
-      title: 'Privacy Policy & Your Privacy Choices | Tier Brawl',
+      title: 'Privacy Policy | Tier Brawl',
       description:
-        'Plain-English Tier Brawl privacy policy, commercial logging and advertising disclosure, CCPA/CPRA Do Not Sell toggle, and self-service account deletion.',
+        'Plain-English Tier Brawl privacy policy: zero third-party display ads, zero data selling, server-enforced blind rankings, and instant self-service account deletion.',
       canonicalUrl: `${origin}/privacy`,
       ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
@@ -211,7 +213,7 @@ export function buildPageMeta(
   if (cleanPath === '/terms') {
     return {
       title: 'Terms of Service | Tier Brawl',
-      description: 'Plain-English Tier Brawl terms of service, content guidelines, and ad-supported commercial terms.',
+      description: 'Plain-English Tier Brawl terms of service, community conduct rules, and content guidelines.',
       canonicalUrl: `${origin}/terms`,
       ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
@@ -279,18 +281,7 @@ export function buildPageMeta(
   };
 }
 
-export function injectSeoIntoHtml(
-  htmlTemplate: string,
-  meta: PageSeoMeta,
-  config: AppConfig,
-  doNotSell = false
-): string {
-  // Respect CCPA/CPRA/GPC opt-out: do not inject AdSense ad script when opted out
-  const adsScript =
-    config.adsense.clientId && !doNotSell
-      ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${escapeHtml(config.adsense.clientId)}" crossorigin="anonymous"></script>`
-      : '';
-
+export function injectSeoIntoHtml(htmlTemplate: string, meta: PageSeoMeta): string {
   const headBlock = [
     `<title>${escapeHtml(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtml(meta.description)}" />`,
@@ -310,7 +301,6 @@ export function injectSeoIntoHtml(
     `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(meta.ogImageUrl)}" />`,
     `<script type="application/ld+json">${safeJsonForScript(meta.jsonLd)}</script>`,
-    adsScript,
   ]
     .filter(Boolean)
     .join('\n    ');
@@ -349,16 +339,16 @@ function renderArcadeFrame(): string {
 }
 
 const OG_TIER_PALETTE: Record<TierKey, { color: string; fg: string }> = {
-  S: { color: '#EE342C', fg: '#FFFFFF' },
+  S: { color: '#C9241D', fg: '#FFFFFF' },
   A: { color: '#FF7A1A', fg: '#0A0A0C' },
   B: { color: '#FFB800', fg: '#0A0A0C' },
-  C: { color: '#22C55E', fg: '#0A0A0C' },
-  D: { color: '#2563EB', fg: '#FFFFFF' },
-  F: { color: '#475063', fg: '#F5F5F0' },
+  C: { color: '#29C766', fg: '#0A0A0C' },
+  D: { color: '#2D88FF', fg: '#0A0A0C' },
+  F: { color: '#525260', fg: '#F5F5F0' },
 };
 
-const FONT_DISPLAY = 'Bricolage Grotesque, DM Sans, sans-serif';
-const FONT_BODY = 'DM Sans, sans-serif';
+const FONT_DISPLAY = 'Barlow Condensed, Plus Jakarta Sans, sans-serif';
+const FONT_BODY = 'Plus Jakarta Sans, sans-serif';
 const FONT_MONO = 'IBM Plex Mono, monospace';
 
 export function renderDefaultOgSvg(): string {
@@ -420,7 +410,7 @@ export function renderDefaultOgSvg(): string {
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   ${renderArcadeFrame()}
   ${renderBrandIconSvg(64, 58, 38, 2)}
-  <rect x="112" y="58" width="174" height="38" rx="2" fill="#EE342C"/>
+  <rect x="112" y="58" width="174" height="38" rx="2" fill="#C9241D"/>
   <text x="199" y="83" text-anchor="middle" fill="#FFFFFF" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.5">TIER BRAWL</text>
   <text x="1136" y="83" text-anchor="end" fill="#8A8A96" font-family="${FONT_MONO}" font-size="17" font-weight="700">ZERO SIGNUP · BLIND REVEAL</text>
   <text x="64" y="164" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="54" font-weight="800">Tier Lists With Friends.</text>
@@ -501,7 +491,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   ${renderArcadeFrame()}
   ${renderBrandIconSvg(64, 60, 40, 2)}
-  <rect x="116" y="60" width="276" height="40" rx="2" fill="#EE342C"/>
+  <rect x="116" y="60" width="276" height="40" rx="2" fill="#C9241D"/>
   <text x="254" y="86" text-anchor="middle" fill="#FFFFFF" font-family="${FONT_MONO}" font-size="17" font-weight="700" letter-spacing="1.6">BLIND RANKING LIVE</text>
   <text x="1136" y="87" text-anchor="end" fill="#F5F5F0" font-family="${FONT_MONO}" font-size="22" font-weight="700">#${escapeXml(room.code)}</text>
   <text x="64" y="204" fill="#F5F5F0" font-family="${FONT_DISPLAY}" font-size="56" font-weight="800">${escapeXml(truncateText(room.title, 34))}</text>
@@ -529,8 +519,12 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
     .map((key, idx) => {
       const cfg = room.tiers.find((t) => t.key === key) ?? DEFAULT_TIER_CONFIGS[idx]!;
       const fallbackPalette = OG_TIER_PALETTE[key];
-      const stampColor = cfg.color === '#262930' ? fallbackPalette.color : cfg.color;
-      const stampInk = cfg.color === '#262930' ? fallbackPalette.fg : cfg.textColor;
+      const isLegacyLowContrastS =
+        key === 'S' && cfg.color.toUpperCase() === '#EE342C' && cfg.textColor.toUpperCase() === '#FFFFFF';
+      const stampColor =
+        cfg.color === '#262930' || isLegacyLowContrastS ? fallbackPalette.color : cfg.color;
+      const stampInk =
+        cfg.color === '#262930' || isLegacyLowContrastS ? fallbackPalette.fg : cfg.textColor;
       const y = 212 + idx * 80;
       const top = report.tiers[key].slice(0, 3);
       const pills =
@@ -586,10 +580,11 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 export function renderSitemapXml(config: AppConfig, publicRooms: RoomListItem[]): string {
   const origin = config.appOrigin;
   const staticPaths = ['/', '/packs', '/create', '/privacy', '/terms', '/credits'];
+  const curatedPublicRooms = publicRooms.filter((r) => Boolean(r.packId));
   const urls: string[] = [
     ...staticPaths.map((p) => `${origin}${p}`),
     ...STARTER_PACKS.map((p) => `${origin}/solo/${p.slug}`),
-    ...publicRooms.map((r) => `${origin}/r/${r.code}`),
+    ...curatedPublicRooms.map((r) => `${origin}/r/${r.code}`),
   ];
 
   const entries = urls
@@ -610,15 +605,4 @@ export function renderRobotsTxt(config: AppConfig): string {
     `Sitemap: ${config.appOrigin}/sitemap.xml`,
     '',
   ].join('\n');
-}
-
-export function renderAdsTxt(config: AppConfig): string {
-  if (config.adsTxtLine) {
-    return `${config.adsTxtLine}\n`;
-  }
-  if (config.adsense.clientId) {
-    const pubId = config.adsense.clientId.replace(/^ca-/, '');
-    return `google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`;
-  }
-  return '# Tier Brawl (tierbrawl.com) ads.txt: configure ADS_TXT_LINE or ADSENSE_CLIENT_ID when AdSense is active\n';
 }

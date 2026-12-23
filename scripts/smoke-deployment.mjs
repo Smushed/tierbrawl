@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 
 const baseUrl = (process.argv[2] || '').replace(/\/+$/, '');
+const healthOnly = process.argv.includes('--health-only');
 if (!baseUrl) {
-  console.error('Usage: node scripts/smoke-deployment.mjs <https://url>');
+  console.error('Usage: node scripts/smoke-deployment.mjs <https://url> [--health-only]');
   process.exit(1);
 }
 
@@ -14,7 +15,7 @@ async function check(label, fn) {
 }
 
 async function main() {
-  console.log(`Running deployment smoke checks against ${baseUrl}`);
+  console.log(`Running deployment smoke checks against ${baseUrl}${healthOnly ? ' (health-only)' : ''}`);
 
   await check('GET /api/health', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
@@ -25,7 +26,19 @@ async function main() {
     assert.equal(json.authMode, 'firebase');
     const csp = res.headers.get('content-security-policy') || '';
     assert.match(csp, /default-src 'self'/);
+    assert.doesNotMatch(csp, /googlesyndication|doubleclick/i);
   });
+
+  if (healthOnly) {
+    await check('Direct *.run.app origin guard redirects HTML and blocks API', async () => {
+      const htmlRes = await fetch(`${baseUrl}/`, { redirect: 'manual' });
+      assert.equal(htmlRes.status, 301);
+      const apiRes = await fetch(`${baseUrl}/api/config`);
+      assert.equal(apiRes.status, 403);
+    });
+    console.log('Direct Cloud Run health & origin-guard checks PASSED!');
+    return;
+  }
 
   await check('GET /api/config', async () => {
     const res = await fetch(`${baseUrl}/api/config`);
@@ -36,15 +49,18 @@ async function main() {
     assert.ok(json.firebase?.apiKey);
     assert.equal(json.providers?.google, true);
     assert.equal('emailPassword' in (json.providers ?? {}), false);
+    assert.equal('adsense' in json, false);
   });
 
-  await check('GET / (SSR SEO meta + JSON-LD)', async () => {
+  await check('GET / (SSR SEO meta + JSON-LD + public CDN Cache-Control + zero AdSense)', async () => {
     const res = await fetch(`${baseUrl}/`);
     assert.equal(res.status, 200);
+    assert.match(res.headers.get('cache-control') || '', /public/);
     const html = await res.text();
     assert.match(html, /<title>Tier Brawl/i);
     assert.match(html, /og:image/);
     assert.match(html, /application\/ld\+json/);
+    assert.doesNotMatch(html, /adsbygoogle|googlesyndication/i);
   });
 
   await check('GET /api/packs', async () => {
@@ -78,9 +94,7 @@ async function main() {
     assert.match(await r2.text(), /Fast Food Chains/);
   });
 
-  await check('GET /ads.txt, /robots.txt, /sitemap.xml', async () => {
-    const ads = await fetch(`${baseUrl}/ads.txt`);
-    assert.equal(ads.status, 200);
+  await check('GET /robots.txt & /sitemap.xml', async () => {
     const robots = await fetch(`${baseUrl}/robots.txt`);
     assert.equal(robots.status, 200);
     assert.match(await robots.text(), /Sitemap:/);
@@ -89,14 +103,9 @@ async function main() {
     assert.match(await sitemap.text(), /<urlset/);
   });
 
-  await check('GET /api/privacy with Sec-GPC: 1', async () => {
-    const res = await fetch(`${baseUrl}/api/privacy`, {
-      headers: { 'Sec-GPC': '1' },
-    });
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.doNotSell, true);
-    assert.equal(json.commercialSaleEligible, false);
+  await check('Legacy /api/privacy endpoint is removed (404)', async () => {
+    const res = await fetch(`${baseUrl}/api/privacy`);
+    assert.equal(res.status, 404);
   });
 
   await check('POST /api/rooms enforces guest bulk-photo 401 gate without polluting Firestore', async () => {

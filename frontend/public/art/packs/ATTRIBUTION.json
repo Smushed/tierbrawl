@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T04:38:45.211Z",
+  "generatedAt": "2026-12-23T20:09:50.597Z",
   "totalItems": 634,
   "wikimediaCommonsFreeCount": 444,
   "originalIllustrationCount": 0,
@@ -1654,10 +1654,10 @@
       "name": "Culver's",
       "asset": "/art/packs/fast-food-chains/culver-s.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Culver's headquarters.jpg",
+      "file": "File:Culver's ButterBurger Deluxe with Cheese Sauce.jpg",
       "license": "CC0",
-      "author": "Wikideas1",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Culver%27s_headquarters.jpg"
+      "author": "JackFromWisconsin",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Culver%27s_ButterBurger_Deluxe_with_Cheese_Sauce.jpg"
     },
     {
       "itemId": "fast-food-chains-dairy-queen-19",
@@ -1676,10 +1676,10 @@
       "name": "Domino's",
       "asset": "/art/packs/fast-food-chains/domino-s.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Domino’s Pizza World Resource Center in Ann Arbor, Michigan 2026.jpg",
-      "license": "CC0",
-      "author": "MultiEditor03",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Domino%E2%80%99s_Pizza_World_Resource_Center_in_Ann_Arbor,_Michigan_2026.jpg"
+      "file": "File:Domino's pizza logo.svg",
+      "license": "Public domain",
+      "author": "Domino's Pizza",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Domino%27s_pizza_logo.svg"
     },
     {
       "itemId": "fast-food-chains-five-guys-9",
@@ -1742,10 +1742,10 @@
       "name": "Little Caesars",
       "asset": "/art/packs/fast-food-chains/little-caesars.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Little Caesars World Headquarters 2.jpg",
-      "license": "CC BY-SA 4.0",
-      "author": "JJonahJackalope",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Little_Caesars_World_Headquarters_2.jpg"
+      "file": "File:Little Caesars Pizza Edmonton Callingwood July 2023.jpg",
+      "license": "CC0",
+      "author": "Rowanswiki",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Little_Caesars_Pizza_Edmonton_Callingwood_July_2023.jpg"
     },
     {
       "itemId": "fast-food-chains-long-john-silver-s-28",
@@ -1841,10 +1841,10 @@
       "name": "Taco Bell",
       "asset": "/art/packs/fast-food-chains/taco-bell.webp",
       "source": "Wikimedia Commons",
-      "file": "File:Tacobellheadquartersirvine.jpg",
-      "license": "CC BY-SA 3.0",
-      "author": "Coolcaesar",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tacobellheadquartersirvine.jpg"
+      "file": "File:A modern Taco Bell restaurant in Hiawassee, Georgia.jpg",
+      "license": "CC BY 4.0",
+      "author": "Harrison Keely",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:A_modern_Taco_Bell_restaurant_in_Hiawassee,_Georgia.jpg"
     },
     {
       "itemId": "fast-food-chains-wendy-s-10",
@@ -6250,10 +6250,10 @@
       "name": "Bit the inside of your cheek twice",
       "asset": "/art/packs/worst-inconveniences/bit-the-inside-of-your-cheek-twice.webp",
       "source": "Wikimedia Commons",
-      "file": "File:06-10-06smile.jpg",
-      "license": "CC BY-SA 3.0",
-      "author": "dozenist",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:06-10-06smile.jpg"
+      "file": "File:Whole apple and bitten apple.jpg",
+      "license": "CC BY 2.0",
+      "author": "Lucíola Correia",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Whole_apple_and_bitten_apple.jpg"
     },
     {
       "itemId": "worst-inconveniences-cold-butter-tearing-soft-bread-14",

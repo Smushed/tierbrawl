@@ -10,7 +10,6 @@ export interface StoredUserProfile {
   displayName: string;
   email: string | null;
   providerIds: string[];
-  doNotSell: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -77,7 +76,6 @@ export interface DataStore {
       displayName?: string;
       email?: string | null;
       providerIds?: string[];
-      doNotSell?: boolean;
     }
   ): Promise<StoredUserProfile>;
   deleteAndAnonymizeAccount(

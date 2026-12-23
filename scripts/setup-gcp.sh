@@ -149,4 +149,14 @@ GOOGLE_CLOUD_QUOTA_PROJECT="$GCP_PROJECT_ID" \
 FIREBASE_TOKEN="$(gcloud auth print-access-token)" \
 npx -y firebase-tools@latest deploy --only firestore,auth --project "$GCP_PROJECT_ID" --non-interactive
 
+echo "==> Enabling Firestore TTL policies on rooms.ttlAt and guest_links.ttlAt..."
+gcloud firestore fields ttls update ttlAt \
+  --collection-group=rooms \
+  --enable-ttl \
+  --project "$GCP_PROJECT_ID" --quiet || true
+gcloud firestore fields ttls update ttlAt \
+  --collection-group=guest_links \
+  --enable-ttl \
+  --project "$GCP_PROJECT_ID" --quiet || true
+
 echo "Setup complete for $GCP_PROJECT_ID! Run 'npm run deploy' to deploy live."

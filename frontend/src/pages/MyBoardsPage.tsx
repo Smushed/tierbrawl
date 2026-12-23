@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FolderKanban, Lock, Shield, Trash2, Users } from 'lucide-react';
+import { FolderKanban, Lock, Shield, Trash2, Users, X } from 'lucide-react';
 import type { RoomListItem } from '../../../shared/types';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/authContext';
+import { useNativeDialog } from '../lib/useNativeDialog';
 
 export function MyBoardsPage() {
   const { user, isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
@@ -11,7 +12,22 @@ export function MyBoardsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyCode, setBusyCode] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<RoomListItem | null>(null);
   const navigate = useNavigate();
+
+  const confirmDialogRef = useNativeDialog(Boolean(pendingDelete), () => {
+    if (busyCode !== pendingDelete?.code) {
+      setPendingDelete(null);
+    }
+  });
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'My Boards | Tier Brawl';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -32,14 +48,17 @@ export function MyBoardsPage() {
       .finally(() => setLoading(false));
   }, [authLoading, isAuthenticated]);
 
-  const handleDelete = async (code: string) => {
-    if (!window.confirm(`Permanently delete room #${code}?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+    const code = pendingDelete.code;
     setBusyCode(code);
     try {
       await api.deleteRoom(code);
       setBoards((prev) => prev.filter((b) => b.code !== code));
+      setPendingDelete(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete board.');
+      setPendingDelete(null);
     } finally {
       setBusyCode(null);
     }
@@ -67,13 +86,18 @@ export function MyBoardsPage() {
             Save rooms you host and automatically archive every room you joined as a guest once you
             sign in.
           </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => openAuthModal('Sign in to view your saved boards.')}
-          >
-            Sign In
-          </button>
+          <div className="empty-state-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openAuthModal('Sign in to view your saved boards.')}
+            >
+              Sign In
+            </button>
+            <Link to="/packs" className="btn btn-secondary">
+              Browse Packs
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -109,9 +133,14 @@ export function MyBoardsPage() {
         <div className="panel-card empty-state-card">
           <Lock size={26} aria-hidden="true" />
           <h2>No rooms yet</h2>
-          <Link to="/create" className="btn btn-primary">
-            Host Your First Room
-          </Link>
+          <div className="empty-state-actions">
+            <Link to="/create" className="btn btn-primary">
+              Host Your First Room
+            </Link>
+            <Link to="/packs" className="btn btn-secondary">
+              Browse Packs
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="myboards-grid">
@@ -160,7 +189,7 @@ export function MyBoardsPage() {
                     className="btn btn-ghost btn-icon"
                     disabled={busyCode === board.code}
                     aria-label={`Delete room ${board.code}`}
-                    onClick={() => void handleDelete(board.code)}
+                    onClick={() => setPendingDelete(board)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
                   </button>
@@ -170,6 +199,57 @@ export function MyBoardsPage() {
           ))}
         </div>
       )}
+
+      <dialog
+        ref={confirmDialogRef}
+        className="native-dialog confirm-dialog"
+        aria-labelledby="delete-board-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+      >
+        {pendingDelete && (
+          <>
+            <div className="dialog-header">
+              <div className="dialog-title-wrap">
+                <h2 id="delete-board-title">Delete Room #{pendingDelete.code}?</h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                disabled={busyCode === pendingDelete.code}
+                onClick={() => setPendingDelete(null)}
+                aria-label="Close delete confirmation"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="dialog-body">
+              <p className="confirm-copy">
+                This will permanently delete <strong>{pendingDelete.title}</strong> and remove all
+                participant ballots. This action cannot be undone.
+              </p>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={busyCode === pendingDelete.code}
+                  onClick={() => setPendingDelete(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={busyCode === pendingDelete.code}
+                  onClick={() => void handleConfirmDelete()}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>{busyCode === pendingDelete.code ? 'Deleting…' : 'Delete Room'}</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </dialog>
     </div>
   );
 }

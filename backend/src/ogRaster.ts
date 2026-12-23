@@ -3,12 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { LruCache } from './cache.js';
+import { renderDefaultOgSvg } from './seo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Bounded LRU cache for public/revealed OG PNG buffers (80 entries * ~45 KB ~= 3.6 MB max)
-// CRITICAL: Never cache blind-phase rooms: pass cacheKey=null for blind rooms!
+// Bounded LRU cache for OG PNG buffers (80 entries * ~45 KB ~= 3.6 MB max)
+// Blind-phase rooms use a short 15s TTL keyed by room version; revealed rooms use 10m TTL.
 const ogPngCache = new LruCache<string, Buffer>(80, 10 * 60 * 1000);
 
 let cachedFontFiles: string[] | null = null;
@@ -40,25 +41,40 @@ function resolveBundledFontFiles(): string[] {
   return cachedFontFiles;
 }
 
-export function renderOgSvgToPng(svg: string, cacheKey: string | null): Buffer {
-  if (cacheKey) {
-    const hit = ogPngCache.get(cacheKey);
-    if (hit) return hit;
-  }
-
+function rasterizeSvgRaw(svg: string): Buffer {
   const fontFiles = resolveBundledFontFiles();
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'width', value: 1200 },
     font: {
       fontFiles,
       loadSystemFonts: fontFiles.length === 0,
-      defaultFontFamily: 'DM Sans',
+      defaultFontFamily: 'Plus Jakarta Sans',
     },
   });
-  const pngBuffer = Buffer.from(resvg.render().asPng());
+  return Buffer.from(resvg.render().asPng());
+}
 
+export function renderOgSvgToPng(
+  svg: string,
+  cacheKey: string | null,
+  ttlMs?: number
+): Buffer {
   if (cacheKey) {
-    ogPngCache.set(cacheKey, pngBuffer);
+    const hit = ogPngCache.get(cacheKey);
+    if (hit) return hit;
   }
-  return pngBuffer;
+
+  try {
+    const pngBuffer = rasterizeSvgRaw(svg);
+    if (cacheKey) {
+      ogPngCache.set(cacheKey, pngBuffer, ttlMs);
+    }
+    return pngBuffer;
+  } catch {
+    const defaultHit = ogPngCache.get('og:default');
+    if (defaultHit) return defaultHit;
+    const fallbackPng = rasterizeSvgRaw(renderDefaultOgSvg());
+    ogPngCache.set('og:default', fallbackPng);
+    return fallbackPng;
+  }
 }

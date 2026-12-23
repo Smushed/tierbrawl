@@ -23,17 +23,10 @@ export interface AppConfig {
     clientId: string;
     clientSecret: string;
   } | null;
-  adsense: {
-    clientId: string | null;
-    leaderboardSlot: string | null;
-    rectangleSlot: string | null;
-  };
   imageSearch?: {
-    pexelsApiKey: string | null;
     openverseClientId: string | null;
     openverseClientSecret: string | null;
   };
-  adsTxtLine: string | null;
 }
 
 const CLOUD_RUNTIME_ENV_KEYS = [
@@ -53,7 +46,6 @@ function cleanEnv(name: string): string {
 const LOCAL_DEV_IMAGE_ENV_KEYS = new Set([
   'OPENVERSE_CLIENT_ID',
   'OPENVERSE_CLIENT_SECRET',
-  'PEXELS_API_KEY',
 ]);
 
 function readLocalDevImageEnvFallbacks(): Record<string, string> {
@@ -195,12 +187,7 @@ export function loadConfig(): AppConfig {
       ? { clientId: discordClientId, clientSecret: discordClientSecret }
       : null;
 
-  const adsenseClientId = cleanEnv('ADSENSE_CLIENT_ID') || null;
-  const adsenseLeaderboardSlot = cleanEnv('ADSENSE_LEADERBOARD_SLOT') || null;
-  const adsenseRectangleSlot = cleanEnv('ADSENSE_RECTANGLE_SLOT') || null;
-  const adsTxtLine = cleanEnv('ADS_TXT_LINE') || null;
   const localDevImgEnv = !isProd && !isCloud && !isTest ? readLocalDevImageEnvFallbacks() : {};
-  const pexelsApiKey = cleanEnv('PEXELS_API_KEY') || localDevImgEnv.PEXELS_API_KEY || null;
   const openverseClientId =
     cleanEnv('OPENVERSE_CLIENT_ID') || localDevImgEnv.OPENVERSE_CLIENT_ID || null;
   const openverseClientSecret =
@@ -219,17 +206,10 @@ export function loadConfig(): AppConfig {
     guestCookieSecret,
     firebase,
     discord,
-    adsense: {
-      clientId: adsenseClientId,
-      leaderboardSlot: adsenseLeaderboardSlot,
-      rectangleSlot: adsenseRectangleSlot,
-    },
     imageSearch: {
-      pexelsApiKey,
       openverseClientId,
       openverseClientSecret,
     },
-    adsTxtLine,
   };
 }
 
@@ -243,12 +223,6 @@ export function getPublicConfig(config: AppConfig): AppPublicConfig {
     providers: {
       google: fbActive,
       discord: fbActive && config.discord !== null,
-    },
-    adsense: {
-      enabled: Boolean(config.adsense.clientId),
-      clientId: config.adsense.clientId,
-      leaderboardSlot: config.adsense.leaderboardSlot,
-      rectangleSlot: config.adsense.rectangleSlot,
     },
   };
 }

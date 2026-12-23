@@ -40,6 +40,10 @@ export function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function fmt1(value: number): string {
+  return value.toFixed(1);
+}
+
 function emptyHistogram(): Record<TierKey, number> {
   return { S: 0, A: 0, B: 0, C: 0, D: 0, F: 0 };
 }
@@ -234,58 +238,78 @@ export function computeConsensusReport(
   // Superlatives
   const superlatives: SuperlativeAward[] = [];
 
-  if (participantStats.length > 0) {
-    // 1. Biggest Hater (lowest average ballot score; tie-break: more F/D picks, then deterministic order)
-    const sortedByLow = [...participantStats].sort((a, b) => {
-      if (a.averageScore !== b.averageScore) return a.averageScore - b.averageScore;
-      const lowA = a.tierCounts.F * 2 + a.tierCounts.D;
-      const lowB = b.tierCounts.F * 2 + b.tierCounts.D;
-      if (lowB !== lowA) return lowB - lowA;
-      return a.displayName.localeCompare(b.displayName);
-    });
-    const hater = sortedByLow[0]!;
-    const fLabel = getTierLabel(tierConfigs, 'F');
+  if (participantStats.length === 1) {
+    // 1-player rooms omit contradictory Biggest Hater / Biggest Glazer / Hive-Mind cards
+    const solo = participantStats[0]!;
     superlatives.push({
-      id: 'biggestHater',
-      title: 'Biggest Hater',
-      tag: 'HARSHEST CRITIC',
-      subjectName: hater.displayName,
-      subjectParticipantId: hater.participantId,
-      metricLabel: `${hater.averageScore.toFixed(2)}/5 AVG`,
-      callout:
-        hater.tierCounts.F > 0
-          ? `Averaged ${hater.averageScore.toFixed(2)} across ${hater.placedCount} items and handed out ${hater.tierCounts.F} ${fLabel} verdict${hater.tierCounts.F === 1 ? '' : 's'}.`
-          : `Lowest room grade at ${hater.averageScore.toFixed(2)}. Tough crowd to please.`,
+      id: 'wildestHotTake',
+      title: 'Solo Verdict',
+      tag: 'SOLO BALLOT',
+      subjectName: solo.displayName,
+      subjectParticipantId: solo.participantId,
+      metricLabel: '1 BALLOT',
+      callout: 'Invite a friend to clash ballots and expose the wildest hot takes.',
     });
+  } else if (participantStats.length >= 2) {
+    // Minimum completion floor prevents 1-item sniper ballots from hijacking player awards
+    const maxPlacedCount = Math.max(...participantStats.map((p) => p.placedCount));
+    const minAwardPlaced = Math.max(3, Math.ceil(maxPlacedCount * 0.5));
+    const eligibleStats = participantStats.filter((p) => p.placedCount >= minAwardPlaced);
+    const awardPool = eligibleStats.length > 0 ? eligibleStats : participantStats;
+    const eligibleIds = new Set(awardPool.map((p) => p.participantId));
 
-    // 2. Biggest Glazer / Optimist (highest average score; prefer distinct player when >=2 ballots)
-    const sortedByHigh = [...participantStats].sort((a, b) => {
-      if (b.averageScore !== a.averageScore) return b.averageScore - a.averageScore;
-      const highA = a.tierCounts.S * 2 + a.tierCounts.A;
-      const highB = b.tierCounts.S * 2 + b.tierCounts.A;
-      if (highB !== highA) return highB - highA;
-      return a.displayName.localeCompare(b.displayName);
-    });
-    const glazer =
-      participantStats.length >= 2 && sortedByHigh[0]!.participantId === hater.participantId
-        ? sortedByHigh[1]!
-        : sortedByHigh[0]!;
-    const sLabel = getTierLabel(tierConfigs, 'S');
-    superlatives.push({
-      id: 'biggestGlazer',
-      title: 'Biggest Glazer',
-      tag: 'CHIEF OPTIMIST',
-      subjectName: glazer.displayName,
-      subjectParticipantId: glazer.participantId,
-      metricLabel: `${glazer.averageScore.toFixed(2)}/5 AVG`,
-      callout:
-        glazer.tierCounts.S > 0
-          ? `Averaged ${glazer.averageScore.toFixed(2)} and handed out ${glazer.tierCounts.S} ${sLabel} crown${glazer.tierCounts.S === 1 ? '' : 's'}.`
-          : `Highest optimism in the room with a ${glazer.averageScore.toFixed(2)} average grade.`,
-    });
+    // 1. Biggest Hater & 2. Biggest Glazer (only when >=2 players exist in award pool)
+    if (awardPool.length >= 2) {
+      const sortedByLow = [...awardPool].sort((a, b) => {
+        if (a.averageScore !== b.averageScore) return a.averageScore - b.averageScore;
+        const lowA = a.tierCounts.F * 2 + a.tierCounts.D;
+        const lowB = b.tierCounts.F * 2 + b.tierCounts.D;
+        if (lowB !== lowA) return lowB - lowA;
+        if (b.placedCount !== a.placedCount) return b.placedCount - a.placedCount;
+        return a.displayName.localeCompare(b.displayName);
+      });
+      const hater = sortedByLow[0]!;
+      const fLabel = getTierLabel(tierConfigs, 'F');
+      superlatives.push({
+        id: 'biggestHater',
+        title: 'Biggest Hater',
+        tag: 'HARSHEST CRITIC',
+        subjectName: hater.displayName,
+        subjectParticipantId: hater.participantId,
+        metricLabel: `${fmt1(hater.averageScore)}/5 AVG`,
+        callout:
+          hater.tierCounts.F > 0
+            ? `Tossed ${hater.tierCounts.F} pick${hater.tierCounts.F === 1 ? '' : 's'} straight into ${fLabel} (${fmt1(hater.averageScore)}/5 avg). Zero mercy.`
+            : `Harshest critic in the room at ${fmt1(hater.averageScore)}/5 avg. Tough crowd.`,
+      });
 
-    // 3. Wildest Hot Take (single largest |playerScore - roomMean| across multi-vote items)
-    let bestHotTake: {
+      const sortedByHigh = [...awardPool].sort((a, b) => {
+        if (b.averageScore !== a.averageScore) return b.averageScore - a.averageScore;
+        const highA = a.tierCounts.S * 2 + a.tierCounts.A;
+        const highB = b.tierCounts.S * 2 + b.tierCounts.A;
+        if (highB !== highA) return highB - highA;
+        if (b.placedCount !== a.placedCount) return b.placedCount - a.placedCount;
+        return a.displayName.localeCompare(b.displayName);
+      });
+      const glazer =
+        sortedByHigh[0]!.participantId === hater.participantId ? sortedByHigh[1]! : sortedByHigh[0]!;
+      const sLabel = getTierLabel(tierConfigs, 'S');
+      superlatives.push({
+        id: 'biggestGlazer',
+        title: 'Biggest Glazer',
+        tag: 'CHIEF OPTIMIST',
+        subjectName: glazer.displayName,
+        subjectParticipantId: glazer.participantId,
+        metricLabel: `${fmt1(glazer.averageScore)}/5 AVG`,
+        callout:
+          glazer.tierCounts.S > 0
+            ? `Handed out ${glazer.tierCounts.S} ${sLabel} crown${glazer.tierCounts.S === 1 ? '' : 's'} (${fmt1(glazer.averageScore)}/5 avg). Everybody eats.`
+            : `Biggest optimist in the room at ${fmt1(glazer.averageScore)}/5 avg. Pure good vibes.`,
+      });
+    }
+
+    // 3. Wildest Hot Take (prefer eligible full-ballot voters so 1-item snipers cannot hijack)
+    type HotTakeCandidate = {
       participantId: string;
       displayName: string;
       itemId: string;
@@ -295,104 +319,138 @@ export function computeConsensusReport(
       roomMean: number;
       delta: number;
       otherMean: number;
-    } | null = null;
+      itemVotes: ItemPlayerVote[];
+    };
 
-    for (const itemConsensus of multiVoteItems) {
-      if (itemConsensus.mean === null || !itemConsensus.consensusTier) continue;
-      const exactMean =
-        itemConsensus.votes.reduce((acc, v) => acc + v.score, 0) / itemConsensus.votes.length;
-      for (const vote of itemConsensus.votes) {
-        const delta = Math.abs(vote.score - exactMean);
-        const otherSum =
-          itemConsensus.votes.reduce((acc, v) => acc + v.score, 0) - vote.score;
-        const otherMean = otherSum / (itemConsensus.votes.length - 1);
-        const otherDelta = Math.abs(vote.score - otherMean);
+    const pickWildestHotTake = (restrictToEligible: boolean): HotTakeCandidate | null => {
+      let best: HotTakeCandidate | null = null;
+      for (const itemConsensus of multiVoteItems) {
+        if (itemConsensus.mean === null || !itemConsensus.consensusTier) continue;
+        const exactMean =
+          itemConsensus.votes.reduce((acc, v) => acc + v.score, 0) / itemConsensus.votes.length;
+        for (const vote of itemConsensus.votes) {
+          if (restrictToEligible && !eligibleIds.has(vote.participantId)) continue;
+          const delta = Math.abs(vote.score - exactMean);
+          if (delta <= 1e-9) continue;
+          const otherSum =
+            itemConsensus.votes.reduce((acc, v) => acc + v.score, 0) - vote.score;
+          const otherMean = otherSum / (itemConsensus.votes.length - 1);
+          const otherDelta = Math.abs(vote.score - otherMean);
+          const bestOtherDelta = best
+            ? Math.abs(TIER_WEIGHTS[best.playerTier] - best.otherMean)
+            : -1;
 
-        const bestOtherDelta = bestHotTake
-          ? Math.abs(TIER_WEIGHTS[bestHotTake.playerTier] - bestHotTake.otherMean)
-          : -1;
+          const isStrictlyBetter =
+            !best ||
+            delta > best.delta + 1e-9 ||
+            (Math.abs(delta - best.delta) <= 1e-9 &&
+              (otherDelta > bestOtherDelta + 1e-9 ||
+                (Math.abs(otherDelta - bestOtherDelta) <= 1e-9 &&
+                  vote.score < TIER_WEIGHTS[best.playerTier])));
 
-        const isStrictlyBetter =
-          !bestHotTake ||
-          delta > bestHotTake.delta + 1e-9 ||
-          (Math.abs(delta - bestHotTake.delta) <= 1e-9 &&
-            (otherDelta > bestOtherDelta + 1e-9 ||
-              (Math.abs(otherDelta - bestOtherDelta) <= 1e-9 &&
-                vote.score < TIER_WEIGHTS[bestHotTake.playerTier])));
-
-        if (isStrictlyBetter) {
-          bestHotTake = {
-            participantId: vote.participantId,
-            displayName: vote.displayName,
-            itemId: itemConsensus.item.id,
-            itemName: itemConsensus.item.name,
-            playerTier: vote.tier,
-            roomTier: itemConsensus.consensusTier,
-            roomMean: itemConsensus.mean,
-            delta,
-            otherMean,
-          };
+          if (isStrictlyBetter) {
+            best = {
+              participantId: vote.participantId,
+              displayName: vote.displayName,
+              itemId: itemConsensus.item.id,
+              itemName: itemConsensus.item.name,
+              playerTier: vote.tier,
+              roomTier: itemConsensus.consensusTier,
+              roomMean: itemConsensus.mean,
+              delta,
+              otherMean,
+              itemVotes: itemConsensus.votes,
+            };
+          }
         }
+      }
+      return best;
+    };
+
+    const bestHotTake =
+      (eligibleIds.size >= 2 ? pickWildestHotTake(true) : null) ?? pickWildestHotTake(false);
+
+    if (bestHotTake && bestHotTake.delta > 0) {
+      if (bestHotTake.itemVotes.length === 2) {
+        // 2-player clash: frame head-to-head instead of blaming only the lower voter
+        const highVote = bestHotTake.itemVotes[0]!;
+        const lowVote = bestHotTake.itemVotes[1]!;
+        const tierGap = Math.abs(highVote.score - lowVote.score);
+        const highLabel = getTierLabel(tierConfigs, highVote.tier);
+        const lowLabel = getTierLabel(tierConfigs, lowVote.tier);
+        superlatives.push({
+          id: 'wildestHotTake',
+          title: 'Wildest Hot Take',
+          tag: 'HEAD-TO-HEAD CLASH',
+          subjectName: `${highVote.displayName} (${highLabel}) vs. ${lowVote.displayName} (${lowLabel})`,
+          subjectItemId: bestHotTake.itemId,
+          metricLabel: `${tierGap} TIER${tierGap === 1 ? '' : 'S'} APART`,
+          callout: `"${bestHotTake.itemName}" split you two by ${tierGap} tier${tierGap === 1 ? '' : 's'} — ${highVote.displayName} (${highLabel}) vs. ${lowVote.displayName} (${lowLabel}).`,
+        });
+      } else {
+        const pTierLabel = getTierLabel(tierConfigs, bestHotTake.playerTier);
+        const rTierLabel = getTierLabel(tierConfigs, bestHotTake.roomTier);
+        const tierGap = Math.abs(
+          TIER_WEIGHTS[bestHotTake.playerTier] - TIER_WEIGHTS[bestHotTake.roomTier]
+        );
+        superlatives.push({
+          id: 'wildestHotTake',
+          title: 'Wildest Hot Take',
+          tag: 'MOST CONTRARIAN PICK',
+          subjectName: bestHotTake.displayName,
+          subjectParticipantId: bestHotTake.participantId,
+          subjectItemId: bestHotTake.itemId,
+          metricLabel:
+            tierGap >= 1
+              ? `${tierGap} TIER${tierGap === 1 ? '' : 'S'} OFF`
+              : `${fmt1(bestHotTake.delta)} OFF`,
+          callout: `Put "${bestHotTake.itemName}" in ${pTierLabel} while the squad went ${rTierLabel} (${fmt1(bestHotTake.roomMean)}/5).`,
+        });
       }
     }
 
-    if (bestHotTake && bestHotTake.delta > 0) {
-      const pTierLabel = getTierLabel(tierConfigs, bestHotTake.playerTier);
-      const rTierLabel = getTierLabel(tierConfigs, bestHotTake.roomTier);
-      superlatives.push({
-        id: 'wildestHotTake',
-        title: 'Wildest Hot Take',
-        tag: 'MOST CONTRARIAN PICK',
-        subjectName: bestHotTake.displayName,
-        subjectParticipantId: bestHotTake.participantId,
-        subjectItemId: bestHotTake.itemId,
-        metricLabel: `${round2(bestHotTake.delta).toFixed(2)} TIERS OFF`,
-        callout: `Put "${bestHotTake.itemName}" in ${pTierLabel} while the room averaged ${rTierLabel} (${bestHotTake.roomMean.toFixed(2)}).`,
-      });
-    } else if (participantStats.length === 1) {
-      const solo = participantStats[0]!;
-      superlatives.push({
-        id: 'wildestHotTake',
-        title: 'Wildest Hot Take',
-        tag: 'SOLO VERDICT',
-        subjectName: solo.displayName,
-        subjectParticipantId: solo.participantId,
-        metricLabel: '1 BALLOT',
-        callout: 'Invite a second voter for head-to-head contrarian take detection.',
-      });
-    }
-
-    // 4. Room Hive-Mind (lowest MAE among participants who actually voted on >=1 multi-vote item, preferring fuller ballots)
+    // 4. Room Hive-Mind (from eligible pool; NEVER break identical MAE + placedCount ties alphabetically)
     const hiveCandidates =
       multiVoteItems.length > 0
-        ? participantStats.filter((p) =>
+        ? awardPool.filter((p) =>
             multiVoteItems.some((item) =>
               item.votes.some((v) => v.participantId === p.participantId)
             )
           )
-        : participantStats;
-    const sortedHive = [...(hiveCandidates.length > 0 ? hiveCandidates : participantStats)].sort(
-      (a, b) => {
-        if (a.maeFromConsensus !== b.maeFromConsensus) {
+        : awardPool;
+
+    if (hiveCandidates.length >= 2) {
+      const sortedHive = [...hiveCandidates].sort((a, b) => {
+        if (Math.abs(a.maeFromConsensus - b.maeFromConsensus) > 1e-9) {
           return a.maeFromConsensus - b.maeFromConsensus;
         }
-        if (b.placedCount !== a.placedCount) return b.placedCount - a.placedCount;
-        return a.displayName.localeCompare(b.displayName);
+        return b.placedCount - a.placedCount;
+      });
+      const top = sortedHive[0]!;
+      const runnerUp = sortedHive[1]!;
+      const isDeadTie =
+        Math.abs(top.maeFromConsensus - runnerUp.maeFromConsensus) <= 1e-9 &&
+        top.placedCount === runnerUp.placedCount;
+
+      if (!isDeadTie) {
+        const syncPct = Math.max(
+          0,
+          Math.min(100, Math.round((1 - top.maeFromConsensus / 2.5) * 100))
+        );
+        superlatives.push({
+          id: 'hiveMind',
+          title: 'Room Hive-Mind',
+          tag: top.maeFromConsensus <= 0.35 ? 'NPC TASTE' : 'SQUAD MIRROR',
+          subjectName: top.displayName,
+          subjectParticipantId: top.participantId,
+          metricLabel: top.maeFromConsensus <= 0.35 ? 'NPC TASTE' : `${syncPct}% IN SYNC`,
+          callout:
+            top.maeFromConsensus <= 0.35
+              ? `Practically IS the group chat average — certified NPC taste.`
+              : `Closest ballot to the final board (${fmt1(top.maeFromConsensus)} tiers off on average).`,
+        });
       }
-    );
-    const hive = sortedHive[0]!;
-    superlatives.push({
-      id: 'hiveMind',
-      title: 'Room Hive-Mind',
-      tag: 'CONSENSUS ANCHOR',
-      subjectName: hive.displayName,
-      subjectParticipantId: hive.participantId,
-      metricLabel: `${hive.maeFromConsensus.toFixed(2)} TIER DRIFT`,
-      callout:
-        hive.maeFromConsensus <= 0.35
-          ? `Only ${hive.maeFromConsensus.toFixed(2)} tiers off group consensus, practically IS the consensus.`
-          : `Closest ballot to the final board at ${hive.maeFromConsensus.toFixed(2)} average tier drift.`,
-    });
+    }
   }
 
   // 5. Most Polarizing Item & 6. Unanimous Lock
@@ -414,11 +472,14 @@ export function computeConsensusReport(
       tag: 'WAR ZONE ITEM',
       subjectName: polarizing.item.name,
       subjectItemId: polarizing.item.id,
-      metricLabel: `${polarizing.stdDev.toFixed(2)} SPLIT`,
+      metricLabel:
+        polarizing.spread > 0 && maxVote && minVote
+          ? `${maxVote.tier} VS ${minVote.tier} SPLIT`
+          : 'UNANIMOUS',
       callout:
         polarizing.spread > 0 && maxVote && minVote
-          ? `Split the room from ${getTierLabel(tierConfigs, maxVote.tier)} down to ${getTierLabel(tierConfigs, minVote.tier)} (avg ${polarizing.mean?.toFixed(2)}).`
-          : `Zero disagreement yet. Everyone placed "${polarizing.item.name}" in the same tier.`,
+          ? `Tore the room apart — ${polarizing.spread} tier${polarizing.spread === 1 ? '' : 's'} between ${getTierLabel(tierConfigs, maxVote.tier)} and ${getTierLabel(tierConfigs, minVote.tier)}.`
+          : `Zero drama here — everyone parked "${polarizing.item.name}" in the exact same tier.`,
     });
 
     const lockPool =
@@ -442,11 +503,13 @@ export function computeConsensusReport(
       subjectName: locked.item.name,
       subjectItemId: locked.item.id,
       metricLabel:
-        locked.stdDev === 0 ? `${locked.mean?.toFixed(2)}/5 LOCK` : `${locked.stdDev.toFixed(2)} SPLIT`,
+        locked.stdDev === 0
+          ? `${lockedTierLabel.toUpperCase()} LOCK`
+          : `${fmt1(locked.mean ?? 0)}/5 LOCK`,
       callout:
         locked.stdDev === 0 && locked.voteCount >= 2
-          ? `All ${locked.voteCount} ballots locked "${locked.item.name}" into ${lockedTierLabel}.`
-          : `Tightest agreement on the board at ${lockedTierLabel} (${locked.mean?.toFixed(2)} avg).`,
+          ? `All ${locked.voteCount} ballots stamped "${locked.item.name}" straight into ${lockedTierLabel}.`
+          : `Tightest agreement on the board — locked in ${lockedTierLabel} (${fmt1(locked.mean ?? 0)}/5).`,
     });
   }
 
@@ -591,7 +654,7 @@ function describeSoloAgreement(contrarianScore: number): { label: string; summar
   if (contrarianScore >= 52) {
     return {
       label: 'CERTIFIED MENACE',
-      summary: 'Multiple nuclear hot takes. Expect immediate Discord outrage.',
+      summary: 'Multiple nuclear hot takes. Expect immediate group-chat outrage.',
     };
   }
   if (contrarianScore >= 32) {
@@ -602,13 +665,13 @@ function describeSoloAgreement(contrarianScore: number): { label: string; summar
   }
   if (contrarianScore >= 16) {
     return {
-      label: 'RESPECTABLE BALLOT',
-      summary: 'Balanced, defensible tiers that keep the war room civil.',
+      label: 'PLAYED IT SAFE',
+      summary: 'Clean, defensible tiers that keep the war room civil.',
     };
   }
   return {
-    label: 'CONSENSUS ARCHITECT',
-    summary: 'Your ballot tracks tightly with global Tier Brawl crowd averages.',
+    label: 'NPC TASTE',
+    summary: 'Played it super safe — your ballot practically copies the global crowd.',
   };
 }
 

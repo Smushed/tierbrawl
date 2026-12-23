@@ -18,7 +18,6 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://127.0.0.1:8080',
-      '/ads.txt': 'http://127.0.0.1:8080',
       '/robots.txt': 'http://127.0.0.1:8080',
       '/sitemap.xml': 'http://127.0.0.1:8080',
     },
@@ -30,11 +29,30 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          firebase: ['firebase/app', 'firebase/auth'],
-          icons: ['lucide-react'],
-          dnd: ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/scheduler/') ||
+            id.includes('/react-router') ||
+            id.includes('/@remix-run/')
+          ) {
+            return 'react';
+          }
+          if (id.includes('/firebase/') || id.includes('/@firebase/')) {
+            return 'firebase';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'icons';
+          }
+          if (id.includes('/@dnd-kit/')) {
+            return 'dnd';
+          }
+          if (id.includes('/qrcode/')) {
+            return 'qr';
+          }
+          return undefined;
         },
       },
     },

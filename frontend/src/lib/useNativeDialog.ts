@@ -1,62 +1,142 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useNativeDialog(open: boolean, onClose: () => void) {
-  const ref = useRef<HTMLDialogElement | null>(null);
+const activeDialogs = new Set<HTMLDialogElement>();
+
+function syncDocumentScrollLock(): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('has-open-dialog', activeDialogs.size > 0);
+}
+
+export function useNativeDialog(
+  open: boolean,
+  onClose: () => void
+): (node: HTMLDialogElement | null) => void {
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.returnValue = '';
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
+  const restoreFocus = useCallback(() => {
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (prev && prev.isConnected && typeof prev.focus === 'function') {
+      try {
+        prev.focus({ preventScroll: true });
+      } catch {
+        // Ignore if previously focused element is no longer focusable
+      }
     }
-  }, [open]);
+  }, []);
 
+  const refCallback = useCallback((node: HTMLDialogElement | null) => {
+    setDialogEl(node);
+  }, []);
+
+  // Open / close native modal whenever element mounts or `open` toggles
   useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
+    if (!dialogEl) return;
+
+    if (open) {
+      if (!dialogEl.open) {
+        const active = document.activeElement;
+        previousFocusRef.current =
+          active instanceof HTMLElement && active !== document.body && active !== document.documentElement
+            ? active
+            : null;
+        dialogEl.returnValue = '';
+        dialogEl.showModal();
+      }
+      activeDialogs.add(dialogEl);
+      syncDocumentScrollLock();
+    } else {
+      if (dialogEl.open) {
+        dialogEl.close();
+      }
+      if (activeDialogs.delete(dialogEl)) {
+        syncDocumentScrollLock();
+        restoreFocus();
+      }
+    }
+  }, [dialogEl, open, restoreFocus]);
+
+  // Attach close, cancel, Escape keydown, and backdrop light-dismiss listeners whenever <dialog> mounts
+  useEffect(() => {
+    if (!dialogEl) return;
 
     const handleClose = () => {
-      dialog.returnValue = '';
-      onCloseRef.current();
+      dialogEl.returnValue = '';
+      const wasTracked = activeDialogs.delete(dialogEl);
+      syncDocumentScrollLock();
+      if (wasTracked) {
+        restoreFocus();
+      }
+      if (openRef.current) {
+        onCloseRef.current();
+      }
     };
-    dialog.addEventListener('close', handleClose);
 
-    // Light-dismiss fallback for browsers without native `closedby="any"`
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      if (dialogEl.open) {
+        dialogEl.close();
+      } else {
+        handleClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !dialogEl.open) return;
+      const openList = Array.from(activeDialogs);
+      if (openList.length > 0 && openList[openList.length - 1] !== dialogEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dialogEl.close();
+    };
+
+    dialogEl.addEventListener('close', handleClose);
+    dialogEl.addEventListener('cancel', handleCancel);
+    document.addEventListener('keydown', handleKeyDown);
+
+    // Light-dismiss fallback for browsers without native `closedby="any"` (or dialogs omitting the attribute)
     let cleanupBackdrop: (() => void) | null = null;
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const hasNativeClosedByAny =
+      'closedBy' in HTMLDialogElement.prototype && dialogEl.getAttribute('closedby') === 'any';
+    if (!hasNativeClosedByAny) {
       let pressedOutside = false;
       const isOutside = (e: PointerEvent) => {
-        const r = dialog.getBoundingClientRect();
+        const r = dialogEl.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
       const onDown = (e: PointerEvent) => {
         pressedOutside = isOutside(e);
       };
       const onUp = (e: PointerEvent) => {
-        if (pressedOutside && isOutside(e) && dialog.open) {
-          dialog.close();
+        if (pressedOutside && isOutside(e) && dialogEl.open) {
+          dialogEl.close();
         }
         pressedOutside = false;
       };
-      dialog.addEventListener('pointerdown', onDown);
-      dialog.addEventListener('pointerup', onUp);
+      dialogEl.addEventListener('pointerdown', onDown);
+      dialogEl.addEventListener('pointerup', onUp);
       cleanupBackdrop = () => {
-        dialog.removeEventListener('pointerdown', onDown);
-        dialog.removeEventListener('pointerup', onUp);
+        dialogEl.removeEventListener('pointerdown', onDown);
+        dialogEl.removeEventListener('pointerup', onUp);
       };
     }
 
     return () => {
-      dialog.removeEventListener('close', handleClose);
+      dialogEl.removeEventListener('close', handleClose);
+      dialogEl.removeEventListener('cancel', handleCancel);
+      document.removeEventListener('keydown', handleKeyDown);
       cleanupBackdrop?.();
+      if (activeDialogs.delete(dialogEl)) {
+        syncDocumentScrollLock();
+        restoreFocus();
+      }
     };
-  }, []);
+  }, [dialogEl, restoreFocus]);
 
-  return ref;
+  return refCallback;
 }

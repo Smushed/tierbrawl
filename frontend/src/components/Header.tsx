@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, FolderKanban, LogOut, Plus } from 'lucide-react';
-import { getDailySpotlight } from '../../../shared/suggestions';
 import { useAuth } from '../lib/authContext';
 import { BrandIcon } from './BrandIcon';
 
@@ -15,7 +14,10 @@ export function Header() {
   const isRoomRoute = location.pathname.startsWith('/r/');
   const isSoloRoute = location.pathname.startsWith('/solo');
   const isGameRoute = isRoomRoute || isSoloRoute || isCreateRoute;
-  const dailySoloHref = useMemo(() => `/solo/${getDailySpotlight().pack.slug}`, []);
+  const searchParams = new URLSearchParams(location.search);
+  const packsMode = location.pathname === '/packs' ? searchParams.get('mode') : null;
+  const isPacksActive = location.pathname === '/packs' && packsMode !== 'solo';
+  const isSoloActive = isSoloRoute || (location.pathname === '/packs' && packsMode === 'solo');
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,19 +41,22 @@ export function Header() {
           <nav className="header-nav" aria-label="Primary">
             <Link
               to="/packs"
-              className={`nav-link ${location.pathname === '/packs' ? 'is-active' : ''}`}
+              aria-current={isPacksActive ? 'page' : undefined}
+              className={`nav-link ${isPacksActive ? 'is-active' : ''}`}
             >
               Packs
             </Link>
             <Link
-              to={dailySoloHref}
-              className={`nav-link ${location.pathname.startsWith('/solo') ? 'is-active' : ''}`}
+              to="/packs?mode=solo"
+              aria-current={isSoloActive ? 'page' : undefined}
+              className={`nav-link ${isSoloActive ? 'is-active' : ''}`}
             >
               Solo
             </Link>
             {isAuthenticated && (
               <Link
                 to="/my-boards"
+                aria-current={location.pathname === '/my-boards' ? 'page' : undefined}
                 className={`nav-link ${location.pathname === '/my-boards' ? 'is-active' : ''}`}
               >
                 <FolderKanban size={15} aria-hidden="true" />

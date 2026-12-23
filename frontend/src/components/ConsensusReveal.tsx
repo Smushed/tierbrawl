@@ -1,6 +1,20 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Flame, Lock, MoreHorizontal, Play, SkipForward, Sparkles, X } from 'lucide-react';
+import {
+  Check,
+  Flame,
+  Lock,
+  MoreHorizontal,
+  Pause,
+  Play,
+  RotateCcw,
+  Shuffle,
+  SkipForward,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { STARTER_PACKS } from '../../../shared/packs';
+import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   REACTION_KINDS,
   TIER_KEYS,
@@ -11,7 +25,7 @@ import {
   type RoomPublicResponse,
   type TierKey,
 } from '../../../shared/types';
-import { isEditorialPack } from '../lib/packHints';
+import { isEditorialPack, pickRandomPack } from '../lib/packHints';
 import { copyTextToClipboard } from '../lib/share';
 import { useNativeDialog } from '../lib/useNativeDialog';
 import { useTileLabelMode } from '../lib/useTileLabelMode';
@@ -26,7 +40,10 @@ interface ConsensusRevealProps {
     targetItemId?: string | null;
   }) => Promise<void>;
   onCastFanVote: (category: FanPollCategory, targetParticipantId: string) => Promise<void>;
-  onRematch: () => void;
+  onKickParticipant?: (participantId: string, displayName: string) => Promise<void>;
+  kickBusy?: boolean;
+  onSetShowtimeStage?: (stage: number | null) => Promise<void>;
+  onRematch: (options?: { packId?: string }) => void;
   rematchBusy: boolean;
 }
 
@@ -46,6 +63,9 @@ export function ConsensusReveal({
   onOpenShare,
   onPostReaction,
   onCastFanVote,
+  onKickParticipant,
+  kickBusy = false,
+  onSetShowtimeStage,
   onRematch,
   rematchBusy,
 }: ConsensusRevealProps) {
@@ -54,12 +74,23 @@ export function ConsensusReveal({
   const [viewMode, setViewMode] = useState<'consensus' | string>('consensus');
   const [activePanel, setActivePanel] = useState<RevealPanelKey>('verdict');
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
+  const [inspectChirpSent, setInspectChirpSent] = useState<ReactionKind | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const [nextRoundOpen, setNextRoundOpen] = useState(false);
+  const [selectedNextPackId, setSelectedNextPackId] = useState<string>(() => {
+    const firstDifferent = STARTER_PACKS.find((p) => p.id !== room.packId);
+    return firstDifferent?.id ?? STARTER_PACKS[0]?.id ?? '';
+  });
   const [busyReaction, setBusyReaction] = useState<ReactionKind | null>(null);
   const [busyVote, setBusyVote] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
+  const [pollSearch, setPollSearch] = useState('');
+  const [showAllPollPlayers, setShowAllPollPlayers] = useState(false);
+  const [matrixMode, setMatrixMode] = useState<'outliers' | 'all'>('outliers');
+  const [matrixSearch, setMatrixSearch] = useState('');
   const { labelMode, setLabelMode } = useTileLabelMode();
+  const inspectChirpTimerRef = useRef<number | null>(null);
 
   const overflowWrapRef = useRef<HTMLDivElement | null>(null);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -67,18 +98,87 @@ export function ConsensusReveal({
   const ballotTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const idPrefix = useId();
+  const nextRoundDialogRef = useNativeDialog(nextRoundOpen, () => setNextRoundOpen(false));
 
-  // Optional skippable Showtime Reveal drama mode (F -> S tier countdown + sealed verdict envelopes)
-  const [showtimeStep, setShowtimeStep] = useState<number | null>(null); // 0..6 when active, null when off
+  // Synced + manual-step Showtime Reveal drama mode (F -> S tier countdown + sealed verdict envelopes)
+  const [localShowtimeStep, setLocalShowtimeStep] = useState<number | null>(() =>
+    room.showtimeStage !== null && room.showtimeStage !== undefined ? room.showtimeStage : null
+  );
+  const [showtimePaused, setShowtimePaused] = useState(false);
+  const [dismissedSyncedShowtime, setDismissedSyncedShowtime] = useState(false);
   const [unveiledAwards, setUnveiledAwards] = useState<Set<string>>(() => new Set());
+  const prevServerShowtimeRef = useRef<number | null | undefined>(room.showtimeStage);
+
+  const serverShowtime =
+    room.showtimeStage !== null && room.showtimeStage !== undefined ? room.showtimeStage : null;
 
   useEffect(() => {
+    const prev = prevServerShowtimeRef.current;
+    prevServerShowtimeRef.current = serverShowtime;
+    if (serverShowtime !== null && (prev === null || prev === undefined)) {
+      // Fresh synced Showtime started by host
+      setDismissedSyncedShowtime(false);
+      setUnveiledAwards(new Set());
+      setViewMode('consensus');
+    }
+    if (room.viewer.isHost && serverShowtime !== null && localShowtimeStep === null) {
+      setLocalShowtimeStep(serverShowtime);
+    }
+  }, [localShowtimeStep, room.viewer.isHost, serverShowtime]);
+
+  const showtimeStep: number | null =
+    !room.viewer.isHost && serverShowtime !== null && !dismissedSyncedShowtime
+      ? serverShowtime
+      : localShowtimeStep;
+  const isFollowingHostShowtime =
+    !room.viewer.isHost && serverShowtime !== null && !dismissedSyncedShowtime;
+
+  const computeNextNonEmptyStep = useCallback(
+    (currentStep: number): number => {
+      if (!consensus) return SHOWTIME_ORDER.length;
+      for (let idx = currentStep; idx < SHOWTIME_ORDER.length; idx += 1) {
+        const key = SHOWTIME_ORDER[idx]!;
+        if (consensus.tiers[key].length > 0) {
+          return idx + 1;
+        }
+      }
+      return SHOWTIME_ORDER.length;
+    },
+    [consensus]
+  );
+
+  const nextTierKeyInShowtime = useMemo(() => {
+    if (showtimeStep === null || !consensus) return null;
+    for (let idx = showtimeStep; idx < SHOWTIME_ORDER.length; idx += 1) {
+      const key = SHOWTIME_ORDER[idx]!;
+      if (consensus.tiers[key].length > 0) return key;
+    }
+    return null;
+  }, [consensus, showtimeStep]);
+
+  const advanceShowtimeStep = useCallback(() => {
     if (showtimeStep === null || showtimeStep >= SHOWTIME_ORDER.length) return;
+    const next = computeNextNonEmptyStep(showtimeStep);
+    setLocalShowtimeStep(next);
+    if (room.viewer.isHost && onSetShowtimeStage) {
+      void onSetShowtimeStage(next);
+    }
+  }, [computeNextNonEmptyStep, onSetShowtimeStage, room.viewer.isHost, showtimeStep]);
+
+  useEffect(() => {
+    if (
+      showtimeStep === null ||
+      showtimeStep >= SHOWTIME_ORDER.length ||
+      showtimePaused ||
+      isFollowingHostShowtime
+    ) {
+      return;
+    }
     const timer = window.setTimeout(() => {
-      setShowtimeStep((prev) => (prev === null ? null : Math.min(SHOWTIME_ORDER.length, prev + 1)));
-    }, 1250);
+      advanceShowtimeStep();
+    }, 2200);
     return () => window.clearTimeout(timer);
-  }, [showtimeStep]);
+  }, [advanceShowtimeStep, isFollowingHostShowtime, showtimePaused, showtimeStep]);
 
   // Close hero overflow menu on Esc, outside pointerdown, or outside focus
   useEffect(() => {
@@ -148,13 +248,33 @@ export function ConsensusReveal({
     setViewMode('consensus');
     setActivePanel('verdict');
     setUnveiledAwards(new Set());
-    setShowtimeStep(0);
+    setShowtimePaused(false);
+    setDismissedSyncedShowtime(false);
+    setLocalShowtimeStep(0);
+    if (room.viewer.isHost && onSetShowtimeStage) {
+      void onSetShowtimeStage(0);
+    }
   };
 
   const skipShowtime = () => {
-    setShowtimeStep(null);
+    setLocalShowtimeStep(null);
+    setShowtimePaused(false);
     setUnveiledAwards(new Set());
+    if (room.viewer.isHost && onSetShowtimeStage) {
+      void onSetShowtimeStage(null);
+    } else if (serverShowtime !== null) {
+      setDismissedSyncedShowtime(true);
+    }
   };
+
+  const packsByCategory = useMemo(
+    () =>
+      SUGGESTION_CATEGORIES.map((cat) => ({
+        category: cat,
+        packs: STARTER_PACKS.filter((p) => p.category === cat),
+      })).filter((g) => g.packs.length > 0),
+    []
+  );
 
   const isTierRevealedInShowtime = (key: TierKey): boolean => {
     if (showtimeStep === null) return true;
@@ -163,6 +283,28 @@ export function ConsensusReveal({
   };
 
   const inspectDialogRef = useNativeDialog(Boolean(inspectItemId), () => setInspectItemId(null));
+
+  useEffect(() => {
+    setInspectChirpSent(null);
+    if (inspectChirpTimerRef.current !== null) {
+      window.clearTimeout(inspectChirpTimerRef.current);
+      inspectChirpTimerRef.current = null;
+    }
+  }, [inspectItemId]);
+
+  useEffect(() => {
+    return () => {
+      if (inspectChirpTimerRef.current !== null) {
+        window.clearTimeout(inspectChirpTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (viewMode !== 'consensus' && !room.participants.some((p) => p.id === viewMode)) {
+      setViewMode('consensus');
+    }
+  }, [room.participants, viewMode]);
 
   const hasAnyImages = useMemo(() => room.items.some((it) => Boolean(it.imageUrl)), [room.items]);
   const boardMode = hasAnyImages ? 'visual' : 'text';
@@ -200,12 +342,23 @@ export function ConsensusReveal({
   const triggerReaction = async (
     kind: ReactionKind,
     targetItemId?: string | null,
-    targetParticipantId?: string | null
+    targetParticipantId?: string | null,
+    fromInspectModal = false
   ) => {
     setSocialError(null);
     setBusyReaction(kind);
     try {
       await onPostReaction({ kind, targetItemId, targetParticipantId });
+      if (fromInspectModal) {
+        setInspectChirpSent(kind);
+        if (inspectChirpTimerRef.current !== null) {
+          window.clearTimeout(inspectChirpTimerRef.current);
+        }
+        inspectChirpTimerRef.current = window.setTimeout(() => {
+          setInspectChirpSent(null);
+          inspectChirpTimerRef.current = null;
+        }, 2600);
+      }
     } catch (err) {
       setSocialError(err instanceof Error ? err.message : 'Could not post chirp.');
     } finally {
@@ -284,9 +437,49 @@ export function ConsensusReveal({
 
   const overflowTriggerId = `${idPrefix}-overflow-trigger`;
   const activeBallotTabId = `${idPrefix}-ballot-tab-${viewMode}`;
+  const isLargeLobby = activeParticipants.length > 10;
+
+  const matrixParticipants = useMemo(() => {
+    const q = matrixSearch.trim().toLowerCase();
+    let pool = activeParticipants;
+    if (q) {
+      pool = pool.filter((p) => p.displayName.toLowerCase().includes(q));
+    }
+    if (!isLargeLobby || matrixMode === 'all' || q) {
+      return pool;
+    }
+    const contrarianById = new Map(
+      consensus.participantStats.map((s) => [s.participantId, s.contrarianIndex])
+    );
+    const ranked = [...pool].sort((a, b) => {
+      if (a.isYou !== b.isYou) return a.isYou ? -1 : 1;
+      return (contrarianById.get(b.id) ?? 0) - (contrarianById.get(a.id) ?? 0);
+    });
+    return ranked.slice(0, 10);
+  }, [activeParticipants, consensus.participantStats, isLargeLobby, matrixMode, matrixSearch]);
+
+  const nextTierLabel = nextTierKeyInShowtime
+    ? (tierByKey.get(nextTierKeyInShowtime)?.label ?? nextTierKeyInShowtime)
+    : null;
 
   return (
     <div className="reveal-container">
+      {room.nextRoomCode && (
+        <div className="next-round-banner" role="status" aria-live="polite" data-next-round-banner>
+          <div>
+            <span className="pill pill-blind">ROUND 2 LIVE</span>{' '}
+            <strong>
+              {room.nextRoomTitle
+                ? `Next Round: ${room.nextRoomTitle}`
+                : `Room #${room.nextRoomCode} is live!`}
+            </strong>
+          </div>
+          <Link to={`/r/${room.nextRoomCode}`} className="btn btn-primary btn-sm">
+            Jump In →
+          </Link>
+        </div>
+      )}
+
       {/* Compact Arcade Reveal Hero */}
       <section className="reveal-hero">
         <div className="reveal-hero-grid">
@@ -308,11 +501,24 @@ export function ConsensusReveal({
             </button>
             <button
               type="button"
+              className={`btn btn-sm ${showtimeStep !== null ? 'btn-primary' : 'btn-secondary'}`}
+              data-showtime-btn
+              onClick={() => {
+                if (showtimeStep === null) startShowtime();
+                else skipShowtime();
+              }}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{showtimeStep === null ? 'Showtime' : 'Exit Showtime'}</span>
+            </button>
+            <button
+              type="button"
               className="btn btn-secondary btn-sm"
               disabled={rematchBusy}
-              onClick={onRematch}
+              onClick={() => setNextRoundOpen(true)}
+              data-next-round-btn
             >
-              {rematchBusy ? 'Cloning…' : 'Rematch'}
+              {rematchBusy ? 'Launching…' : 'Next Round'}
             </button>
 
             <div className="reveal-overflow-wrap" ref={overflowWrapRef}>
@@ -350,19 +556,6 @@ export function ConsensusReveal({
                   aria-labelledby={overflowTriggerId}
                   onKeyDown={handleOverflowMenuKeyDown}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="reveal-overflow-item"
-                    data-showtime-btn
-                    onClick={() => {
-                      setOverflowOpen(false);
-                      if (showtimeStep === null) startShowtime();
-                      else skipShowtime();
-                    }}
-                  >
-                    {showtimeStep === null ? 'Showtime Playback' : 'Exit Showtime'}
-                  </button>
                   <Link
                     to={`/create?clone=${encodeURIComponent(room.code)}`}
                     role="menuitem"
@@ -398,24 +591,39 @@ export function ConsensusReveal({
           <div className="showtime-control-bar" role="status">
             <span className="showtime-status">
               <Sparkles size={15} aria-hidden="true" />
-              {showtimeStep < SHOWTIME_ORDER.length
-                ? `SHOWTIME REVEAL · NEXT UP: ${SHOWTIME_ORDER[showtimeStep]}-TIER`
+              {nextTierLabel
+                ? isFollowingHostShowtime
+                  ? `LIVE SHOWTIME (SYNCED WITH HOST) · NEXT: ${nextTierLabel}-TIER`
+                  : showtimePaused
+                    ? `SHOWTIME PAUSED · NEXT UP: ${nextTierLabel}-TIER`
+                    : `SHOWTIME REVEAL · NEXT UP: ${nextTierLabel}-TIER`
                 : 'ALL TIERS UNVEILED · CLICK ANY SEALED VERDICT CARD BELOW'}
             </span>
-            <div className="showtime-btns">
-              {showtimeStep < SHOWTIME_ORDER.length && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-xs"
-                  onClick={() =>
-                    setShowtimeStep((prev) =>
-                      prev === null ? null : Math.min(SHOWTIME_ORDER.length, prev + 1)
-                    )
-                  }
-                >
-                  <Play size={12} aria-hidden="true" />
-                  <span>Reveal {SHOWTIME_ORDER[showtimeStep]}-Tier</span>
-                </button>
+            <div className="showtime-controls showtime-btns">
+              {nextTierLabel && !isFollowingHostShowtime && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => setShowtimePaused((p) => !p)}
+                    data-showtime-pause-btn
+                  >
+                    {showtimePaused ? (
+                      <Play size={12} aria-hidden="true" />
+                    ) : (
+                      <Pause size={12} aria-hidden="true" />
+                    )}
+                    <span>{showtimePaused ? 'Resume' : 'Pause'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs"
+                    onClick={advanceShowtimeStep}
+                    data-showtime-next-btn
+                  >
+                    <span>Next: {nextTierLabel}-Tier →</span>
+                  </button>
+                </>
               )}
               <button type="button" className="btn btn-secondary btn-xs" onClick={skipShowtime}>
                 <SkipForward size={12} aria-hidden="true" />
@@ -425,7 +633,7 @@ export function ConsensusReveal({
           </div>
         )}
 
-        {wildestAward && (
+        {wildestAward && showtimeStep === null && (
           <div className="headline-drama-strip">
             <div className="headline-drama-lead">
               {wildestItem?.imageUrl ? (
@@ -511,20 +719,50 @@ export function ConsensusReveal({
             })}
           </div>
 
-          {hasAnyImages && !isEditorial && (
+          {((hasAnyImages && !isEditorial) ||
+            (room.viewer.isHost &&
+              onKickParticipant &&
+              selectedParticipant &&
+              !selectedParticipant.isHost &&
+              !selectedParticipant.isYou)) && (
             <div className="board-viewer-controls">
-              <button
-                type="button"
-                className={`btn btn-secondary btn-xs label-toggle-btn ${
-                  labelsVisible ? 'is-active' : ''
-                }`}
-                aria-pressed={labelsVisible}
-                aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
-                title={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
-                onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
-              >
-                Aa
-              </button>
+              {room.viewer.isHost &&
+                onKickParticipant &&
+                selectedParticipant &&
+                !selectedParticipant.isHost &&
+                !selectedParticipant.isYou && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs kick-participant-btn"
+                    disabled={kickBusy}
+                    aria-label={`Remove ${selectedParticipant.displayName} from room`}
+                    title={`Remove ${selectedParticipant.displayName}'s ballot`}
+                    onClick={() =>
+                      void onKickParticipant(
+                        selectedParticipant.id,
+                        selectedParticipant.displayName
+                      )
+                    }
+                    data-kick-participant={selectedParticipant.id}
+                  >
+                    <X size={13} aria-hidden="true" />
+                    <span>Remove Ballot</span>
+                  </button>
+                )}
+              {hasAnyImages && !isEditorial && (
+                <button
+                  type="button"
+                  className={`btn btn-secondary btn-xs label-toggle-btn ${
+                    labelsVisible ? 'is-active' : ''
+                  }`}
+                  aria-pressed={labelsVisible}
+                  aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+                  title={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+                  onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
+                >
+                  Aa
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -533,7 +771,9 @@ export function ConsensusReveal({
         <div
           role="tabpanel"
           aria-labelledby={activeBallotTabId}
-          className={`tier-board is-revealed ${boardMode === 'text' ? 'is-text-board' : 'is-visual-board'}`}
+          className={`tier-board is-revealed ${boardMode === 'text' ? 'is-text-board' : 'is-visual-board'} ${
+            isDenseBoard ? 'is-compact-board' : ''
+          }`}
         >
           {room.tiers.map((tier) => {
             if (viewMode === 'consensus') {
@@ -572,10 +812,10 @@ export function ConsensusReveal({
                           boardMode={boardMode}
                           labelMode={labelMode}
                           editorialArt={isEditorial}
-                          scoreLabel={entry.mean !== null ? `${entry.mean.toFixed(2)}/5` : null}
+                          scoreLabel={entry.mean !== null ? `${entry.mean.toFixed(1)}/5` : null}
                           badge={entry.badge}
                           onClick={() => setInspectItemId(entry.item.id)}
-                          ariaLabel={`Inspect votes for ${entry.item.name}, consensus ${tier.label}-Tier (${entry.mean?.toFixed(2)})`}
+                          ariaLabel={`Inspect votes for ${entry.item.name}, consensus ${tier.label}-Tier (${entry.mean?.toFixed(1)})`}
                         />
                       ))
                     )}
@@ -840,65 +1080,113 @@ export function ConsensusReveal({
             {!room.fanPoll || activeParticipants.length === 0 ? (
               <p className="empty-copy">Fan poll unlocks once ballots are locked in.</p>
             ) : (
-              <div className="fanpoll-groups">
-                {(
-                  [
-                    {
-                      category: 'best' as const,
-                      heading: 'Best Overall Ballot',
-                      counts: room.fanPoll.best,
-                      total: room.fanPoll.totalBestVotes,
-                      myPick: room.fanPoll.myVotes.best,
-                    },
-                    {
-                      category: 'unhinged' as const,
-                      heading: 'Most Unhinged Ballot',
-                      counts: room.fanPoll.unhinged,
-                      total: room.fanPoll.totalUnhingedVotes,
-                      myPick: room.fanPoll.myVotes.unhinged,
-                    },
-                  ] as const
-                ).map((poll) => (
-                  <div key={poll.category} className="fanpoll-block">
-                    <div className="fanpoll-block-head">
-                      <h3>{poll.heading}</h3>
-                      <span className="mono-dim">
-                        {poll.total} vote{poll.total === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                    <div className="fanpoll-options">
-                      {activeParticipants.map((p) => {
-                        const count = poll.counts[p.id] ?? 0;
-                        const pct = poll.total > 0 ? Math.round((count / poll.total) * 100) : 0;
-                        const isVoted = poll.myPick === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className={`fanpoll-option ${isVoted ? 'is-voted' : ''}`}
-                            disabled={busyVote !== null}
-                            onClick={() => void triggerVote(poll.category, p.id)}
-                            data-fanpoll={`${poll.category}:${p.id}`}
-                          >
-                            <span
-                              className="fanpoll-bar"
-                              style={{ width: `${pct}%` }}
-                              aria-hidden="true"
-                            />
-                            <span className="fanpoll-name">
-                              {p.displayName}
-                              {isVoted ? ' ✓' : ''}
-                            </span>
-                            <span className="fanpoll-stat">
-                              {count} ({pct}%)
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+              <>
+                {isLargeLobby && (
+                  <div className="fan-poll-search">
+                    <label htmlFor={`${idPrefix}-poll-search`} className="sr-only">
+                      Filter fan poll players
+                    </label>
+                    <input
+                      id={`${idPrefix}-poll-search`}
+                      type="search"
+                      placeholder={`Filter ${activeParticipants.length} players…`}
+                      value={pollSearch}
+                      onChange={(e) => setPollSearch(e.target.value)}
+                    />
+                    {!pollSearch.trim() && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setShowAllPollPlayers((v) => !v)}
+                      >
+                        {showAllPollPlayers
+                          ? 'Show top 10'
+                          : `Show all ${activeParticipants.length} players`}
+                      </button>
+                    )}
                   </div>
-                ))}
-              </div>
+                )}
+                <div className="fanpoll-groups">
+                  {(
+                    [
+                      {
+                        category: 'best' as const,
+                        heading: 'Best Overall Ballot',
+                        counts: room.fanPoll.best,
+                        total: room.fanPoll.totalBestVotes,
+                        myPick: room.fanPoll.myVotes.best,
+                      },
+                      {
+                        category: 'unhinged' as const,
+                        heading: 'Most Unhinged Ballot',
+                        counts: room.fanPoll.unhinged,
+                        total: room.fanPoll.totalUnhingedVotes,
+                        myPick: room.fanPoll.myVotes.unhinged,
+                      },
+                    ] as const
+                  ).map((poll) => {
+                    const q = pollSearch.trim().toLowerCase();
+                    let list = q
+                      ? activeParticipants.filter((p) => p.displayName.toLowerCase().includes(q))
+                      : activeParticipants;
+                    if (isLargeLobby) {
+                      list = [...list].sort(
+                        (a, b) => (poll.counts[b.id] ?? 0) - (poll.counts[a.id] ?? 0)
+                      );
+                      if (!q && !showAllPollPlayers) {
+                        const top = list.slice(0, 10);
+                        if (poll.myPick && !top.some((p) => p.id === poll.myPick)) {
+                          const myTarget = list.find((p) => p.id === poll.myPick);
+                          if (myTarget) top.push(myTarget);
+                        }
+                        list = top;
+                      }
+                    }
+                    return (
+                      <div key={poll.category} className="fanpoll-block">
+                        <div className="fanpoll-block-head">
+                          <h3>{poll.heading}</h3>
+                          <span className="mono-dim">
+                            {poll.total} vote{poll.total === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        <div
+                          className={`fanpoll-options ${isLargeLobby ? 'fan-poll-grid' : ''}`}
+                        >
+                          {list.map((p) => {
+                            const count = poll.counts[p.id] ?? 0;
+                            const pct = poll.total > 0 ? Math.round((count / poll.total) * 100) : 0;
+                            const isVoted = poll.myPick === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                className={`fanpoll-option ${isVoted ? 'is-voted' : ''}`}
+                                disabled={busyVote !== null}
+                                onClick={() => void triggerVote(poll.category, p.id)}
+                                data-fanpoll={`${poll.category}:${p.id}`}
+                              >
+                                <span
+                                  className="fanpoll-bar"
+                                  style={{ width: `${pct}%` }}
+                                  aria-hidden="true"
+                                />
+                                <span className="fanpoll-name">
+                                  {p.displayName}
+                                  {isVoted ? ' ✓' : ''}
+                                </span>
+                                <span className="fanpoll-stat">
+                                  {count} ({pct}%)
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         )}
@@ -912,97 +1200,147 @@ export function ConsensusReveal({
             {activeParticipants.length === 0 ? (
               <p className="empty-copy">No ballots to compare yet.</p>
             ) : (
-              <div
-                className="matrix-scroll"
-                role="region"
-                tabIndex={0}
-                aria-label="Scrollable ballot comparison table"
-              >
-                <table className="matrix-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="matrix-sticky-col">
-                        Item
-                      </th>
-                      <th scope="col">Consensus</th>
-                      <th scope="col">Avg (/5)</th>
-                      <th scope="col">Split</th>
-                      {activeParticipants.map((p) => (
-                        <th key={p.id} scope="col">
-                          {p.displayName}
+              <>
+                {isLargeLobby && (
+                  <div className="matrix-filter-bar">
+                    <div className="mini-seg" role="group" aria-label="Ballot matrix column filter">
+                      <button
+                        type="button"
+                        aria-pressed={matrixMode === 'outliers'}
+                        className={`mini-seg-btn ${matrixMode === 'outliers' ? 'is-active' : ''}`}
+                        onClick={() => setMatrixMode('outliers')}
+                      >
+                        Top 10 Outliers
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={matrixMode === 'all'}
+                        className={`mini-seg-btn ${matrixMode === 'all' ? 'is-active' : ''}`}
+                        onClick={() => setMatrixMode('all')}
+                      >
+                        All {activeParticipants.length}
+                      </button>
+                    </div>
+                    <label htmlFor={`${idPrefix}-matrix-search`} className="sr-only">
+                      Filter ballot matrix players
+                    </label>
+                    <input
+                      id={`${idPrefix}-matrix-search`}
+                      type="search"
+                      placeholder="Find player…"
+                      value={matrixSearch}
+                      onChange={(e) => setMatrixSearch(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div
+                  className="matrix-scroll"
+                  role="region"
+                  tabIndex={0}
+                  aria-label="Scrollable ballot comparison table"
+                >
+                  <table className="matrix-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="matrix-sticky-col">
+                          Item
                         </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.values(consensus.itemsById)
-                      .filter((e) => e.voteCount > 0)
-                      .sort((a, b) => b.stdDev - a.stdDev || (b.mean ?? 0) - (a.mean ?? 0))
-                      .map((entry) => {
-                        const consCfg = entry.consensusTier
-                          ? tierByKey.get(entry.consensusTier)
-                          : null;
-                        return (
-                          <tr key={entry.item.id}>
-                            <th scope="row" className="matrix-sticky-col">
+                        <th scope="col">Consensus</th>
+                        <th scope="col">Avg (/5)</th>
+                        <th scope="col">Split</th>
+                        {matrixParticipants.map((p) => (
+                          <th key={p.id} scope="col">
+                            <span>{p.displayName}</span>
+                            {room.viewer.isHost && onKickParticipant && !p.isHost && !p.isYou && (
                               <button
                                 type="button"
-                                className="matrix-item-btn"
-                                onClick={() => setInspectItemId(entry.item.id)}
+                                className="kick-participant-btn"
+                                disabled={kickBusy}
+                                aria-label={`Remove ${p.displayName} from room`}
+                                title={`Remove ${p.displayName}'s ballot`}
+                                onClick={() => void onKickParticipant(p.id, p.displayName)}
                               >
-                                {entry.item.imageUrl && (
-                                  <img
-                                    src={entry.item.imageUrl}
-                                    alt=""
-                                    width={30}
-                                    height={30}
-                                    className={`matrix-item-thumb ${entry.item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
-                                    referrerPolicy="no-referrer"
-                                  />
-                                )}
-                                <span className="matrix-item-name">{entry.item.name}</span>
+                                <X size={12} aria-hidden="true" />
                               </button>
-                            </th>
-                            <td>
-                              {consCfg && (
-                                <span
-                                  className="mini-tier-pill"
-                                  style={{ backgroundColor: consCfg.color, color: consCfg.textColor }}
+                            )}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.values(consensus.itemsById)
+                        .filter((e) => e.voteCount > 0)
+                        .sort((a, b) => b.stdDev - a.stdDev || (b.mean ?? 0) - (a.mean ?? 0))
+                        .map((entry) => {
+                          const consCfg = entry.consensusTier
+                            ? tierByKey.get(entry.consensusTier)
+                            : null;
+                          return (
+                            <tr key={entry.item.id}>
+                              <th scope="row" className="matrix-sticky-col">
+                                <button
+                                  type="button"
+                                  className="matrix-item-btn"
+                                  onClick={() => setInspectItemId(entry.item.id)}
                                 >
-                                  {consCfg.label}
-                                </span>
-                              )}
-                            </td>
-                            <td className="mono-cell">{entry.mean?.toFixed(2) ?? '-'}</td>
-                            <td className="mono-cell">{entry.stdDev.toFixed(2)}</td>
-                            {activeParticipants.map((p) => {
-                              const votedTier = p.placements?.[entry.item.id];
-                              const cfg = votedTier ? tierByKey.get(votedTier) : null;
-                              const isHot =
-                                votedTier &&
-                                entry.mean !== null &&
-                                Math.abs(TIER_WEIGHTS[votedTier] - entry.mean) >= 1.8;
-                              return (
-                                <td key={p.id}>
-                                  {cfg ? (
-                                    <span
-                                      className={`mini-tier-pill ${isHot ? 'is-hot-outlier' : ''}`}
-                                      style={{ backgroundColor: cfg.color, color: cfg.textColor }}
-                                    >
-                                      {cfg.label}
-                                    </span>
-                                  ) : (
-                                    <span className="mono-dim">-</span>
+                                  {entry.item.imageUrl && (
+                                    <img
+                                      src={entry.item.imageUrl}
+                                      alt=""
+                                      width={30}
+                                      height={30}
+                                      className={`matrix-item-thumb ${entry.item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                                      referrerPolicy="no-referrer"
+                                    />
                                   )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              </div>
+                                  <span className="matrix-item-name">{entry.item.name}</span>
+                                </button>
+                              </th>
+                              <td>
+                                {consCfg && (
+                                  <span
+                                    className="mini-tier-pill"
+                                    style={{ backgroundColor: consCfg.color, color: consCfg.textColor }}
+                                  >
+                                    {consCfg.label}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="mono-cell">{entry.mean?.toFixed(1) ?? '-'}</td>
+                              <td className="mono-cell">
+                                {entry.spread === 0
+                                  ? 'Locked'
+                                  : `${entry.spread} ${entry.spread === 1 ? 'tier' : 'tiers'}`}
+                              </td>
+                              {matrixParticipants.map((p) => {
+                                const votedTier = p.placements?.[entry.item.id];
+                                const cfg = votedTier ? tierByKey.get(votedTier) : null;
+                                const isHot =
+                                  votedTier &&
+                                  entry.mean !== null &&
+                                  Math.abs(TIER_WEIGHTS[votedTier] - entry.mean) >= 1.8;
+                                return (
+                                  <td key={p.id}>
+                                    {cfg ? (
+                                      <span
+                                        className={`mini-tier-pill ${isHot ? 'is-hot-outlier' : ''}`}
+                                        style={{ backgroundColor: cfg.color, color: cfg.textColor }}
+                                      >
+                                        {cfg.label}
+                                      </span>
+                                    ) : (
+                                      <span className="mono-dim">-</span>
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -1034,9 +1372,9 @@ export function ConsensusReveal({
                     ITEM VOTE BREAKDOWN · {inspectedItem.voteCount}{' '}
                     {inspectedItem.voteCount === 1 ? 'VOTE' : 'VOTES'}
                   </span>
-                  <h1 id="inspect-dialog-title">
+                  <h2 id="inspect-dialog-title">
                     {inspectedItem.item.name.trim() || 'Image Contender'}
-                  </h1>
+                  </h2>
                 </div>
               </div>
               <button
@@ -1057,24 +1395,28 @@ export function ConsensusReveal({
                     {inspectedItem.consensusTier
                       ? `${tierByKey.get(inspectedItem.consensusTier)?.label ?? inspectedItem.consensusTier}-Tier`
                       : 'Unranked'}{' '}
-                    ({inspectedItem.mean !== null ? `${inspectedItem.mean.toFixed(2)}/5` : '-'})
+                    ({inspectedItem.mean !== null ? `${inspectedItem.mean.toFixed(1)}/5` : '-'})
                   </strong>
                 </div>
                 <div>
-                  <span className="mono-dim">CONTROVERSY</span>
+                  <span className="mono-dim">HEAT CHECK</span>
                   <strong>
                     {inspectedItem.badge === 'WARZONE'
-                      ? `War Zone (${inspectedItem.stdDev.toFixed(2)})`
+                      ? `War Zone (${inspectedItem.spread}-tier split)`
                       : inspectedItem.badge === 'UNANIMOUS'
-                        ? 'Unanimous'
+                        ? 'Unanimous Lock'
                         : inspectedItem.badge === 'SPLIT'
-                          ? `Split (${inspectedItem.stdDev.toFixed(2)})`
-                          : `Steady (${inspectedItem.stdDev.toFixed(2)})`}
+                          ? `Split (${inspectedItem.spread}-tier gap)`
+                          : 'Locked In'}
                   </strong>
                 </div>
                 <div>
                   <span className="mono-dim">SPREAD</span>
-                  <strong>{inspectedItem.spread} tiers</strong>
+                  <strong>
+                    {inspectedItem.spread === 0
+                      ? '0 tiers'
+                      : `${inspectedItem.spread} ${inspectedItem.spread === 1 ? 'tier' : 'tiers'} apart`}
+                  </strong>
                 </div>
               </div>
 
@@ -1112,9 +1454,11 @@ export function ConsensusReveal({
                       <span className="inspect-voter">{v.displayName}</span>
                       <div className="inspect-vote-right">
                         <span className="mono-dim">
-                          {v.deltaFromMean > 0
-                            ? `+${v.deltaFromMean.toFixed(2)} tiers`
-                            : `${v.deltaFromMean.toFixed(2)} tiers`}
+                          {Math.abs(v.deltaFromMean) < 0.05
+                            ? 'Right on avg'
+                            : v.deltaFromMean > 0
+                              ? `+${v.deltaFromMean.toFixed(1)} vs avg`
+                              : `${v.deltaFromMean.toFixed(1)} vs avg`}
                         </span>
                         <span
                           className="mini-tier-pill"
@@ -1139,16 +1483,115 @@ export function ConsensusReveal({
                       key={kind}
                       type="button"
                       className={`btn btn-xs ${REACTION_META[kind].tone}`}
-                      onClick={() => void triggerReaction(kind, inspectedItem.item.id)}
+                      disabled={busyReaction !== null}
+                      onClick={() => void triggerReaction(kind, inspectedItem.item.id, null, true)}
                     >
                       {kind}
                     </button>
                   ))}
                 </div>
+                {inspectChirpSent && (
+                  <span className="reveal-chirp-sent" role="status" aria-live="polite">
+                    <Check size={12} aria-hidden="true" />
+                    <span>{inspectChirpSent} sent!</span>
+                  </span>
+                )}
               </div>
             </div>
           </>
         )}
+      </dialog>
+
+      {/* Next Round / Rematch Picker Dialog */}
+      <dialog
+        ref={nextRoundDialogRef}
+        className="native-dialog confirm-dialog"
+        aria-labelledby="next-round-dialog-title"
+        {...({ closedby: 'any' } as Record<string, string>)}
+      >
+        <div className="dialog-header">
+          <div className="dialog-title-wrap">
+            <span className="dialog-eyebrow">ROUND 2 · KEEP THE SQUAD TOGETHER</span>
+            <h2 id="next-round-dialog-title">Launch Next Round</h2>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={() => setNextRoundOpen(false)}
+            aria-label="Close next round dialog"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="dialog-body">
+          <p className="confirm-copy">
+            Everyone watching this room gets a live <strong>Jump In</strong> banner for Round 2
+            automatically.
+          </p>
+
+          <button
+            type="button"
+            className="btn btn-primary btn-full"
+            disabled={rematchBusy}
+            data-next-round-random
+            onClick={() => {
+              const pick = pickRandomPack(STARTER_PACKS, room.packId);
+              setNextRoundOpen(false);
+              onRematch(pick ? { packId: pick.id } : undefined);
+            }}
+          >
+            <Shuffle size={15} aria-hidden="true" />
+            <span>{rematchBusy ? 'Launching…' : 'Random New Pack'}</span>
+          </button>
+
+          <div className="field">
+            <label htmlFor={`${idPrefix}-next-pack-select`}>Or pick a starter pack</label>
+            <div className="inline-url-row">
+              <select
+                id={`${idPrefix}-next-pack-select`}
+                value={selectedNextPackId}
+                onChange={(e) => setSelectedNextPackId(e.target.value)}
+              >
+                {packsByCategory.map((group) => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.packs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} ({p.items.length})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={rematchBusy || !selectedNextPackId}
+                data-next-round-pick
+                onClick={() => {
+                  setNextRoundOpen(false);
+                  onRematch({ packId: selectedNextPackId });
+                }}
+              >
+                Launch
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-full"
+            disabled={rematchBusy}
+            data-next-round-replay
+            onClick={() => {
+              setNextRoundOpen(false);
+              onRematch();
+            }}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>Replay Same Board</span>
+          </button>
+        </div>
       </dialog>
     </div>
   );
