@@ -26,6 +26,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  Ban,
   ChevronLeft,
   ChevronRight,
   Redo2,
@@ -36,8 +37,10 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  PASS_TIER_KEY,
   TIER_KEYS,
   type BallotPlacements,
+  type PlacementValue,
   type TierConfig,
   type TierItem,
   type TierKey,
@@ -87,6 +90,8 @@ export interface TierBoardRankingProps {
   hideMobileDock?: boolean;
   /** Deterministic seed to shuffle unranked contender display & queue order without altering item IDs */
   shuffleSeed?: string;
+  /** Enables unweighted Pass / Never Tried button & bin (defaults to true on ranking boards, false when onEditItem is set) */
+  allowPass?: boolean;
 }
 
 function hashSeed(seed: string): number {
@@ -118,15 +123,6 @@ interface HistorySnapshot {
   placements: BallotPlacements;
   order: string[];
 }
-
-const DIGIT_TO_TIER: Record<string, TierKey> = {
-  '1': 'S',
-  '2': 'A',
-  '3': 'B',
-  '4': 'C',
-  '5': 'D',
-  '6': 'F',
-};
 
 const TIER_CONTAINER_PREFIX = 'tier:';
 const UNRANKED_CONTAINER_ID = 'tier:UNRANKED';
@@ -322,7 +318,9 @@ function DroppableTierRow({
                 </span>
               ) : (
                 <span className="tier-empty-hint">
-                  <span className="hint-pointer-fine">Drop tiles here or press {tier.key}</span>
+                  <span className="hint-pointer-fine">
+                    Drop tiles here or press {tier.key === 'SP' ? '1' : tier.key}
+                  </span>
                   <span className="hint-pointer-coarse">
                     Drag tiles here or tap {tier.label} below
                   </span>
@@ -466,7 +464,9 @@ export function TierBoardRanking({
   onEditItem,
   hideMobileDock = false,
   shuffleSeed,
+  allowPass: allowPassProp,
 }: TierBoardRankingProps) {
+  const allowPass = allowPassProp ?? !onEditItem;
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectionDismissed, setSelectionDismissed] = useState(false);
   const [editingInDock, setEditingInDock] = useState(false);
@@ -558,10 +558,23 @@ export function TierBoardRanking({
 
   const itemById = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
   const tierByKey = useMemo(() => new Map(tiers.map((t) => [t.key, t])), [tiers]);
+  const activeTierKeySet = useMemo(() => new Set<string>(tiers.map((t) => t.key)), [tiers]);
+  const digitToTier = useMemo(() => {
+    const map: Record<string, TierKey> = {};
+    tiers.forEach((tier, idx) => {
+      if (idx < 9) map[String(idx + 1)] = tier.key;
+    });
+    return map;
+  }, [tiers]);
 
   const orderedPoolItems = useMemo(
     () => (shuffleSeed && items.length > 1 ? shuffleItemsWithSeed(items, shuffleSeed) : items),
     [items, shuffleSeed]
+  );
+
+  const passedItems = useMemo(
+    () => orderedPoolItems.filter((item) => placements[item.id] === PASS_TIER_KEY),
+    [orderedPoolItems, placements]
   );
 
   const unrankedItems = useMemo(
@@ -570,13 +583,16 @@ export function TierBoardRanking({
   );
 
   const itemsByTier = useMemo(() => {
-    const grouped: Record<TierKey, TierItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+    const grouped = {} as Record<TierKey, TierItem[]>;
+    for (const k of TIER_KEYS) grouped[k] = [];
     const orderRank = new Map<string, number>();
     effectiveOrder.forEach((id, idx) => orderRank.set(id, idx));
 
     items.forEach((item, poolIdx) => {
       const t = placements[item.id];
-      if (t) grouped[t].push(item);
+      if (t && t !== PASS_TIER_KEY && grouped[t]) {
+        grouped[t].push(item);
+      }
       if (!orderRank.has(item.id)) {
         orderRank.set(item.id, 10_000 + poolIdx);
       }
@@ -650,7 +666,7 @@ export function TierBoardRanking({
   const assignTier = useCallback(
     (
       itemId: string,
-      targetTier: TierKey | null,
+      targetTier: PlacementValue | null,
       options?: { autoAdvance?: boolean; showFeedback?: boolean; insertBeforeId?: string }
     ) => {
       if (locked) return;
@@ -663,18 +679,23 @@ export function TierBoardRanking({
         nextPlacements[itemId] = targetTier;
       }
 
-      // Maintain clean deterministic left-to-right within-tier ordering
-      const placedIds = Object.keys(nextPlacements);
-      const baseOrder = effectiveOrder.filter((id) => Boolean(nextPlacements[id]) && id !== itemId);
-      // Include any previously placed IDs not yet in effectiveOrder
-      for (const pid of placedIds) {
+      // Maintain clean deterministic left-to-right within-tier ordering for scored tiers only
+      const isScoredTarget = targetTier !== null && targetTier !== PASS_TIER_KEY;
+      const scoredPlacedIds = Object.entries(nextPlacements)
+        .filter(([, val]) => val && val !== PASS_TIER_KEY)
+        .map(([id]) => id);
+      const baseOrder = effectiveOrder.filter(
+        (id) => Boolean(nextPlacements[id]) && nextPlacements[id] !== PASS_TIER_KEY && id !== itemId
+      );
+      // Include any previously placed scored IDs not yet in effectiveOrder
+      for (const pid of scoredPlacedIds) {
         if (pid !== itemId && !baseOrder.includes(pid)) {
           baseOrder.push(pid);
         }
       }
 
       let nextOrder = baseOrder;
-      if (targetTier !== null) {
+      if (isScoredTarget) {
         if (options?.insertBeforeId && baseOrder.includes(options.insertBeforeId)) {
           const idx = baseOrder.indexOf(options.insertBeforeId);
           nextOrder = [...baseOrder.slice(0, idx), itemId, ...baseOrder.slice(idx)];
@@ -686,7 +707,7 @@ export function TierBoardRanking({
       onChangePlacements(nextPlacements);
       updateOrder(nextOrder);
 
-      // Clear item from skipped set once placed
+      // Clear item from skipped set once placed or passed
       let nextSkipped = skippedIds;
       if (targetTier !== null && skippedIds.has(itemId)) {
         nextSkipped = new Set(skippedIds);
@@ -695,7 +716,13 @@ export function TierBoardRanking({
       }
 
       const itemName = itemById.get(itemId)?.name ?? 'Item';
-      if (targetTier !== null) {
+      if (targetTier === PASS_TIER_KEY) {
+        playSound('place');
+        announce(`${itemName} marked as Passed (Never Tried)`);
+        if (options?.showFeedback) {
+          showToast(`${itemName} → Passed`, 1200);
+        }
+      } else if (targetTier !== null) {
         const tierLabel = tierByKey.get(targetTier)?.label ?? targetTier;
         playSound('place');
         announce(`${itemName} placed in ${tierLabel}-Tier`);
@@ -890,14 +917,26 @@ export function TierBoardRanking({
 
       if (!activeItem) return;
 
-      const mappedDigit = DIGIT_TO_TIER[e.key];
+      const mappedDigit = digitToTier[e.key];
       if (mappedDigit) {
         e.preventDefault();
         assignTier(activeItem.id, mappedDigit, { autoAdvance: true, showFeedback: false });
         return;
       }
 
-      if ((TIER_KEYS as readonly string[]).includes(upper)) {
+      if (e.key === '+' && activeTierKeySet.has('SP')) {
+        e.preventDefault();
+        assignTier(activeItem.id, 'SP', { autoAdvance: true, showFeedback: false });
+        return;
+      }
+
+      if (upper === 'P' && allowPass) {
+        e.preventDefault();
+        assignTier(activeItem.id, PASS_TIER_KEY, { autoAdvance: true, showFeedback: false });
+        return;
+      }
+
+      if (activeTierKeySet.has(upper)) {
         e.preventDefault();
         assignTier(activeItem.id, upper as TierKey, { autoAdvance: true, showFeedback: false });
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -913,7 +952,10 @@ export function TierBoardRanking({
   }, [
     activeDragId,
     activeItem,
+    activeTierKeySet,
+    allowPass,
     assignTier,
+    digitToTier,
     editorialArt,
     handleRedo,
     handleSkipCurrent,
@@ -946,7 +988,9 @@ export function TierBoardRanking({
       if (!overId) return null;
       const direct = parseContainerTier(overId);
       if (direct) return direct;
-      return placements[overId] ?? 'UNRANKED';
+      const placed = placements[overId];
+      if (!placed || placed === PASS_TIER_KEY) return 'UNRANKED';
+      return placed;
     },
     [placements]
   );
@@ -1100,11 +1144,13 @@ export function TierBoardRanking({
 
     // Dropped onto another item tile
     if (activeId === overId) return;
-    const sourceTier = placements[activeId] ?? null;
-    const targetTier = placements[overId] ?? null;
+    const rawSource = placements[activeId] ?? null;
+    const rawTarget = placements[overId] ?? null;
+    const sourceTier = rawSource && rawSource !== PASS_TIER_KEY ? rawSource : null;
+    const targetTier = rawTarget && rawTarget !== PASS_TIER_KEY ? rawTarget : null;
 
     if (targetTier === null) {
-      if (sourceTier !== null) {
+      if (rawSource !== null) {
         assignTier(activeId, null, { autoAdvance: false });
       }
       return;
@@ -1120,11 +1166,11 @@ export function TierBoardRanking({
         const reorderedTier = arrayMove(tierIds, oldIdx, newIdx);
         // Rebuild full placementOrder preserving other tiers' order
         const nextOrder: string[] = [];
-        for (const k of TIER_KEYS) {
-          if (k === targetTier) {
+        for (const t of tiers) {
+          if (t.key === targetTier) {
             nextOrder.push(...reorderedTier);
           } else {
-            nextOrder.push(...itemsByTier[k].map((it) => it.id));
+            nextOrder.push(...itemsByTier[t.key].map((it) => it.id));
           }
         }
         updateOrder(nextOrder);
@@ -1142,8 +1188,13 @@ export function TierBoardRanking({
     setOverZone(null);
   };
 
-  const placedCount = Object.keys(placements).length;
-  const pct = items.length > 0 ? Math.round((placedCount / items.length) * 100) : 0;
+  const scoredCount = useMemo(
+    () => Object.values(placements).filter((v) => v && v !== PASS_TIER_KEY).length,
+    [placements]
+  );
+  const passedCount = passedItems.length;
+  const handledCount = scoredCount + passedCount;
+  const pct = items.length > 0 ? Math.round((handledCount / items.length) * 100) : 0;
   const draggedItem = activeDragId ? itemById.get(activeDragId) ?? null : null;
   const allPlaced = allPlacedNow;
   const labelsVisible = labelMode !== 'off';
@@ -1159,6 +1210,12 @@ export function TierBoardRanking({
   const activeHideLabel = Boolean(
     activeItem && 'hideLabel' in activeItem && activeItem.hideLabel
   );
+  const tierShortcutSpan = `${tiers[0]?.label ?? 'S'}–${tiers[tiers.length - 1]?.label ?? 'F'} / 1–${tiers.length}`;
+  const activePlacementVal = activeItem ? placements[activeItem.id] : undefined;
+  const activePlacementLabel =
+    activePlacementVal && activePlacementVal !== PASS_TIER_KEY
+      ? (tierByKey.get(activePlacementVal)?.label ?? activePlacementVal)
+      : null;
 
   return (
     <div ref={workspaceRef} className="ranking-workspace">
@@ -1170,9 +1227,11 @@ export function TierBoardRanking({
           <div className="ranking-progress-group">
             <div className="ranking-progress-text">
               <span className="mono-metric">
-                {placedCount}/{items.length}
+                {handledCount}/{items.length}
               </span>
-              <span>RANKED ({pct}%)</span>
+              <span>
+                {passedCount > 0 ? `RANKED · ${passedCount} PASS` : `RANKED (${pct}%)`}
+              </span>
             </div>
             <div className="progress-track" aria-hidden="true">
               <div
@@ -1208,6 +1267,24 @@ export function TierBoardRanking({
           )}
 
           <div className="ranking-toolbar-actions">
+          {!locked && allowPass && activeItem && placements[activeItem.id] !== PASS_TIER_KEY && (
+            <button
+              type="button"
+              className="pass-btn"
+              onClick={() =>
+                assignTier(activeItem.id, PASS_TIER_KEY, {
+                  autoAdvance: true,
+                  showFeedback: false,
+                })
+              }
+              title={`Mark ${activeItem.name} as Passed / Never Tried (P)`}
+              aria-label={`Pass on ${activeItem.name} (never tried)`}
+              data-pass-btn
+            >
+              <Ban size={13} aria-hidden="true" />
+              <span>Pass</span>
+            </button>
+          )}
           <div className="toolbar-help-wrap" ref={helpWrapRef}>
             <button
               ref={helpBtnRef}
@@ -1233,8 +1310,8 @@ export function TierBoardRanking({
               >
                 <span className="toolbar-help-copy">
                   {editableTiles
-                    ? 'Click tile to edit · S–F / 1–6 to place · Space + arrows on focused tile to reorder · ←/→ switch · E edit · Cmd+Z undo'
-                    : 'S–F / 1–6 to place · Space + arrows on focused tile to reorder · ←/→ switch · Backspace unrank · Cmd+Z undo'}
+                    ? `Click tile to edit · ${tierShortcutSpan} to place · Space + arrows on focused tile to reorder · ←/→ switch · E edit · Cmd+Z undo`
+                    : `${tierShortcutSpan} to place · P pass · Space + arrows on focused tile to reorder · ←/→ switch · Backspace unrank · Cmd+Z undo`}
                 </span>
               </div>
             )}
@@ -1293,7 +1370,7 @@ export function TierBoardRanking({
               >
                 <Redo2 size={14} aria-hidden="true" />
               </button>
-              {placedCount > 0 && (
+              {handledCount > 0 && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-icon"
@@ -1327,7 +1404,7 @@ export function TierBoardRanking({
           } ${items.length === 0 ? 'is-empty-board' : ''}`}
           aria-label="Tier board"
         >
-          {tiers.map((tier) => (
+          {tiers.map((tier, tierIdx) => (
             <DroppableTierRow
               key={tier.key}
               tier={tier}
@@ -1343,7 +1420,7 @@ export function TierBoardRanking({
               editorialArt={editorialArt}
               hideMobileDock={hideMobileDock}
               showEmptyHint={
-                tier.key === 'S' && placedCount === 0 && items.length > 0 && !locked
+                tierIdx === 0 && scoredCount === 0 && items.length > 0 && !locked
               }
               onClickTierStamp={onClickTierStamp}
               onQuickAssignTier={onClickTierStamp ? undefined : handleQuickAssignTier}
@@ -1388,6 +1465,36 @@ export function TierBoardRanking({
         </DragOverlay>
       </DndContext>
 
+      {/* Collapsible Unweighted Pass / Never Tried Bin */}
+      {passedItems.length > 0 && (
+        <details className="pass-bin-section" data-pass-bin>
+          <summary className="pass-bin-summary">
+            <span>Passed / Never Tried ({passedItems.length})</span>
+            <span className="mono-dim">
+              {locked ? 'Excluded from score' : 'Click any item to restore'}
+            </span>
+          </summary>
+          <div className="pass-bin-grid">
+            {passedItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="pass-bin-chip"
+                disabled={locked}
+                onClick={() => assignTier(item.id, null, { autoAdvance: false })}
+                aria-label={
+                  locked ? `${item.name} (passed)` : `Restore ${item.name} to Unranked`
+                }
+                data-pass-chip={item.id}
+              >
+                <span>{item.name}</span>
+                {!locked && <RotateCcw size={12} aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+
       {/* Lightweight placement / Reset-Undo toast */}
       {toast && (
         <div className="ranking-toast" role="status" aria-live="polite">
@@ -1418,8 +1525,14 @@ export function TierBoardRanking({
                 className={`quick-dock-complete ${dockSecondaryAction ? 'has-dual-actions' : ''}`}
               >
                 <div className="quick-dock-meta">
-                  <span className="quick-dock-eyebrow">ALL {items.length} CONTENDERS RANKED</span>
-                  <strong className="quick-dock-title">{dockCompleteTitle}</strong>
+                  <span className="quick-dock-eyebrow">
+                    {passedCount > 0
+                      ? `${scoredCount} RANKED · ${passedCount} PASSED`
+                      : `ALL ${items.length} CONTENDERS RANKED`}
+                  </span>
+                  <strong className="quick-dock-title">
+                    {scoredCount === 0 ? 'Rank at least 1 contender to lock in' : dockCompleteTitle}
+                  </strong>
                 </div>
                 {dockSecondaryAction ? (
                   <div className="quick-dock-complete-actions">
@@ -1449,9 +1562,11 @@ export function TierBoardRanking({
                     )}
                     <div className="quick-dock-meta">
                       <span className="quick-dock-eyebrow">
-                        {placements[activeItem.id]
-                          ? `IN ${placements[activeItem.id]}-TIER`
-                          : `NEXT UP · ${unrankedItems.length} LEFT`}
+                        {activePlacementLabel
+                          ? `IN ${activePlacementLabel}-TIER`
+                          : activePlacementVal === PASS_TIER_KEY
+                            ? 'PASSED / NEVER TRIED'
+                            : `NEXT UP · ${unrankedItems.length} LEFT`}
                       </span>
                       {activeHideLabel ? (
                         activeItemIndex >= 0 ? (
@@ -1468,6 +1583,22 @@ export function TierBoardRanking({
                   <div className="quick-dock-nav">
                     {placements[activeItem.id] ? (
                       <>
+                        {allowPass && placements[activeItem.id] !== PASS_TIER_KEY && (
+                          <button
+                            type="button"
+                            className="pass-btn"
+                            onClick={() =>
+                              assignTier(activeItem.id, PASS_TIER_KEY, {
+                                autoAdvance: true,
+                                showFeedback: false,
+                              })
+                            }
+                            aria-label={`Pass on ${activeItem.name}`}
+                            data-quick-pass
+                          >
+                            Pass
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-ghost btn-xs"
@@ -1486,41 +1617,75 @@ export function TierBoardRanking({
                         )}
                       </>
                     ) : (
-                      unrankedItems.length > 1 && (
-                        <>
+                      <>
+                        {allowPass && (
                           <button
                             type="button"
-                            className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                            onClick={() => handleStepQueue(-1)}
-                            aria-label="Previous unranked item"
+                            className="pass-btn"
+                            onClick={() =>
+                              assignTier(activeItem.id, PASS_TIER_KEY, {
+                                autoAdvance: true,
+                                showFeedback: false,
+                              })
+                            }
+                            aria-label={`Pass on ${activeItem.name} (never tried)`}
+                            data-quick-pass
                           >
-                            <ChevronLeft size={16} aria-hidden="true" />
+                            Pass
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-xs"
-                            onClick={handleSkipCurrent}
-                            data-quick-skip
-                          >
-                            <SkipForward size={13} aria-hidden="true" />
-                            <span>Skip</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                            onClick={() => handleStepQueue(1)}
-                            aria-label="Next unranked item"
-                          >
-                            <ChevronRight size={16} aria-hidden="true" />
-                          </button>
-                        </>
-                      )
+                        )}
+                        {unrankedItems.length > 1 && (
+                          <>
+                            {scoredCount === 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs quick-nav-icon-btn"
+                                onClick={() => handleStepQueue(-1)}
+                                aria-label="Previous unranked item"
+                              >
+                                <ChevronLeft size={16} aria-hidden="true" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              onClick={handleSkipCurrent}
+                              data-quick-skip
+                            >
+                              <SkipForward size={13} aria-hidden="true" />
+                              <span>Skip</span>
+                            </button>
+                            {scoredCount === 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs quick-nav-icon-btn"
+                                onClick={() => handleStepQueue(1)}
+                                aria-label="Next unranked item"
+                              >
+                                <ChevronRight size={16} aria-hidden="true" />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </>
                     )}
-                    {!allPlaced && placedCount >= 1 && inlineDockLockAction}
+                    {!allPlaced && scoredCount >= 1 && inlineDockLockAction}
                   </div>
                 </div>
 
-                <div className="quick-dock-buttons">
+                <div
+                  className="quick-dock-buttons"
+                  style={
+                    tiers.length !== 6
+                      ? {
+                          gridTemplateColumns:
+                            tiers.length > 6
+                              ? 'repeat(4, minmax(0, 1fr))'
+                              : `repeat(${tiers.length}, minmax(0, 1fr))`,
+                        }
+                      : undefined
+                  }
+                >
                   {tiers.map((tier) => {
                     const isCurrent = placements[activeItem.id] === tier.key;
                     return (

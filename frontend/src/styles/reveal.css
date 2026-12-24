@@ -1443,6 +1443,101 @@
     margin-inline: 0;
   }
 
+  /* Phase 2A: Psychic Prop-Bet Banner & Multi-Round Series Standings Strip */
+  .psychic-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-block-start: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    background: var(--cobalt-tint);
+    border: 2px solid var(--cobalt-border);
+    border-radius: var(--radius-sm);
+    color: var(--ink-primary);
+    font-size: 0.88rem;
+    line-height: 1.4;
+  }
+
+  .psychic-banner strong {
+    color: var(--cobalt-ink);
+  }
+
+  .psychic-banner svg {
+    color: var(--cobalt-ink);
+    flex-shrink: 0;
+  }
+
+  .series-standings-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.85rem 1rem;
+    background: var(--bg-surface);
+    border: 2px solid var(--gold-border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .series-standings-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .series-standings-head h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 1.15rem;
+    text-transform: uppercase;
+    color: var(--gold-ink);
+  }
+
+  .series-standings-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .series-standing-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.65rem;
+    background: var(--bg-recessed);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.8rem;
+    color: var(--ink-primary);
+  }
+
+  .series-standing-pill.is-mvp {
+    background: var(--gold-tint);
+    border-color: var(--gold-border);
+  }
+
+  .series-standing-meta {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .series-standing-pill.is-mvp .series-standing-meta {
+    color: var(--gold-ink);
+  }
+
+  .pass-count-note {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    margin-block: 0.35rem 0;
+  }
+
   @media (pointer: coarse) {
     .drama-chirp-bar .btn,
     .drama-chirp-bar button {

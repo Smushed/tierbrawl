@@ -22,7 +22,8 @@ import { renderOgSvgToPng } from '../backend/src/ogRaster.js';
 import { escapeXml } from '../backend/src/seo.js';
 import { MemoryStore } from '../backend/src/store/memoryStore.js';
 import { containsDisallowedLanguage } from '../backend/src/validation.js';
-import { DEFAULT_TIER_CONFIGS } from '../shared/types.js';
+import { DEFAULT_TIER_CONFIGS, OPTIONAL_TIER_PRESETS, PASS_TIER_KEY } from '../shared/types.js';
+import { getStarterPack } from '../shared/packs.js';
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -2281,6 +2282,403 @@ test('POST /api/rooms/:code/report deduplicates per reporter and auto-delists pu
     assert.equal(sitemapAfter.includes(`/r/${code}`), false);
     const ssrAfter = await (await fetch(`${srv.baseUrl}/r/${code}`)).text();
     assert.match(ssrAfter, /content="noindex, nofollow"/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Flexible 3–8 custom tiers, PASS bucket exclusion from crowd stats, and custom-tier OG rendering', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'TierArchitect');
+
+    // Reject <3 or >8 tiers
+    const tooFew = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Two Tiers Invalid',
+        tiers: [DEFAULT_TIER_CONFIGS[0]!, DEFAULT_TIER_CONFIGS[5]!],
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    assert.equal(tooFew.res.status, 400);
+
+    // 8-tier custom board [SP, S, A, B, C, D, E, F] succeeds
+    const eightTiers = [
+      OPTIONAL_TIER_PRESETS.SP,
+      ...DEFAULT_TIER_CONFIGS.slice(0, 5),
+      OPTIONAL_TIER_PRESETS.E,
+      DEFAULT_TIER_CONFIGS[5]!,
+    ];
+    const { res: res8, json: json8 } = await createRoom(
+      srv.baseUrl,
+      {
+        title: '8-Tier Arcade Board',
+        packId: 'fast-food-chains',
+        tiers: eightTiers,
+        items: FOUR_ITEMS,
+      },
+      { token: host.token }
+    );
+    assert.equal(res8.status, 201);
+    assert.equal(json8.room.tiers.length, 8);
+    assert.equal(json8.room.tiers[0].key, 'SP');
+    assert.equal(json8.room.tiers[6].key, 'E');
+    const code8 = json8.room.code as string;
+
+    // All-PASS ballot saves via PUT /ballot but cannot lock in (400 EMPTY_BALLOT)
+    const allPassSave = await fetch(`${srv.baseUrl}/api/rooms/${code8}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        placements: {
+          [FOUR_ITEMS[0]!.id]: PASS_TIER_KEY,
+          [FOUR_ITEMS[1]!.id]: PASS_TIER_KEY,
+        },
+      }),
+    });
+    assert.equal(allPassSave.status, 200);
+    const allPassRoom = ((await allPassSave.json()) as { room: any }).room;
+    assert.equal(allPassRoom.participants[0].placedCount, 0);
+    assert.equal(allPassRoom.participants[0].passedCount, 2);
+
+    const allPassLock = await fetch(`${srv.baseUrl}/api/rooms/${code8}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true }),
+    });
+    assert.equal(allPassLock.status, 400);
+
+    // Host scores item 0 as SP, item 1 as E, and passes item 3 -> locks & reveals
+    const lock8 = await fetch(`${srv.baseUrl}/api/rooms/${code8}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: {
+          [FOUR_ITEMS[0]!.id]: 'SP',
+          [FOUR_ITEMS[1]!.id]: 'E',
+          [FOUR_ITEMS[3]!.id]: PASS_TIER_KEY,
+        },
+      }),
+    });
+    assert.equal(lock8.status, 200);
+    const rev8 = await fetch(`${srv.baseUrl}/api/rooms/${code8}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(rev8.status, 200);
+    const rev8Room = ((await rev8.json()) as { room: any }).room;
+    assert.equal(rev8Room.consensus.itemsById[FOUR_ITEMS[0]!.id].consensusTier, 'SP');
+    assert.equal(rev8Room.consensus.itemsById[FOUR_ITEMS[1]!.id].consensusTier, 'E');
+    assert.equal(rev8Room.consensus.itemsById[FOUR_ITEMS[3]!.id].voteCount, 0);
+    assert.equal(rev8Room.consensus.itemsById[FOUR_ITEMS[3]!.id].passCount, 1);
+
+    // PASS vote MUST NOT enter pack_stats
+    const packStats = await srv.store.getPackCrowdStats('fast-food-chains');
+    assert.equal(packStats?.items[FOUR_ITEMS[0]!.id]?.voteCount, 1);
+    assert.equal(packStats?.items[FOUR_ITEMS[3]!.id], undefined);
+
+    // OG SVG & PNG render cleanly for 8-tier board, and Showtime supports stage 7..8 on 8-tier rooms
+    const ogPng8 = await fetch(`${srv.baseUrl}/api/og/room/${code8}.png`);
+    assert.equal(ogPng8.status, 200);
+    assert.equal(ogPng8.headers.get('content-type'), 'image/png');
+
+    const showtime8 = await fetch(`${srv.baseUrl}/api/rooms/${code8}/showtime`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ stage: 8 }),
+    });
+    assert.equal(showtime8.status, 200);
+    assert.equal(((await showtime8.json()) as { room: any }).room.showtimeStage, 8);
+
+    // 3-tier custom board [S, B, F] sanitizes out non-configured tier 'A'
+    const threeTiers = [DEFAULT_TIER_CONFIGS[0]!, DEFAULT_TIER_CONFIGS[2]!, DEFAULT_TIER_CONFIGS[5]!];
+    const { res: res3, json: json3 } = await createRoom(
+      srv.baseUrl,
+      { title: '3-Tier Quick Board', tiers: threeTiers, items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    assert.equal(res3.status, 201);
+    const code3 = json3.room.code as string;
+    const put3 = await fetch(`${srv.baseUrl}/api/rooms/${code3}/ballot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        placements: {
+          [FOUR_ITEMS[0]!.id]: 'S',
+          [FOUR_ITEMS[1]!.id]: 'A', // not in 3-tier config -> sanitized out
+          [FOUR_ITEMS[2]!.id]: PASS_TIER_KEY,
+        },
+      }),
+    });
+    assert.equal(put3.status, 200);
+    const room3 = ((await put3.json()) as { room: any }).room;
+    assert.deepEqual(room3.viewer.placements, {
+      [FOUR_ITEMS[0]!.id]: 'S',
+      [FOUR_ITEMS[2]!.id]: PASS_TIER_KEY,
+    });
+
+    // Solo scoring excludes PASS from pack_stats & contrarian score
+    const soloRes = await fetch(`${srv.baseUrl}/api/solo/pizza-toppings/score`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({
+        placements: {
+          'pizza-toppings-pepperoni-1': 'S',
+          'pizza-toppings-anchovies-25': PASS_TIER_KEY,
+        },
+        recordVote: true,
+      }),
+    });
+    assert.equal(soloRes.status, 200);
+    const soloJson = (await soloRes.json()) as any;
+    assert.equal(soloJson.comparison.placedCount, 1);
+    assert.equal(soloJson.comparison.passedCount, 1);
+    const pizzaStats = await srv.store.getPackCrowdStats('pizza-toppings');
+    assert.equal(pizzaStats?.items['pizza-toppings-pepperoni-1']?.voteCount, 1);
+    assert.equal(pizzaStats?.items['pizza-toppings-anchovies-25'], undefined);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Quick Brawl (12-Item) stratified mode works on create and rematch', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'QuickHost');
+    const ff = getStarterPack('fast-food-chains')!;
+
+    // 1. Passing full 28-item pack + quickBrawl: true stratifies down to 12 balanced items
+    const { res, json } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Quick Fast Food Brawl',
+        packId: ff.id,
+        quickBrawl: true,
+        items: ff.items.map((it) => ({ id: it.id, name: it.name })),
+      },
+      { token: host.token }
+    );
+    assert.equal(res.status, 201);
+    assert.equal(json.room.quickBrawl, true);
+    assert.equal(json.room.items.length, 12);
+
+    // 2. Omitting items entirely with valid packId + quickBrawl: true also populates 12 items
+    const { res: res2, json: json2 } = await createRoom(
+      srv.baseUrl,
+      {
+        title: 'Quick Pizza Brawl',
+        packId: 'pizza-toppings',
+        quickBrawl: true,
+      },
+      { token: host.token }
+    );
+    assert.equal(res2.status, 201);
+    assert.equal(json2.room.items.length, 12);
+    assert.equal(json2.room.quickBrawl, true);
+
+    // 3. Rematch with quickBrawl: true draws a fresh 12-item stratified board
+    const rematchRes = await fetch(`${srv.baseUrl}/api/rooms/${json.room.code}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ packId: 'all-time-movies', quickBrawl: true }),
+    });
+    assert.equal(rematchRes.status, 201);
+    const { room: rematchRoom } = (await rematchRes.json()) as { room: any };
+    assert.equal(rematchRoom.packId, 'all-time-movies');
+    assert.equal(rematchRoom.quickBrawl, true);
+    assert.equal(rematchRoom.items.length, 12);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Blind lock-in prop bets (Psychic badge) stay confidential pre-reveal and Multi-Round Series carries Night MVP standings', async () => {
+  const srv = await startTestServer();
+  try {
+    const host = await signInLocalDev(srv.baseUrl, 'google', 'MayaHost');
+    const jordan = await signInLocalDev(srv.baseUrl, 'discord', 'JordanHater');
+    const sam = await signInLocalDev(srv.baseUrl, 'google', 'SamFriend');
+
+    const { json: created } = await createRoom(
+      srv.baseUrl,
+      { title: 'Series Round 1', packId: 'fast-food-chains', items: FOUR_ITEMS },
+      { token: host.token }
+    );
+    const code1 = created.room.code as string;
+    assert.equal(created.room.seriesRound, 1);
+
+    const jordanJoin = await fetch(`${srv.baseUrl}/api/rooms/${code1}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jordan.token}` },
+      body: JSON.stringify({ displayName: 'Jordan' }),
+    });
+    const jordanSeatId = ((await jordanJoin.json()) as { room: any }).room.viewer.participantId as string;
+
+    const samJoin = await fetch(`${srv.baseUrl}/api/rooms/${code1}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sam.token}` },
+      body: JSON.stringify({ displayName: 'Sam' }),
+    });
+    assert.equal(samJoin.status, 200);
+
+    // Prop bet rejected BEFORE locking in (409 LOCK_REQUIRED)
+    const earlyPred = await fetch(`${srv.baseUrl}/api/rooms/${code1}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ haterParticipantId: jordanSeatId, polarizingItemId: FOUR_ITEMS[0]!.id }),
+    });
+    assert.equal(earlyPred.status, 409);
+    assert.equal(((await earlyPred.json()) as any).error.code, 'LOCK_REQUIRED');
+
+    // All 3 players lock in: Jordan is Biggest Hater and FOUR_ITEMS[0] is Most Polarizing (S/S/F)
+    await fetch(`${srv.baseUrl}/api/rooms/${code1}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: {
+          [FOUR_ITEMS[0]!.id]: 'S',
+          [FOUR_ITEMS[1]!.id]: 'S',
+          [FOUR_ITEMS[2]!.id]: 'A',
+          [FOUR_ITEMS[3]!.id]: 'B',
+        },
+      }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${code1}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sam.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: {
+          [FOUR_ITEMS[0]!.id]: 'S',
+          [FOUR_ITEMS[1]!.id]: 'S',
+          [FOUR_ITEMS[2]!.id]: 'B',
+          [FOUR_ITEMS[3]!.id]: 'C',
+        },
+      }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${code1}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jordan.token}` },
+      body: JSON.stringify({
+        lockedIn: true,
+        placements: {
+          [FOUR_ITEMS[0]!.id]: 'F',
+          [FOUR_ITEMS[1]!.id]: 'S',
+          [FOUR_ITEMS[2]!.id]: 'F',
+          [FOUR_ITEMS[3]!.id]: 'F',
+        },
+      }),
+    });
+
+    // Locked-in host submits blind prop bet calling Jordan + FOUR_ITEMS[0]
+    const predRes = await fetch(`${srv.baseUrl}/api/rooms/${code1}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        haterParticipantId: jordanSeatId,
+        polarizingItemId: FOUR_ITEMS[0]!.id,
+      }),
+    });
+    assert.equal(predRes.status, 200);
+    const predRoom = ((await predRes.json()) as { room: any }).room;
+    assert.equal(predRoom.viewer.prediction?.haterParticipantId, jordanSeatId);
+    assert.equal(predRoom.viewer.prediction?.polarizingItemId, FOUR_ITEMS[0]!.id);
+    assert.equal('predictions' in predRoom, false, 'Raw predictions map must never be exposed');
+
+    // Another player polling pre-reveal MUST NOT see host's prop bet
+    const samPollRes = await fetch(`${srv.baseUrl}/api/rooms/${code1}`, {
+      headers: { Authorization: `Bearer ${sam.token}` },
+    });
+    const samPollText = await samPollRes.text();
+    const samPollRoom = (JSON.parse(samPollText) as { room: any }).room;
+    assert.equal(samPollRoom.viewer.prediction, null);
+    assert.equal('predictions' in samPollRoom, false);
+
+    // Reveal Round 1 -> Host crowned 2-hit Psychic!
+    const rev1Res = await fetch(`${srv.baseUrl}/api/rooms/${code1}/reveal`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${host.token}` },
+    });
+    assert.equal(rev1Res.status, 200);
+    const rev1 = ((await rev1Res.json()) as { room: any }).room;
+    assert.equal(rev1.consensus.psychicWinners.length, 1);
+    assert.equal(rev1.consensus.psychicWinners[0].displayName, 'MayaHost');
+    assert.equal(rev1.consensus.psychicWinners[0].hits, 2);
+    assert.equal(rev1.consensus.psychicWinners[0].haterHit, true);
+    assert.equal(rev1.consensus.psychicWinners[0].polarizingHit, true);
+
+    // Prop bets closed post-reveal (409)
+    const latePred = await fetch(`${srv.baseUrl}/api/rooms/${code1}/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sam.token}` },
+      body: JSON.stringify({ haterParticipantId: jordanSeatId }),
+    });
+    assert.equal(latePred.status, 409);
+
+    // Non-host rematch starts fresh at Round 1 with no hijacked series standings
+    const nonHostRematch = await fetch(`${srv.baseUrl}/api/rooms/${code1}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sam.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(nonHostRematch.status, 201);
+    const nonHostR2 = ((await nonHostRematch.json()) as { room: any }).room;
+    assert.equal(nonHostR2.seriesRound, 1);
+    assert.equal(nonHostR2.seriesStandings, undefined);
+
+    // Host launches Round 2 -> seriesRound === 2 & seriesStandings carries Round 1 Night MVP totals without PII!
+    const hostRematchRes = await fetch(`${srv.baseUrl}/api/rooms/${code1}/rematch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ packId: 'pizza-toppings', quickBrawl: true }),
+    });
+    assert.equal(hostRematchRes.status, 201);
+    const r2Text = await hostRematchRes.text();
+    assert.equal(r2Text.includes('seriesStandingKeys'), false, 'Internal series keys must never leak');
+    assert.equal(r2Text.includes(host.uid), false);
+    const { room: r2 } = JSON.parse(r2Text) as { room: any };
+    assert.equal(r2.seriesRound, 2);
+    assert.equal(r2.items.length, 12);
+    assert.ok(Array.isArray(r2.seriesStandings) && r2.seriesStandings.length === 3);
+    const mayaStanding = r2.seriesStandings.find((s: any) => s.displayName === 'MayaHost');
+    const jordanStanding = r2.seriesStandings.find((s: any) => s.displayName === 'Jordan');
+    assert.equal(mayaStanding.roundsPlayed, 1);
+    assert.equal(mayaStanding.psychics, 1);
+    assert.ok(mayaStanding.awardsWon >= 2);
+    assert.equal(jordanStanding.haterCount, 1);
+    assert.equal(jordanStanding.hotTakes, 1);
+
+    // Complete & reveal Round 2 -> live seriesStandings updates to roundsPlayed: 2!
+    await fetch(`${srv.baseUrl}/api/rooms/${r2.code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [r2.items[0].id]: 'S', [r2.items[1].id]: 'A', [r2.items[2].id]: 'B' } }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${r2.code}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jordan.token}` },
+      body: JSON.stringify({ displayName: 'Jordan' }),
+    });
+    await fetch(`${srv.baseUrl}/api/rooms/${r2.code}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jordan.token}` },
+      body: JSON.stringify({ lockedIn: true, placements: { [r2.items[0].id]: 'F', [r2.items[1].id]: 'F', [r2.items[2].id]: 'F' } }),
+    });
+    const rev2 = (
+      await (
+        await fetch(`${srv.baseUrl}/api/rooms/${r2.code}/reveal`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${host.token}` },
+        })
+      ).json()
+    ).room;
+    const jordanR2 = rev2.seriesStandings.find((s: any) => s.displayName === 'Jordan');
+    assert.equal(jordanR2.roundsPlayed, 2);
+    assert.equal(jordanR2.haterCount, 2);
   } finally {
     await srv.close();
   }

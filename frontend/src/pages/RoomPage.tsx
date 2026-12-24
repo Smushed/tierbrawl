@@ -15,16 +15,19 @@ import {
   RefreshCw,
   Share2,
   Shield,
+  Sparkles,
   Timer,
   Unlock,
   X,
+  Zap,
 } from 'lucide-react';
-import type {
-  BallotPlacements,
-  FanPollCategory,
-  ReactionKind,
-  RoomPhase,
-  RoomPublicResponse,
+import {
+  PASS_TIER_KEY,
+  type BallotPlacements,
+  type FanPollCategory,
+  type ReactionKind,
+  type RoomPhase,
+  type RoomPublicResponse,
 } from '../../../shared/types';
 import { ConsensusReveal } from '../components/ConsensusReveal';
 import { ShareModal } from '../components/ShareModal';
@@ -212,6 +215,11 @@ export function RoomPage() {
   const [renamingHost, setRenamingHost] = useState(false);
   const [hostNameDraft, setHostNameDraft] = useState('');
   const [renamingBusy, setRenamingBusy] = useState(false);
+  const [propHaterId, setPropHaterId] = useState('');
+  const [propPolarizingId, setPropPolarizingId] = useState('');
+  const [propBetBusy, setPropBetBusy] = useState(false);
+  const [propBetSaved, setPropBetSaved] = useState(false);
+  const [propBetError, setPropBetError] = useState<string | null>(null);
   const overflowWrapRef = useRef<HTMLDivElement | null>(null);
   const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
@@ -310,6 +318,18 @@ export function RoomPage() {
       setRosterExpanded(true);
     }
   }, [viewerLockedIn]);
+
+  // Sync saved Blind Prop Bet picks from server viewer state
+  const viewerPrediction = room?.viewer.prediction ?? null;
+  useEffect(() => {
+    if (!viewerPrediction) return;
+    setPropHaterId(viewerPrediction.haterParticipantId ?? '');
+    setPropPolarizingId(viewerPrediction.polarizingItemId ?? '');
+  }, [
+    viewerPrediction?.haterParticipantId,
+    viewerPrediction?.polarizingItemId,
+    viewerPrediction?.submittedAt,
+  ]);
 
   // Announce lock-in milestones and reveal transitions via persistent aria-live region + SFX
   useEffect(() => {
@@ -429,6 +449,10 @@ export function RoomPage() {
     setStreamerMode(navStateStreamerMode);
     setRenamingHost(false);
     setHostNameDraft('');
+    setPropHaterId('');
+    setPropPolarizingId('');
+    setPropBetSaved(false);
+    setPropBetError(null);
     setRetryCode('');
     setLoading(true);
     clearRoomEtagCache(upperCode);
@@ -885,7 +909,29 @@ export function RoomPage() {
     }
   }, [fetchRoom, upperCode]);
 
-  const handleRematch = async (options?: { packId?: string }) => {
+  const handleSubmitPropBet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!propHaterId && !propPolarizingId) return;
+    setPropBetBusy(true);
+    setPropBetError(null);
+    setPropBetSaved(false);
+    try {
+      const res = await api.submitPropBet(upperCode, {
+        haterParticipantId: propHaterId || null,
+        polarizingItemId: propPolarizingId || null,
+      });
+      applyServerRoom(res.room, false);
+      setPropBetSaved(true);
+      playSound('lock');
+      announceRoom('Blind prop bet locked in.');
+    } catch (err) {
+      setPropBetError(err instanceof Error ? err.message : 'Could not save prop bet.');
+    } finally {
+      setPropBetBusy(false);
+    }
+  };
+
+  const handleRematch = async (options?: { packId?: string; quickBrawl?: boolean }) => {
     setRematchBusy(true);
     setError(null);
     try {
@@ -1150,8 +1196,10 @@ export function RoomPage() {
   // ---- PHASE: BLIND RANKING OR ASYNC BLIND CATCH-UP WORKSPACE ----
   const isLateJoinCatchUp = room.phase === 'revealed' && Boolean(room.viewer.lateJoinBlind);
   const isLocked = room.viewer.lockedIn;
-  const placedCount = Object.keys(placements).length;
-  const allPlaced = room.items.length > 0 && placedCount === room.items.length;
+  const scoredCount = Object.values(placements).filter((v) => v && v !== PASS_TIER_KEY).length;
+  const handledCount = Object.keys(placements).length;
+  const allPlaced = room.items.length > 0 && handledCount === room.items.length;
+  const currentRound = room.seriesRound ?? 1;
   const everyoneLocked =
     room.progress.joinedCount >= 2 &&
     room.progress.lockedCount === room.progress.joinedCount;
@@ -1177,6 +1225,16 @@ export function RoomPage() {
               <EyeOff size={12} aria-hidden="true" />
               <span>Blind Mode — picks stay hidden until reveal</span>
             </span>
+            {currentRound >= 2 && (
+              <span className="pill pill-gold" data-series-round-pill>
+                ROUND {currentRound}
+              </span>
+            )}
+            {room.quickBrawl && (
+              <span className="pill pill-stone" data-quick-brawl-pill>
+                <Zap size={11} aria-hidden="true" /> Quick Brawl
+              </span>
+            )}
             <span className="warroom-code-text" data-room-code-badge>
               #{displayCode}
             </span>
@@ -1432,7 +1490,7 @@ export function RoomPage() {
                     <Lock size={11} aria-hidden="true" /> LOCKED
                   </>
                 ) : (
-                  `${p.isYou ? placedCount : p.placedCount}/${room.items.length}`
+                  `${p.isYou ? scoredCount : p.placedCount}/${room.items.length}`
                 )}
               </span>
               {room.viewer.isHost && !p.isHost && !p.isYou && (
@@ -1508,6 +1566,92 @@ export function RoomPage() {
         </div>
       )}
 
+      {isLocked && room.phase === 'ranking' && room.participants.length >= 2 && (
+        <form
+          className="prop-bet-card"
+          onSubmit={(e) => void handleSubmitPropBet(e)}
+          aria-labelledby="prop-bet-heading"
+          data-prop-bet-card
+        >
+          <div className="prop-bet-head">
+            <h2 id="prop-bet-heading" className="prop-bet-title">
+              <Sparkles size={16} aria-hidden="true" />
+              <span>While you wait — Lock in your Blind Prop Bets</span>
+            </h2>
+            {room.viewer.prediction && (
+              <span className="pill pill-blind" data-prop-bet-status>
+                <Check size={11} aria-hidden="true" /> Prop Bet Locked
+              </span>
+            )}
+          </div>
+          <div className="prop-bet-grid">
+            <label className="field" htmlFor="prop-bet-hater">
+              <span>Who will be Biggest Hater?</span>
+              <select
+                id="prop-bet-hater"
+                value={propHaterId}
+                onChange={(e) => {
+                  setPropHaterId(e.target.value);
+                  setPropBetSaved(false);
+                }}
+                data-prop-bet-hater
+              >
+                <option value="">Skip this pick</option>
+                {room.participants.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.displayName}
+                    {p.isYou ? ' (You)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" htmlFor="prop-bet-polarizing">
+              <span>Which contender will be Most Polarizing?</span>
+              <select
+                id="prop-bet-polarizing"
+                value={propPolarizingId}
+                onChange={(e) => {
+                  setPropPolarizingId(e.target.value);
+                  setPropBetSaved(false);
+                }}
+                data-prop-bet-polarizing
+              >
+                <option value="">Skip this pick</option>
+                {room.items.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {propBetError && (
+            <p className="form-error" role="alert">
+              {propBetError}
+            </p>
+          )}
+          <div className="prop-bet-actions">
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={propBetBusy || (!propHaterId && !propPolarizingId)}
+              data-prop-bet-submit
+            >
+              {propBetBusy
+                ? 'Locking…'
+                : room.viewer.prediction
+                  ? 'Update Prop Bet'
+                  : 'Lock Prop Bet'}
+            </button>
+            {propBetSaved && (
+              <span className="mono-dim" role="status" aria-live="polite">
+                Locked! Revealed with consensus.
+              </span>
+            )}
+          </div>
+        </form>
+      )}
+
       <TierBoardRanking
         items={room.items}
         tiers={room.tiers}
@@ -1526,7 +1670,7 @@ export function RoomPage() {
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={actionBusy || placedCount === 0}
+              disabled={actionBusy || scoredCount === 0}
               onClick={() => void handleToggleLock(true)}
             >
               <span>{isLateJoinCatchUp ? 'Lock & Unlock' : 'Lock In'}</span>
@@ -1543,7 +1687,7 @@ export function RoomPage() {
               <button
                 type="button"
                 className={`btn btn-sm ${allPlaced ? 'btn-primary' : 'btn-secondary'}`}
-                disabled={actionBusy || placedCount === 0}
+                disabled={actionBusy || scoredCount === 0}
                 onClick={() => void handleToggleLock(true)}
                 data-lock-btn
               >

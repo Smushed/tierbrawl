@@ -5,17 +5,22 @@ import { fileURLToPath } from 'node:url';
 import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { computeConsensusReport, computeSoloVsCrowd } from '../../shared/consensus.js';
+import {
+  computeConsensusReport,
+  computeSoloVsCrowd,
+  computeTierWeights,
+  isScoredTierPlacement,
+} from '../../shared/consensus.js';
 import {
   MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
   MAX_GUEST_ROOM_INLINE_IMAGES,
   validateRoomImageBudget,
 } from '../../shared/imageUrl.js';
-import { getStarterPack, STARTER_PACKS } from '../../shared/packs.js';
+import { getStarterPack, selectQuickBrawlItems, STARTER_PACKS } from '../../shared/packs.js';
 import { getDailySpotlight, GROUP_SUGGESTIONS } from '../../shared/suggestions.js';
 import {
   DEFAULT_TIER_CONFIGS,
-  TIER_WEIGHTS,
+  PASS_TIER_KEY,
   type BallotPlacements,
   type FanPollSummary,
   type ParticipantRecord,
@@ -24,7 +29,9 @@ import {
   type ReactionKind,
   type ReportRoomResponse,
   type RoomDocument,
+  type RoomPrediction,
   type RoomPublicResponse,
+  type SeriesPlayerStanding,
   type TierItem,
   type TierKey,
 } from '../../shared/types.js';
@@ -57,7 +64,7 @@ import {
   renderSitemapXml,
 } from './seo.js';
 import { pruneRoomAuditUids } from './store/firestoreStore.js';
-import type { DataStore, RoomMutationOutcome } from './store/types.js';
+import { hashSeriesIdentity, type DataStore, type RoomMutationOutcome } from './store/types.js';
 import {
   containsDisallowedLanguage,
   createRoomSchema,
@@ -68,6 +75,7 @@ import {
   localSignInSchema,
   lockBallotSchema,
   normalizeTierOrder,
+  propBetSchema,
   reactionChirpSchema,
   rematchSchema,
   reportRoomSchema,
@@ -119,6 +127,34 @@ function slugItemId(name: string, idx: number): string {
   return `item-${slug || 'entry'}-${idx + 1}`;
 }
 
+const MAX_SERIES_STANDINGS = 20;
+
+function countScoredPlacements(
+  room: Pick<RoomDocument, 'tiers'>,
+  placements: BallotPlacements
+): number {
+  const validTiers = new Set<TierKey>(
+    (room.tiers.length > 0 ? room.tiers : DEFAULT_TIER_CONFIGS).map((t) => t.key)
+  );
+  let count = 0;
+  for (const value of Object.values(placements)) {
+    if (isScoredTierPlacement(value, validTiers)) count += 1;
+  }
+  return count;
+}
+
+function countPassedPlacements(placements: BallotPlacements): number {
+  let count = 0;
+  for (const value of Object.values(placements)) {
+    if (value === PASS_TIER_KEY) count += 1;
+  }
+  return count;
+}
+
+function hasAnyScoredVote(room: RoomDocument): boolean {
+  return room.participants.some((p) => countScoredPlacements(room, p.placements) > 0);
+}
+
 function buildCrowdDeltaForReveal(
   room: RoomDocument
 ): RoomMutationOutcome['crowdDelta'] | undefined {
@@ -126,14 +162,17 @@ function buildCrowdDeltaForReveal(
   const pack = getStarterPack(room.packId);
   if (!pack) return undefined;
   const validPackItemIds = new Set(pack.items.map((i) => i.id));
+  const activeTiers = room.tiers.length > 0 ? room.tiers : DEFAULT_TIER_CONFIGS;
+  const validTiers = new Set<TierKey>(activeTiers.map((t) => t.key));
+  const weights = computeTierWeights(activeTiers);
 
   const totals = new Map<string, { scoreSum: number; voteCount: number }>();
   for (const p of room.participants) {
-    for (const [itemId, tier] of Object.entries(p.placements)) {
+    for (const [itemId, value] of Object.entries(p.placements)) {
       if (!validPackItemIds.has(itemId)) continue;
-      if (!(tier in TIER_WEIGHTS)) continue;
+      if (!isScoredTierPlacement(value, validTiers)) continue;
       const prev = totals.get(itemId) ?? { scoreSum: 0, voteCount: 0 };
-      prev.scoreSum += TIER_WEIGHTS[tier];
+      prev.scoreSum += weights[value];
       prev.voteCount += 1;
       totals.set(itemId, prev);
     }
@@ -158,14 +197,17 @@ function buildCrowdDeltaForBallot(
   const pack = getStarterPack(room.packId);
   if (!pack) return undefined;
   const validPackItemIds = new Set(pack.items.map((i) => i.id));
+  const activeTiers = room.tiers.length > 0 ? room.tiers : DEFAULT_TIER_CONFIGS;
+  const validTiers = new Set<TierKey>(activeTiers.map((t) => t.key));
+  const weights = computeTierWeights(activeTiers);
 
   const itemScores: Array<{ itemId: string; scoreSum: number; voteCount: number }> = [];
-  for (const [itemId, tier] of Object.entries(placements)) {
+  for (const [itemId, value] of Object.entries(placements)) {
     if (!validPackItemIds.has(itemId)) continue;
-    if (!(tier in TIER_WEIGHTS)) continue;
+    if (!isScoredTierPlacement(value, validTiers)) continue;
     itemScores.push({
       itemId,
-      scoreSum: TIER_WEIGHTS[tier],
+      scoreSum: weights[value],
       voteCount: 1,
     });
   }
@@ -185,7 +227,7 @@ function transitionToRevealed(
   room.phase = 'revealed';
   room.revealedAt = now;
   for (const p of room.participants) {
-    if (!p.lockedIn && Object.keys(p.placements).length > 0) {
+    if (!p.lockedIn && countScoredPlacements(room, p.placements) > 0) {
       p.lockedIn = true;
       p.lockedAt = now;
     }
@@ -193,6 +235,127 @@ function transitionToRevealed(
   const crowdDelta = buildCrowdDeltaForReveal(room);
   room.crowdStatsApplied = true;
   return crowdDelta;
+}
+
+function accumulateSeriesStandings(sourceRoom: RoomDocument): {
+  seriesRound: number;
+  seriesStandings: SeriesPlayerStanding[];
+  seriesStandingKeys: string[];
+} {
+  const nextRound = (sourceRoom.seriesRound ?? 1) + 1;
+  const rows: Array<{ key: string; standing: SeriesPlayerStanding }> = [];
+  const prevStandings = Array.isArray(sourceRoom.seriesStandings) ? sourceRoom.seriesStandings : [];
+  const prevKeys = Array.isArray(sourceRoom.seriesStandingKeys)
+    ? sourceRoom.seriesStandingKeys
+    : [];
+
+  for (let i = 0; i < prevStandings.length; i += 1) {
+    const s = prevStandings[i]!;
+    const key = prevKeys[i] || hashSeriesIdentity('name', s.displayName);
+    rows.push({ key, standing: { ...s } });
+  }
+
+  if (sourceRoom.phase === 'revealed') {
+    const lockedParticipants = sourceRoom.participants.filter((p) => p.lockedIn);
+    const report = computeConsensusReport(
+      sourceRoom.items,
+      lockedParticipants.map((p) => ({
+        participantId: p.id,
+        displayName: p.displayName,
+        placements: p.placements,
+      })),
+      sourceRoom.tiers,
+      sourceRoom.predictions
+    );
+
+    const activeParticipantIds = new Set(report.participantStats.map((ps) => ps.participantId));
+    const awardsByParticipant = new Map<
+      string,
+      { awardsWon: number; hotTakes: number; psychics: number; haterCount: number }
+    >();
+    const bump = (pid: string) => {
+      let cur = awardsByParticipant.get(pid);
+      if (!cur) {
+        cur = { awardsWon: 0, hotTakes: 0, psychics: 0, haterCount: 0 };
+        awardsByParticipant.set(pid, cur);
+      }
+      return cur;
+    };
+
+    for (const award of report.superlatives) {
+      if (!award.subjectParticipantId) continue;
+      const tally = bump(award.subjectParticipantId);
+      tally.awardsWon += 1;
+      if (award.id === 'wildestHotTake') tally.hotTakes += 1;
+      if (award.id === 'biggestHater') tally.haterCount += 1;
+    }
+    for (const psychic of report.psychicWinners) {
+      const tally = bump(psychic.participantId);
+      tally.psychics += 1;
+      tally.awardsWon += 1;
+    }
+
+    for (const p of lockedParticipants) {
+      if (!activeParticipantIds.has(p.id)) continue;
+      const candidateKeys: string[] = [];
+      if (p.uid && p.uid !== 'deleted') candidateKeys.push(hashSeriesIdentity('uid', p.uid));
+      if (p.guestId) candidateKeys.push(hashSeriesIdentity('guest', p.guestId));
+      const nameKey = hashSeriesIdentity('name', p.displayName);
+      candidateKeys.push(nameKey);
+      const primaryKey = candidateKeys[0]!;
+
+      let matchIdx = rows.findIndex((r) => candidateKeys.includes(r.key));
+      if (matchIdx < 0) {
+        const normName = p.displayName.trim().toLowerCase();
+        matchIdx = rows.findIndex(
+          (r) => r.standing.displayName.trim().toLowerCase() === normName
+        );
+      }
+
+      const tally = awardsByParticipant.get(p.id);
+      if (matchIdx >= 0) {
+        const entry = rows[matchIdx]!;
+        // Upgrade name-based key to stronger uid/guest key when available
+        if (entry.key.startsWith('n:') && !primaryKey.startsWith('n:')) {
+          entry.key = primaryKey;
+        }
+        entry.standing.displayName = p.displayName;
+        entry.standing.roundsPlayed += 1;
+        if (tally) {
+          entry.standing.awardsWon += tally.awardsWon;
+          entry.standing.hotTakes += tally.hotTakes;
+          entry.standing.psychics += tally.psychics;
+          entry.standing.haterCount += tally.haterCount;
+        }
+      } else {
+        rows.push({
+          key: primaryKey,
+          standing: {
+            displayName: p.displayName,
+            roundsPlayed: 1,
+            awardsWon: tally?.awardsWon ?? 0,
+            hotTakes: tally?.hotTakes ?? 0,
+            psychics: tally?.psychics ?? 0,
+            haterCount: tally?.haterCount ?? 0,
+          },
+        });
+      }
+    }
+  }
+
+  rows.sort(
+    (a, b) =>
+      b.standing.awardsWon - a.standing.awardsWon ||
+      b.standing.psychics - a.standing.psychics ||
+      b.standing.roundsPlayed - a.standing.roundsPlayed ||
+      a.standing.displayName.localeCompare(b.standing.displayName)
+  );
+  const capped = rows.slice(0, MAX_SERIES_STANDINGS);
+  return {
+    seriesRound: nextRound,
+    seriesStandings: capped.map((r) => r.standing),
+    seriesStandingKeys: capped.map((r) => r.key),
+  };
 }
 
 function findViewerParticipant(room: RoomDocument, identity: RequestIdentity) {
@@ -219,14 +382,18 @@ function isRoomHost(room: RoomDocument, identity: RequestIdentity): boolean {
 }
 
 function sanitizePlacementsForRoom(
-  room: Pick<RoomDocument, 'items'>,
-  placements: Record<string, TierKey>
+  room: Pick<RoomDocument, 'items' | 'tiers'>,
+  placements: BallotPlacements
 ): BallotPlacements {
   const validItemIds = new Set(room.items.map((i) => i.id));
+  const validTiers = new Set<TierKey>(
+    (room.tiers.length > 0 ? room.tiers : DEFAULT_TIER_CONFIGS).map((t) => t.key)
+  );
   const clean: BallotPlacements = {};
-  for (const [itemId, tier] of Object.entries(placements)) {
-    if (validItemIds.has(itemId) && tier in TIER_WEIGHTS) {
-      clean[itemId] = tier;
+  for (const [itemId, value] of Object.entries(placements)) {
+    if (!validItemIds.has(itemId)) continue;
+    if (value === PASS_TIER_KEY || isScoredTierPlacement(value, validTiers)) {
+      clean[itemId] = value;
     }
   }
   return clean;
@@ -295,10 +462,11 @@ export function serializeRoomForViewer(
   const showRevealData = isRevealed && !lateJoinBlind;
   const participantNamesById = new Map(room.participants.map((p) => [p.id, p.displayName]));
 
-  // CRITICAL BLIND REDACTION: Never attach opponent placements or placementOrder when phase !== 'revealed'
-  // OR when viewer is in late-join blind mode (or for an in-progress unlocked late-joiner's draft picks).
+  // CRITICAL BLIND REDACTION: Never attach opponent placements, placementOrder, or predictions
+  // when phase !== 'revealed' OR when viewer is in late-join blind mode.
   const participants: PublicParticipant[] = room.participants.map((p) => {
     const isYou = viewerSeat?.id === p.id;
+    const passedCount = countPassedPlacements(p.placements);
     const base: PublicParticipant = {
       id: p.id,
       displayName: p.displayName,
@@ -307,7 +475,8 @@ export function serializeRoomForViewer(
       joinedAt: p.joinedAt,
       lockedIn: p.lockedIn,
       lockedAt: p.lockedAt,
-      placedCount: Object.keys(p.placements).length,
+      placedCount: countScoredPlacements(room, p.placements),
+      ...(passedCount > 0 ? { passedCount } : {}),
     };
     if (showRevealData && p.lockedIn) {
       base.placements = { ...p.placements };
@@ -328,7 +497,8 @@ export function serializeRoomForViewer(
             displayName: p.displayName,
             placements: p.placements,
           })),
-        room.tiers
+        room.tiers,
+        room.predictions
       )
     : null;
 
@@ -389,12 +559,21 @@ export function serializeRoomForViewer(
     };
   }
 
+  const seriesRound = Math.max(1, room.seriesRound ?? 1);
+  const publicSeriesStandings =
+    showRevealData && seriesRound >= 2
+      ? accumulateSeriesStandings(room).seriesStandings
+      : Array.isArray(room.seriesStandings) && room.seriesStandings.length > 0
+        ? room.seriesStandings.map((s) => ({ ...s }))
+        : undefined;
+
   return {
     code: room.code,
     title: room.title,
     description: room.description,
     category: room.category,
     packId: room.packId,
+    ...(room.quickBrawl ? { quickBrawl: true } : {}),
     isPublic: room.isPublic,
     allowLateJoin: room.allowLateJoin !== false,
     lobbyLocked: Boolean(room.lobbyLocked),
@@ -415,6 +594,10 @@ export function serializeRoomForViewer(
     nextRoomCode: room.nextRoomCode ?? null,
     nextRoomTitle: room.nextRoomTitle ?? null,
     showtimeStage: showRevealData ? (room.showtimeStage ?? null) : null,
+    seriesRound,
+    ...(publicSeriesStandings && publicSeriesStandings.length > 0
+      ? { seriesStandings: publicSeriesStandings }
+      : {}),
     version: room.version,
     serverNow: Date.now(),
     viewer: {
@@ -427,6 +610,10 @@ export function serializeRoomForViewer(
       lateJoinBlind,
       placements: viewerSeat ? { ...viewerSeat.placements } : {},
       ...(viewerSeat?.placementOrder ? { placementOrder: [...viewerSeat.placementOrder] } : {}),
+      prediction:
+        viewerSeat && room.predictions?.[viewerSeat.id]
+          ? { ...room.predictions[viewerSeat.id]! }
+          : null,
     },
     progress: {
       joinedCount: room.participants.length,
@@ -1099,15 +1286,20 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
 
       const validIds = new Set(pack.items.map((i) => i.id));
       const cleanPlacements: BallotPlacements = {};
-      for (const [id, tier] of Object.entries(parsed.data.placements)) {
-        if (validIds.has(id)) cleanPlacements[id] = tier;
+      const scoredPlacements: Record<string, TierKey> = {};
+      for (const [id, value] of Object.entries(parsed.data.placements)) {
+        if (!validIds.has(id)) continue;
+        cleanPlacements[id] = value;
+        if (isScoredTierPlacement(value)) {
+          scoredPlacements[id] = value;
+        }
       }
-      if (Object.keys(cleanPlacements).length === 0) {
+      if (Object.keys(scoredPlacements).length === 0) {
         throw new HttpError(400, 'EMPTY_BALLOT', 'Rank at least one item to compare with the crowd.');
       }
 
       const updatedStats = parsed.data.recordVote
-        ? await store.recordSoloPackSubmission(pack.id, cleanPlacements)
+        ? await store.recordSoloPackSubmission(pack.id, scoredPlacements)
         : ((await store.getPackCrowdStats(pack.id)) ?? {
             packId: pack.id,
             roomsCompleted: 0,
@@ -1266,9 +1458,20 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         .trim()
         .slice(0, 32);
 
-      // Deduplicate item IDs cleanly
+      const matchedPack = input.packId ? getStarterPack(input.packId) : null;
+      const packItemIds = matchedPack ? new Set(matchedPack.items.map((it) => it.id)) : null;
+      const shouldAutoStratifyQuickBrawl = Boolean(
+        input.quickBrawl &&
+          matchedPack &&
+          matchedPack.items.length >= 18 &&
+          (input.items.length === 0 ||
+            (input.items.length >= 18 &&
+              input.items.every((it) => Boolean(it.id && packItemIds?.has(it.id)))))
+      );
+
+      // Deduplicate item IDs cleanly for explicit/custom item lists
       const seenItemIds = new Set<string>();
-      const items: TierItem[] = input.items.map((it, idx) => {
+      const explicitItems: TierItem[] = input.items.map((it, idx) => {
         let id = (it.id && it.id.trim()) || slugItemId(it.name, idx);
         while (seenItemIds.has(id)) {
           id = `${id}-${idx + 1}`;
@@ -1288,15 +1491,6 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         ? normalizeTierOrder(input.tiers)
         : structuredClone(DEFAULT_TIER_CONFIGS);
 
-      const initialHostPlacements = input.hostPlacements
-        ? sanitizePlacementsForRoom({ items }, input.hostPlacements)
-        : {};
-      const initialHostOrder = sanitizePlacementOrder(
-        { items },
-        input.hostPlacementOrder,
-        initialHostPlacements
-      );
-
       const timerStartedAt =
         input.timerSeconds > 0 && input.startTimerImmediately ? now : null;
       const timerEndsAt =
@@ -1306,12 +1500,26 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       let created: RoomDocument | null = null;
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const code = generateRoomCode(6);
+        const roomItems =
+          shouldAutoStratifyQuickBrawl && matchedPack
+            ? selectQuickBrawlItems(matchedPack, code, 12)
+            : explicitItems;
+        const initialHostPlacements = input.hostPlacements
+          ? sanitizePlacementsForRoom({ items: roomItems, tiers }, input.hostPlacements)
+          : {};
+        const initialHostOrder = sanitizePlacementOrder(
+          { items: roomItems },
+          input.hostPlacementOrder,
+          initialHostPlacements
+        );
+
         const doc: RoomDocument = {
           code,
           title: input.title,
           description: input.description,
           category: input.category,
-          packId: input.packId && getStarterPack(input.packId) ? input.packId : null,
+          packId: matchedPack ? matchedPack.id : null,
+          ...(input.quickBrawl ? { quickBrawl: true } : {}),
           isPublic: isGuestHost ? false : input.isPublic,
           allowLateJoin: input.allowLateJoin,
           lobbyLocked: false,
@@ -1325,7 +1533,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           autoRevealWhenAllLocked: input.autoRevealWhenAllLocked,
           autoRevealMinPlayers: input.autoRevealMinPlayers,
           tiers,
-          items,
+          items: roomItems,
           phase: 'ranking',
           timerSeconds: input.timerSeconds,
           timerStartedAt,
@@ -1335,6 +1543,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           revealedAt: null,
           crowdStatsApplied: false,
           clonedFromCode: input.clonedFromCode,
+          seriesRound: 1,
           version: 1,
           participants: [
             {
@@ -1427,10 +1636,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             ) {
               return null;
             }
-            const hasAnyVote = current.participants.some(
-              (p) => Object.keys(p.placements).length > 0
-            );
-            if (!hasAnyVote) return null;
+            if (!hasAnyScoredVote(current)) return null;
             const crowdDelta = transitionToRevealed(current, Date.now());
             current.version += 1;
             current.updatedAt = Date.now();
@@ -1469,7 +1675,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         : effectiveIdentity.guestId
           ? `g:${effectiveIdentity.guestId}`
           : 'anon';
-      const etagRaw = `${room.code}:v${room.version}:${room.phase}:${viewerScope}:${viewerSeat?.updatedAt ?? 0}:lj${lateJoinBlind ? 1 : 0}:${lateJoinEligible ? 1 : 0}`;
+      const viewerPredictionTs = viewerSeat
+        ? (room.predictions?.[viewerSeat.id]?.submittedAt ?? 0)
+        : 0;
+      const etagRaw = `${room.code}:v${room.version}:${room.phase}:${viewerScope}:${viewerSeat?.updatedAt ?? 0}:${viewerPredictionTs}:lj${lateJoinBlind ? 1 : 0}:${lateJoinEligible ? 1 : 0}`;
       const etag = `W/"${crypto.createHash('sha1').update(etagRaw).digest('base64url')}"`;
 
       res.setHeader('Cache-Control', 'private, no-cache');
@@ -1550,8 +1759,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             room.timerEndsAt !== null &&
             ts >= room.timerEndsAt + TIMER_GRACE_MS
           ) {
-            const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
-            if (hasAnyVote) {
+            if (hasAnyScoredVote(room)) {
               revealCrowdDelta = transitionToRevealed(room, ts);
               room.version += 1;
               room.updatedAt = ts;
@@ -1748,14 +1956,16 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           }
 
           if (room.phase === 'ranking' && room.timerEndsAt !== null && now >= room.timerEndsAt) {
-            const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
-            if (hasAnyVote) {
+            if (hasAnyScoredVote(room)) {
               const crowdDelta = transitionToRevealed(room, now);
               room.version += 1;
               room.updatedAt = now;
               return {
                 room,
-                result: { placedCount: Object.keys(seat.placements).length, timerRevealed: true },
+                result: {
+                  placedCount: countScoredPlacements(room, seat.placements),
+                  timerRevealed: true,
+                },
                 crowdDelta,
               };
             }
@@ -1765,7 +1975,10 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           room.updatedAt = now;
           return {
             room,
-            result: { placedCount: Object.keys(seat.placements).length, timerRevealed: false },
+            result: {
+              placedCount: countScoredPlacements(room, seat.placements),
+              timerRevealed: false,
+            },
           };
         },
         { mayReveal: true }
@@ -1847,8 +2060,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             room.timerEndsAt !== null &&
             now > room.timerEndsAt + TIMER_GRACE_MS
           ) {
-            const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
-            if (hasAnyVote) {
+            if (hasAnyScoredVote(room)) {
               const crowdDelta = transitionToRevealed(room, now);
               room.version += 1;
               room.updatedAt = now;
@@ -1888,7 +2100,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             }
           }
 
-          if (parsed.data.lockedIn && Object.keys(seat.placements).length === 0) {
+          if (parsed.data.lockedIn && countScoredPlacements(room, seat.placements) === 0) {
             throw new HttpError(400, 'EMPTY_BALLOT', 'Rank at least one item before locking in.');
           }
 
@@ -1960,6 +2172,98 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     })
   );
 
+  // ---- Lock-In Blind Prop Bets (Psychic Badge) ----
+  app.post(
+    '/api/rooms/:code/predict',
+    ballotLimiter,
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+      const parsed = propBetSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          parsed.error.issues[0]?.message ?? 'Invalid prop bet payload.'
+        );
+      }
+
+      const { identity } = await resolveContext(req);
+      const outcome = await store.mutateRoom<RoomPrediction>(code, (room) => {
+        if (room.phase !== 'ranking') {
+          throw new HttpError(
+            409,
+            'ALREADY_REVEALED',
+            'Prop bets close once consensus is revealed.'
+          );
+        }
+        const seat = findViewerParticipant(room, identity);
+        if (!seat) {
+          throw new HttpError(403, 'NOT_IN_ROOM', 'Join the room before submitting prop bets.');
+        }
+        if (!seat.lockedIn) {
+          throw new HttpError(
+            409,
+            'LOCK_REQUIRED',
+            'Lock in your ballot before submitting blind prop bets.'
+          );
+        }
+
+        const haterParticipantId = parsed.data.haterParticipantId ?? null;
+        if (
+          haterParticipantId &&
+          !room.participants.some((p) => p.id === haterParticipantId)
+        ) {
+          throw new HttpError(
+            400,
+            'INVALID_TARGET',
+            'Selected Biggest Hater participant was not found in this room.'
+          );
+        }
+        const polarizingItemId = parsed.data.polarizingItemId ?? null;
+        if (polarizingItemId && !room.items.some((i) => i.id === polarizingItemId)) {
+          throw new HttpError(
+            400,
+            'INVALID_TARGET',
+            'Selected Most Polarizing contender was not found in this room.'
+          );
+        }
+
+        const now = Date.now();
+        const prediction: RoomPrediction = {
+          participantId: seat.id,
+          displayName: seat.displayName,
+          haterParticipantId,
+          polarizingItemId,
+          submittedAt: now,
+        };
+        if (!room.predictions) room.predictions = {};
+        room.predictions[seat.id] = prediction;
+        room.version += 1;
+        room.updatedAt = now;
+        return { room, result: prediction };
+      });
+
+      if (!outcome) {
+        throw new HttpError(404, 'ROOM_NOT_FOUND', 'Room not found.');
+      }
+
+      // BLIND INVARIANT: Never log prop bet targets before reveal
+      logEvt(res, {
+        event: 'room.prediction_submitted',
+        roomCode: outcome.room.code,
+        meta: {
+          hasHaterPick: Boolean(outcome.result.haterParticipantId),
+          hasPolarizingPick: Boolean(outcome.result.polarizingItemId),
+        },
+      });
+
+      res.json({ room: serializeRoomForViewer(outcome.room, identity) });
+    })
+  );
+
   // ---- Host Moderation: Kick Participant & Lock Lobby ----
   app.post(
     '/api/rooms/:code/kick',
@@ -2013,6 +2317,14 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             (!removedUidKey || r.authorKey !== removedUidKey) &&
             (!removedGuestKey || r.authorKey !== removedGuestKey)
         );
+        if (room.predictions) {
+          delete room.predictions[removedId];
+          for (const pred of Object.values(room.predictions)) {
+            if (pred.haterParticipantId === removedId) {
+              pred.haterParticipantId = null;
+            }
+          }
+        }
         pruneRoomAuditUids(room);
 
         room.version += 1;
@@ -2087,7 +2399,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       }
       const parsed = showtimeSchema.safeParse(req.body);
       if (!parsed.success) {
-        throw new HttpError(400, 'INVALID_INPUT', 'Showtime stage must be null or integer 0..6.');
+        throw new HttpError(400, 'INVALID_INPUT', 'Showtime stage must be null or integer 0..8.');
       }
 
       const { identity } = await resolveContext(req);
@@ -2102,7 +2414,8 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         if (room.phase !== 'revealed') {
           throw new HttpError(409, 'NOT_REVEALED_YET', 'Showtime unlocks once consensus is revealed.');
         }
-        room.showtimeStage = parsed.data.stage;
+        room.showtimeStage =
+          parsed.data.stage === null ? null : Math.min(parsed.data.stage, room.tiers.length);
         room.version += 1;
         room.updatedAt = Date.now();
         return { room, result: room.showtimeStage };
@@ -2192,8 +2505,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           if (room.phase === 'revealed') {
             return { room, result: false };
           }
-          const hasAnyVote = room.participants.some((p) => Object.keys(p.placements).length > 0);
-          if (!hasAnyVote) {
+          if (!hasAnyScoredVote(room)) {
             throw new HttpError(
               400,
               'NO_BALLOTS_YET',
@@ -2640,7 +2952,18 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         throw new HttpError(400, 'PACK_NOT_FOUND', 'Selected starter pack was not found.');
       }
 
-      const nextItems: TierItem[] = nextPack
+      const effectiveQuickBrawl = parsed.data.quickBrawl ?? Boolean(sourceRoom.quickBrawl);
+      const targetPack = nextPack ?? (sourceRoom.packId ? getStarterPack(sourceRoom.packId) : null);
+      const targetPackItemIds = targetPack ? new Set(targetPack.items.map((it) => it.id)) : null;
+      const shouldStratifyRematch = Boolean(
+        effectiveQuickBrawl &&
+          targetPack &&
+          targetPack.items.length >= 18 &&
+          (Boolean(nextPack) ||
+            sourceRoom.items.every((it) => Boolean(targetPackItemIds?.has(it.id))))
+      );
+
+      const fallbackNextItems: TierItem[] = nextPack
         ? nextPack.items.map((it) => ({
             id: it.id,
             name: it.name,
@@ -2651,7 +2974,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         : structuredClone(sourceRoom.items);
 
       if (isGuestHost) {
-        const guestImgCheck = validateRoomImageBudget(nextItems, {
+        const guestImgCheck = validateRoomImageBudget(fallbackNextItems, {
           maxInlineImages: MAX_GUEST_ROOM_INLINE_IMAGES,
           maxInlineEncodedChars: MAX_GUEST_ROOM_INLINE_ENCODED_CHARS,
         });
@@ -2700,15 +3023,25 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
         .trim()
         .slice(0, 32);
 
+      // Carry over multi-round series & Night MVP standings when the source host launches Next Round
+      const seriesCarryover = requesterIsSourceHost
+        ? accumulateSeriesStandings(sourceRoom)
+        : null;
+
       let created: RoomDocument | null = null;
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const code = generateRoomCode(6);
+        const rematchItems =
+          shouldStratifyRematch && targetPack
+            ? selectQuickBrawlItems(targetPack, code, 12)
+            : fallbackNextItems;
         const doc: RoomDocument = {
           code,
           title: rematchTitle,
           description: nextPack ? nextPack.tagline : sourceRoom.description,
           category: nextPack ? nextPack.category : sourceRoom.category,
           packId: nextPack ? nextPack.id : sourceRoom.packId,
+          ...(effectiveQuickBrawl ? { quickBrawl: true } : {}),
           isPublic: effectiveIsPublic,
           allowLateJoin: sourceRoom.allowLateJoin !== false,
           lobbyLocked: false,
@@ -2724,7 +3057,7 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           tiers: nextPack
             ? structuredClone(DEFAULT_TIER_CONFIGS)
             : structuredClone(sourceRoom.tiers),
-          items: nextItems,
+          items: rematchItems,
           phase: 'ranking',
           timerSeconds: parsed.data.timerSeconds ?? sourceRoom.timerSeconds,
           timerStartedAt: null,
@@ -2734,6 +3067,13 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           revealedAt: null,
           crowdStatsApplied: false,
           clonedFromCode: sourceRoom.code,
+          seriesRound: seriesCarryover?.seriesRound ?? 1,
+          ...(seriesCarryover && seriesCarryover.seriesStandings.length > 0
+            ? {
+                seriesStandings: seriesCarryover.seriesStandings,
+                seriesStandingKeys: seriesCarryover.seriesStandingKeys,
+              }
+            : {}),
           version: 1,
           participants: [
             {

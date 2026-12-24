@@ -1,12 +1,17 @@
-export const TIER_KEYS = ['S', 'A', 'B', 'C', 'D', 'F'] as const;
+export const TIER_KEYS = ['SP', 'S', 'A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const DEFAULT_TIER_KEYS = ['S', 'A', 'B', 'C', 'D', 'F'] as const;
 export type TierKey = (typeof TIER_KEYS)[number];
+export const PASS_TIER_KEY = 'PASS' as const;
+export type PlacementValue = TierKey | typeof PASS_TIER_KEY;
 
 export const TIER_WEIGHTS: Record<TierKey, number> = {
+  SP: 5,
   S: 5,
   A: 4,
   B: 3,
   C: 2,
   D: 1,
+  E: 0.5,
   F: 0,
 };
 
@@ -26,6 +31,11 @@ export const DEFAULT_TIER_CONFIGS: TierConfig[] = [
   { key: 'D', label: 'D', subtitle: 'LOW', color: '#2D88FF', textColor: '#0A0A0C' },
   { key: 'F', label: 'F', subtitle: 'TRASH', color: '#525260', textColor: '#F5F5F0' },
 ];
+
+export const OPTIONAL_TIER_PRESETS: Record<'SP' | 'E', TierConfig> = {
+  SP: { key: 'SP', label: 'S+', subtitle: 'GOAT', color: '#FFB800', textColor: '#0A0A0C' },
+  E: { key: 'E', label: 'E', subtitle: 'MEH', color: '#4F46E5', textColor: '#FFFFFF' },
+};
 
 export const TIER_COLOR_SWATCHES = [
   '#EE342C',
@@ -65,7 +75,12 @@ export interface TierItem {
   hideLabel?: boolean;
 }
 
-export type BallotPlacements = Record<string, TierKey>;
+export type BallotPlacements = Record<string, PlacementValue>;
+
+export interface SaveBallotRequest {
+  placements: BallotPlacements;
+  placementOrder?: string[];
+}
 
 export interface ParticipantRecord {
   id: string;
@@ -91,6 +106,7 @@ export interface PublicParticipant {
   lockedIn: boolean;
   lockedAt: number | null;
   placedCount: number;
+  passedCount?: number;
   /** ONLY populated when room.phase === 'revealed' */
   placements?: BallotPlacements;
   /** ONLY populated when room.phase === 'revealed' */
@@ -128,12 +144,43 @@ export interface FanPollSummary {
   };
 }
 
+export interface RoomPrediction {
+  participantId: string;
+  displayName: string;
+  haterParticipantId: string | null;
+  polarizingItemId: string | null;
+  submittedAt: number;
+}
+
+export interface PropBetRequest {
+  haterParticipantId?: string | null;
+  polarizingItemId?: string | null;
+}
+
+export interface PsychicWinner {
+  participantId: string;
+  displayName: string;
+  hits: number;
+  haterHit: boolean;
+  polarizingHit: boolean;
+}
+
+export interface SeriesPlayerStanding {
+  displayName: string;
+  roundsPlayed: number;
+  awardsWon: number;
+  hotTakes: number;
+  psychics: number;
+  haterCount: number;
+}
+
 export interface RoomDocument {
   code: string;
   title: string;
   description: string;
   category: string;
   packId: string | null;
+  quickBrawl?: boolean;
   isPublic: boolean;
   allowLateJoin: boolean;
   lobbyLocked: boolean;
@@ -165,6 +212,12 @@ export interface RoomDocument {
   nextRoomCode?: string | null;
   nextRoomTitle?: string | null;
   showtimeStage?: number | null;
+  seriesRound?: number;
+  seriesStandings?: SeriesPlayerStanding[];
+  /** Strictly internal hashed identity keys parallel to seriesStandings — NEVER serialized publicly. */
+  seriesStandingKeys?: string[];
+  /** Strictly redacted pre-reveal; keyed by participantId. */
+  predictions?: Record<string, RoomPrediction>;
   version: number;
   participants: ParticipantRecord[];
   reactions: ReactionChirp[];
@@ -189,6 +242,7 @@ export interface ItemConsensus {
   stdDev: number;
   spread: number;
   voteCount: number;
+  passCount: number;
   badge: ConsensusBadge | null;
   histogram: Record<TierKey, number>;
   votes: ItemPlayerVote[];
@@ -215,6 +269,7 @@ export interface ParticipantConsensusStats {
   participantId: string;
   displayName: string;
   placedCount: number;
+  passedCount?: number;
   averageScore: number;
   maeFromConsensus: number;
   contrarianIndex: number;
@@ -235,6 +290,7 @@ export interface ConsensusReport {
   itemsById: Record<string, ItemConsensus>;
   participantStats: ParticipantConsensusStats[];
   superlatives: SuperlativeAward[];
+  psychicWinners: PsychicWinner[];
   activeBallotCount: number;
   totalVotesCast: number;
   averageAgreementPct: number;
@@ -250,6 +306,7 @@ export interface RoomViewerState {
   lateJoinBlind: boolean;
   placements: BallotPlacements;
   placementOrder?: string[];
+  prediction?: RoomPrediction | null;
 }
 
 export interface RoomPublicResponse {
@@ -258,6 +315,7 @@ export interface RoomPublicResponse {
   description: string;
   category: string;
   packId: string | null;
+  quickBrawl?: boolean;
   isPublic: boolean;
   allowLateJoin: boolean;
   lobbyLocked: boolean;
@@ -278,6 +336,8 @@ export interface RoomPublicResponse {
   nextRoomCode?: string | null;
   nextRoomTitle?: string | null;
   showtimeStage?: number | null;
+  seriesRound: number;
+  seriesStandings?: SeriesPlayerStanding[];
   version: number;
   serverNow: number;
   viewer: RoomViewerState;
@@ -371,6 +431,7 @@ export interface SoloItemDiff {
   item: TierItem;
   playerTier: TierKey | null;
   playerScore: number | null;
+  passed?: boolean;
   crowdTier: TierKey;
   crowdMean: number;
   crowdVotes: number;
@@ -380,12 +441,14 @@ export interface SoloItemDiff {
 export interface SoloCustomItemEntry {
   item: TierItem;
   playerTier: TierKey | null;
+  passed?: boolean;
 }
 
 export interface SoloCrowdComparison {
   packId: string;
   packTitle: string;
   placedCount: number;
+  passedCount?: number;
   totalItems: number;
   /** Number of items on the board that matched Tier Brawl's global crowd catalog (set on custom boards). */
   matchedItemCount?: number;
@@ -437,6 +500,7 @@ export interface CreateRoomRequest {
   description?: string;
   category?: string;
   packId?: string | null;
+  quickBrawl?: boolean;
   isPublic?: boolean;
   allowLateJoin?: boolean;
   streamerMode?: boolean;
@@ -472,6 +536,7 @@ export interface RematchRoomRequest {
   timerSeconds?: number;
   isPublic?: boolean;
   packId?: string;
+  quickBrawl?: boolean;
 }
 
 export interface ShowtimeUpdateRequest {

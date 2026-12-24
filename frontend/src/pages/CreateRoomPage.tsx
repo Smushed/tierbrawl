@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Shuffle, Upload, X } from 'lucide-react';
+import { ArrowLeftRight, Plus, Shuffle, Upload, X, Zap } from 'lucide-react';
 import { matchCustomBoardToCatalog } from '../../../shared/consensus';
 import {
   MAX_GUEST_ROOM_INLINE_IMAGES,
@@ -10,6 +10,8 @@ import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
+  OPTIONAL_TIER_PRESETS,
+  PASS_TIER_KEY,
   TIMER_PRESETS,
   type BallotPlacements,
   type ImageFitMode,
@@ -142,11 +144,13 @@ function slugItemId(name: string, idx: number): string {
 }
 
 function areTiersModified(tiers: readonly TierConfig[] | undefined): boolean {
-  if (!tiers || tiers.length !== DEFAULT_TIER_CONFIGS.length) return false;
+  if (!tiers || tiers.length === 0) return false;
+  if (tiers.length !== DEFAULT_TIER_CONFIGS.length) return true;
   return tiers.some((t, idx) => {
     const def = DEFAULT_TIER_CONFIGS[idx];
     return (
       !def ||
+      t.key !== def.key ||
       t.label !== def.label ||
       t.subtitle !== def.subtitle ||
       t.color.toUpperCase() !== def.color.toUpperCase()
@@ -175,17 +179,23 @@ function isUnmodifiedPack(
 }
 
 function sanitizeDraftPlacements(
-  draft: CreateRoomDraft
+  draft: CreateRoomDraft,
+  activeTiers: readonly TierConfig[]
 ): { placements: BallotPlacements; placementOrder: string[] } {
   const validLocalIds = new Set(draft.items.map((it) => it.localId));
+  const validTierKeys = new Set<string>(activeTiers.map((t) => t.key));
   const nextPlacements: BallotPlacements = {};
   if (draft.placements && typeof draft.placements === 'object') {
     for (const [k, v] of Object.entries(draft.placements)) {
-      if (validLocalIds.has(k)) nextPlacements[k] = v;
+      if (validLocalIds.has(k) && (v === PASS_TIER_KEY || validTierKeys.has(v))) {
+        nextPlacements[k] = v;
+      }
     }
   }
   const nextOrder = Array.isArray(draft.placementOrder)
-    ? draft.placementOrder.filter((id) => validLocalIds.has(id))
+    ? draft.placementOrder.filter(
+        (id) => validLocalIds.has(id) && nextPlacements[id] && nextPlacements[id] !== PASS_TIER_KEY
+      )
     : [];
   return { placements: nextPlacements, placementOrder: nextOrder };
 }
@@ -211,6 +221,7 @@ export function CreateRoomPage() {
   const [allowLateJoin, setAllowLateJoin] = useState(true);
   const [isPublic, setIsPublic] = useState(false);
   const [streamerMode, setStreamerMode] = useState(false);
+  const [quickBrawl, setQuickBrawl] = useState(false);
   const [tiers, setTiers] = useState<TierConfig[]>(() => structuredClone(DEFAULT_TIER_CONFIGS));
   const [items, setItems] = useState<DraftItem[]>([]);
   const [placements, setPlacements] = useState<BallotPlacements>({});
@@ -314,11 +325,24 @@ export function CreateRoomPage() {
 
   const tiersModified = useMemo(() => areTiersModified(tiers), [tiers]);
 
-  const placedCount = useMemo(() => Object.keys(placements).length, [placements]);
+  const placedCount = useMemo(
+    () => Object.values(placements).filter((v) => v && v !== PASS_TIER_KEY).length,
+    [placements]
+  );
   const matchedActivePack = useMemo(
     () => (packId ? getStarterPack(packId) : undefined),
     [packId]
   );
+  const canQuickBrawl = useMemo(
+    () =>
+      Boolean(
+        matchedActivePack &&
+          matchedActivePack.items.length >= 18 &&
+          isUnmodifiedPack(matchedActivePack, items, tiersModified)
+      ),
+    [items, matchedActivePack, tiersModified]
+  );
+  const effectiveQuickBrawl = canQuickBrawl && quickBrawl;
   const isUnmodifiedStockPack = useMemo(
     () =>
       Boolean(
@@ -400,7 +424,9 @@ export function CreateRoomPage() {
       if (validIds.has(k)) validPlacements[k] = v;
     }
     const validOrder = placementOrder.filter((id) => validIds.has(id));
-    const placedCount = Object.keys(validPlacements).length;
+    const scoredPosterCount = Object.values(validPlacements).filter(
+      (v) => v && v !== PASS_TIER_KEY
+    ).length;
     return buildCustomSoloPosterInput({
       title: title.trim() || 'Untitled Tier List',
       tiers,
@@ -410,8 +436,8 @@ export function CreateRoomPage() {
       packId,
       editorialArt: isEditorialPack(packId),
       subtitle:
-        placedCount > 0
-          ? `${placedCount}/${boardItems.length} Ranked Contenders`
+        scoredPosterCount > 0
+          ? `${scoredPosterCount}/${boardItems.length} Ranked Contenders`
           : `${boardItems.length} Contenders · Custom Tier List`,
       codeOrSlug: packId ?? sourcePackId ?? 'custom',
       sharePath: '/create',
@@ -503,6 +529,7 @@ export function CreateRoomPage() {
       setAutoRevealMinPlayers(2);
       setAllowLateJoin(true);
       setIsPublic(false);
+      setQuickBrawl(false);
       setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
       setItems(nextItems);
       setPlacements({});
@@ -538,6 +565,7 @@ export function CreateRoomPage() {
     setAutoRevealMinPlayers(2);
     setAllowLateJoin(true);
     setIsPublic(false);
+    setQuickBrawl(false);
     setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
     setItems([]);
     setPlacements({});
@@ -552,8 +580,12 @@ export function CreateRoomPage() {
   }, []);
 
   const restoreDraft = useCallback((draft: CreateRoomDraft) => {
+    const nextTiers =
+      draft.tiers && draft.tiers.length >= 3 && draft.tiers.length <= 8
+        ? structuredClone(draft.tiers)
+        : structuredClone(DEFAULT_TIER_CONFIGS);
     const { placements: restoredPlacements, placementOrder: restoredOrder } =
-      sanitizeDraftPlacements(draft);
+      sanitizeDraftPlacements(draft, nextTiers);
     setTitle(draft.title);
     setDescription(draft.description);
     setCategory(draft.category || 'Custom');
@@ -566,9 +598,8 @@ export function CreateRoomPage() {
     setAutoRevealWhenAllLocked(draft.autoRevealWhenAllLocked);
     setAutoRevealMinPlayers(draft.autoRevealMinPlayers ?? 2);
     setIsPublic(draft.isPublic);
-    setTiers(
-      draft.tiers?.length === 6 ? structuredClone(draft.tiers) : structuredClone(DEFAULT_TIER_CONFIGS)
-    );
+    setQuickBrawl(false);
+    setTiers(nextTiers);
     setItems(draft.items);
     setPlacements(restoredPlacements);
     setPlacementOrder(restoredOrder);
@@ -860,6 +891,7 @@ export function CreateRoomPage() {
           setAutoRevealMinPlayers(2);
           setAllowLateJoin(room.allowLateJoin ?? true);
           setIsPublic(room.isPublic);
+          setQuickBrawl(false);
           setItems(
             room.items.map((it, idx) => ({
               localId: `clone-${idx}-${it.id}`,
@@ -1325,13 +1357,16 @@ export function CreateRoomPage() {
       }
       const hostPlacementOrder = placementOrder
         .map((localId) => localToPayloadId.get(localId))
-        .filter((id): id is string => Boolean(id && hostPlacements[id]));
+        .filter((id): id is string => Boolean(id && hostPlacements[id] && hostPlacements[id] !== PASS_TIER_KEY));
 
       const resolvedPack = sourcePackId ? getStarterPack(sourcePackId) : undefined;
       const effectivePackId =
         sourcePackId && isUnmodifiedPack(resolvedPack, items, tiersModified)
           ? sourcePackId
           : null;
+      const useQuickBrawl = Boolean(
+        effectivePackId && resolvedPack && resolvedPack.items.length >= 18 && quickBrawl
+      );
 
       const trimmedTitle = title.trim();
       const safeTitle = trimmedTitle.length >= 2 ? trimmedTitle : 'Untitled Tier List';
@@ -1341,6 +1376,7 @@ export function CreateRoomPage() {
         description: description.trim(),
         category: category.trim() || 'Custom',
         packId: effectivePackId,
+        ...(useQuickBrawl ? { quickBrawl: true } : {}),
         isPublic: isAuthenticated ? isPublic : false,
         allowLateJoin,
         ...(streamerMode ? { streamerMode: true } : {}),
@@ -1351,7 +1387,7 @@ export function CreateRoomPage() {
         autoRevealMinPlayers: clampedMinPlayers,
         tiers,
         items: payloadItems,
-        ...(Object.keys(hostPlacements).length > 0
+        ...(!useQuickBrawl && Object.keys(hostPlacements).length > 0
           ? {
               hostPlacements,
               ...(hostPlacementOrder.length > 0 ? { hostPlacementOrder } : {}),
@@ -1414,6 +1450,7 @@ export function CreateRoomPage() {
     packId,
     placementOrder,
     placements,
+    quickBrawl,
     sourcePackId,
     startTimerImmediately,
     streamerMode,
@@ -1511,12 +1548,88 @@ export function CreateRoomPage() {
     navigate('/solo/custom');
   };
 
+  const existingTierKeys = useMemo(() => tiers.map((t) => t.key), [tiers]);
+
+  const handleAddTier = useCallback(
+    (tier: TierConfig, position: 'top' | 'bottom') => {
+      setTiers((prev) => {
+        if (prev.length >= 8 || prev.some((t) => t.key === tier.key)) return prev;
+        if (position === 'top') {
+          return [{ ...tier }, ...prev];
+        }
+        const fIdx = prev.findIndex((t) => t.key === 'F');
+        if (tier.key === 'E' && fIdx >= 0) {
+          return [...prev.slice(0, fIdx), { ...tier }, ...prev.slice(fIdx)];
+        }
+        return [...prev, { ...tier }];
+      });
+      setQuickBrawl(false);
+      markDirty();
+    },
+    [markDirty]
+  );
+
+  const handleRemoveTier = useCallback(
+    (tierKey: TierKey) => {
+      if (tiers.length <= 3) return;
+      const removedIds = new Set(
+        Object.entries(placements)
+          .filter(([, val]) => val === tierKey)
+          .map(([id]) => id)
+      );
+      setTiers((prev) => (prev.length <= 3 ? prev : prev.filter((t) => t.key !== tierKey)));
+      if (removedIds.size > 0) {
+        setPlacements((prev) => {
+          const next: BallotPlacements = {};
+          for (const [id, val] of Object.entries(prev)) {
+            if (val !== tierKey) next[id] = val;
+          }
+          return next;
+        });
+        setPlacementOrder((prev) => prev.filter((id) => !removedIds.has(id)));
+      }
+      setEditingTierKey((prev) => (prev === tierKey ? null : prev));
+      setQuickBrawl(false);
+      markDirty();
+    },
+    [markDirty, placements, tiers.length]
+  );
+
   const editingItem = editingImageIdx !== null ? (items[editingImageIdx] ?? null) : null;
   const activeTierObj = editingTierKey
     ? (tiers.find((t) => t.key === editingTierKey) ?? null)
     : null;
   const activeTierIdx = editingTierKey ? tiers.findIndex((t) => t.key === editingTierKey) : -1;
   const timerLabel = formatTimerPreset(timerSeconds);
+
+  const tierManageBar = (
+    <div className="tier-manage-bar" role="group" aria-label="Customize board tiers" data-tier-manage-bar>
+      <span className="tier-manage-label">Tiers ({tiers.length}/8)</span>
+      {tiers.length < 8 && !existingTierKeys.includes('SP') && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs"
+          onClick={() => handleAddTier(OPTIONAL_TIER_PRESETS.SP, 'top')}
+          data-add-tier-sp
+        >
+          <Plus size={12} aria-hidden="true" />
+          <span>Add S+ (GOAT)</span>
+        </button>
+      )}
+      {tiers.length < 8 && !existingTierKeys.includes('E') && (
+        <button
+          type="button"
+          className="btn btn-secondary btn-xs"
+          onClick={() => handleAddTier(OPTIONAL_TIER_PRESETS.E, 'bottom')}
+          data-add-tier-e
+        >
+          <Plus size={12} aria-hidden="true" />
+          <span>Add E (Meh)</span>
+        </button>
+      )}
+      <span className="mono-dim">Click any tier stamp to rename, recolor, or remove</span>
+    </div>
+  );
 
   const showExpandedTopicBar = !hasInvestedWork || topicPickerOpen;
 
@@ -1876,8 +1989,9 @@ export function CreateRoomPage() {
           <span className="builder-options-label">Room &amp; Tier Options</span>
           <span className="builder-options-status mono-dim">
             {timerLabel} · {autoRevealWhenAllLocked ? 'Auto-reveal' : 'Manual reveal'}
+            {effectiveQuickBrawl ? ' · Quick Brawl (12)' : ''}
             {streamerMode ? ' · Streamer' : ''}
-            {tiersModified ? ' · Custom tiers' : ''}
+            {tiersModified ? ` · ${tiers.length} custom tiers` : ''}
           </span>
         </summary>
 
@@ -2044,6 +2158,36 @@ export function CreateRoomPage() {
         </div>
       </details>
 
+      {canQuickBrawl && matchedActivePack && (
+        <div
+          className="quick-brawl-toggle"
+          role="group"
+          aria-label="Round length"
+          style={{ maxWidth: 380, marginBottom: '0.55rem' }}
+          data-quick-brawl-toggle
+        >
+          <button
+            type="button"
+            className={`quick-brawl-pill ${!quickBrawl ? 'is-active' : ''}`}
+            aria-pressed={!quickBrawl}
+            onClick={() => setQuickBrawl(false)}
+            data-quick-brawl-full
+          >
+            Full Pack ({matchedActivePack.items.length})
+          </button>
+          <button
+            type="button"
+            className={`quick-brawl-pill ${quickBrawl ? 'is-active' : ''}`}
+            aria-pressed={quickBrawl}
+            onClick={() => setQuickBrawl(true)}
+            data-quick-brawl-blitz
+          >
+            <Zap size={13} aria-hidden="true" />
+            <span>Quick Brawl (12)</span>
+          </button>
+        </div>
+      )}
+
       {error && (
         <p className="form-error builder-error" role="alert">
           {error}
@@ -2074,16 +2218,23 @@ export function CreateRoomPage() {
           actionSlot={
             <span
               id={carryNoteId}
-              className={`builder-carry-note ${placedCount > 0 ? 'is-active' : ''}`}
+              className={`builder-carry-note ${placedCount > 0 || effectiveQuickBrawl ? 'is-active' : ''}`}
               role="note"
               data-builder-carry-note
             >
-              {placedCount > 0
-                ? `${placedCount} ${placedCount === 1 ? 'pick carries' : 'picks carry'} into the room`
-                : 'Picks carry into the room'}
+              {effectiveQuickBrawl
+                ? 'Quick Brawl samples 12 contenders'
+                : placedCount > 0
+                  ? `${placedCount} ${placedCount === 1 ? 'pick carries' : 'picks carry'} into the room`
+                  : 'Picks carry into the room'}
             </span>
           }
-          beforeUnrankedSlot={topicBar}
+          beforeUnrankedSlot={
+            <>
+              {tierManageBar}
+              {topicBar}
+            </>
+          }
           unrankedFooterSlot={ingestZone}
         />
       </div>
@@ -2305,15 +2456,34 @@ export function CreateRoomPage() {
         tier={activeTierObj}
         tierIndex={activeTierIdx}
         tierCount={tiers.length}
+        existingTierKeys={existingTierKeys}
         onSave={(tierKey, updates) => {
           setTiers((prev) =>
             prev.map((row) => (row.key === tierKey ? { ...row, ...updates } : row))
           );
           markDirty();
         }}
+        onAddTier={handleAddTier}
+        onRemoveTier={handleRemoveTier}
         onResetAll={() => {
           const wasModified = areTiersModified(tiers);
+          const defaultKeySet = new Set<string>(DEFAULT_TIER_CONFIGS.map((t) => t.key));
+          const orphanedIds = new Set(
+            Object.entries(placements)
+              .filter(([, val]) => val !== PASS_TIER_KEY && !defaultKeySet.has(val))
+              .map(([id]) => id)
+          );
           setTiers(structuredClone(DEFAULT_TIER_CONFIGS));
+          if (orphanedIds.size > 0) {
+            setPlacements((prev) => {
+              const next: BallotPlacements = {};
+              for (const [id, val] of Object.entries(prev)) {
+                if (val === PASS_TIER_KEY || defaultKeySet.has(val)) next[id] = val;
+              }
+              return next;
+            });
+            setPlacementOrder((prev) => prev.filter((id) => !orphanedIds.has(id)));
+          }
           setEditingTierKey(null);
           if (wasModified) {
             markDirty();

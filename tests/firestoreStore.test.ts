@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { FirestoreStore, pruneRoomAuditUids } from '../backend/src/store/firestoreStore.js';
+import { hashSeriesIdentity } from '../backend/src/store/types.js';
 import { DEFAULT_TIER_CONFIGS, type RoomDocument } from '../shared/types.js';
 
 /** Minimal in-memory Firestore fake supporting FieldValue.arrayUnion, FieldValue.increment, nested merge, and Timestamp. */
@@ -400,6 +401,27 @@ test('FirestoreStore duplicate guest-seat claim leaves zero orphaned seats, audi
       { voterKey: 'guest:guest-dup', category: 'unhinged', targetParticipantId: 'p-host', createdAt: 1 },
       { voterKey: 'uid:user-1', category: 'best', targetParticipantId: 'p-host', createdAt: 2 },
     ],
+    predictions: {
+      'p-guest': {
+        participantId: 'p-guest',
+        displayName: 'GuestSeat',
+        haterParticipantId: 'p-host',
+        polarizingItemId: 'item-1',
+        submittedAt: now,
+      },
+    },
+    seriesRound: 2,
+    seriesStandings: [
+      {
+        displayName: 'GuestSeat',
+        roundsPlayed: 1,
+        awardsWon: 2,
+        hotTakes: 1,
+        psychics: 1,
+        haterCount: 0,
+      },
+    ],
+    seriesStandingKeys: [hashSeriesIdentity('guest', 'guest-dup')],
   });
 
   // pruneRoomAuditUids removes evicted-spectator (no active footprint in room)
@@ -436,6 +458,9 @@ test('FirestoreStore duplicate guest-seat claim leaves zero orphaned seats, audi
       (v) => !v.voterKey.includes('user-1') && /^deleted:[a-f0-9]{16}$/.test(v.voterKey)
     )
   );
+  assert.equal(rawAfterDelete.predictions?.['p-uid']?.displayName, 'Deleted User');
+  assert.equal(rawAfterDelete.seriesStandings?.[0]?.displayName, 'Deleted User');
+  assert.match(rawAfterDelete.seriesStandingKeys?.[0] ?? '', /^deleted:[a-f0-9]{16}$/);
 });
 
 test('FirestoreStore 1-doc meta/pack_stats_summary reduces discovery to 1 read, handles backfill + atomic increments, and clears public cache on delist', async () => {

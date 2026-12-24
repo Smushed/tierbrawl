@@ -50,10 +50,15 @@ async function computedContrast(page: Page, selector: string): Promise<number[]>
 }
 
 async function assertMinContrast(page: Page, selector: string, label: string, min = 4.5) {
-  const ratios = await computedContrast(page, selector);
-  for (const r of ratios) {
-    expect(r, `${label} (${selector}) contrast ${r}:1 must be >= ${min}:1`).toBeGreaterThanOrEqual(min);
-  }
+  await expect
+    .poll(
+      async () => {
+        const ratios = await computedContrast(page, selector);
+        return ratios.length > 0 ? Math.min(...ratios) : min;
+      },
+      { message: `${label} (${selector}) settled contrast must be >= ${min}:1`, timeout: 2_000 }
+    )
+    .toBeGreaterThanOrEqual(min);
 }
 
 test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Poll, 9:16 story PNG, & rematch', async ({
@@ -134,6 +139,15 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await guestPage.locator('[data-lock-btn]').click();
     await expect(guestPage.locator('.locked-waiting-banner')).toBeVisible();
 
+    // 3b. Phase 2A Blind Waiting-Room Prop Bets stay sealed pre-reveal and score Psychic badge on reveal
+    const propCard = guestPage.locator('[data-prop-bet-card]');
+    await expect(propCard).toBeVisible();
+    await propCard.locator('[data-prop-bet-hater]').selectOption({ label: 'MobileJordan (You)' });
+    await propCard.locator('[data-prop-bet-polarizing]').selectOption({ label: 'In-N-Out Burger' });
+    await propCard.locator('[data-prop-bet-submit]').click();
+    await expect(propCard.locator('[data-prop-bet-status]')).toContainText('Prop Bet Locked');
+    await expect(hostPage.locator('[data-psychic-banner]')).toHaveCount(0);
+
     // 4. Manual reveal with confirmation modal updates both clients via live polling
     await hostPage.locator('[data-reveal-now-btn]').click();
     await hostPage.locator('dialog.confirm-dialog [data-confirm-reveal-btn]').click();
@@ -142,6 +156,9 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await expect(guestPage.locator('.tier-board.is-revealed')).toBeVisible({ timeout: 10_000 });
     await expect(guestPage.locator('[data-superlative="wildestHotTake"]')).toContainText(
       'In-N-Out Burger'
+    );
+    await expect(hostPage.locator('[data-psychic-banner]')).toContainText(
+      'MobileJordan nailed Biggest Hater + Most Polarizing!'
     );
     await assertNoHorizontalOverflow(guestPage, 'reveal-mobile');
     // CSS cascade-layer regression guard: inverse/gold buttons must keep readable ink on reveal
@@ -235,15 +252,26 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await expect(latePage.locator('.tier-board.is-revealed')).toBeVisible();
     await expect(latePage.locator('.reveal-meta-line')).toContainText('3 ballots');
 
-    // 9. Next Round modal launches a new pack room & broadcasts live Jump In banner to squad
+    // 9. Next Round modal launches a 12-item Quick Brawl Round 2 & broadcasts live Jump In banner to squad
     await hostPage.locator('[data-next-round-btn]').click();
     const nextRoundDialog = hostPage.locator('dialog[aria-labelledby="next-round-dialog-title"]');
     await expect(nextRoundDialog).toBeVisible();
-    await nextRoundDialog.locator('[data-next-round-random]').click();
+    await nextRoundDialog.locator('[data-next-round-quick-brawl]').check();
+    await nextRoundDialog.locator('[data-next-round-pick]').click();
     await hostPage.waitForURL(
       (u) => /\/r\/[A-Z0-9]{6}$/.test(u.pathname) && !u.pathname.endsWith(roomCode)
     );
     const nextRoomCode = hostPage.url().split('/r/')[1]!;
+    await expect(hostPage.locator('[data-series-round-pill]')).toHaveText('ROUND 2');
+    await expect(hostPage.locator('[data-quick-brawl-pill]')).toContainText('Quick Brawl');
+    await expect(hostPage.locator('.ranking-progress-text')).toContainText('0/12');
+
+    // Unweighted Pass / Never Tried ('p' hotkey) moves contender into collapsible pass bin & restores cleanly
+    await hostPage.keyboard.press('p');
+    await expect(hostPage.locator('.pass-bin-section')).toBeVisible();
+    await hostPage.locator('.pass-bin-summary').click();
+    await hostPage.locator('.pass-bin-chip').first().click();
+    await expect(hostPage.locator('.pass-bin-section')).toHaveCount(0);
 
     const nextRoundBanner = guestPage.locator('[data-next-round-banner]');
     await expect(nextRoundBanner).toBeVisible({ timeout: 10_000 });
@@ -382,6 +410,16 @@ test('Board-first /create click-to-edit modal, drag-to-rank guard, Guest hosting
     await page.mouse.up();
     await expect(page.locator('[data-tier-row="D"] button.item-tile')).toContainText('Hot Honey Drizzle');
     await expect(carryNote).toHaveText('2 picks carry into the room');
+    await page.waitForTimeout(80);
+
+    // 3c. Phase 2A Flexible 8-tier expansion (+S+ GOAT, +E Meh) preserves placed picks with WCAG AA stamp contrast
+    await page.locator('[data-add-tier-sp]').click();
+    await page.locator('[data-add-tier-e]').click();
+    await expect(page.locator('[data-tier-manage-bar]')).toContainText('Tiers (8/8)');
+    await expect(page.locator('[data-tier-row="SP"]')).toBeVisible();
+    await expect(page.locator('[data-tier-row="E"]')).toBeVisible();
+    await assertMinContrast(page, '[data-tier-row="SP"] .tier-stamp .tier-letter', 'sp-tier-stamp');
+    await assertMinContrast(page, '[data-tier-row="E"] .tier-stamp .tier-letter', 'e-tier-stamp');
 
     // 3. Open Room & Tier Options accordion to set guest host name & launch room
     await page.locator('.builder-options-summary').click();
@@ -405,6 +443,28 @@ test('Board-first /create click-to-edit modal, drag-to-rank guard, Guest hosting
     await expect(page.locator('[data-room-code-badge]')).toContainText('#••••••');
     await page.locator('[data-streamer-mode-btn]').click();
     await expect(page.locator('[data-room-code-badge]')).toContainText(`#${roomCode}`);
+    await page.keyboard.press('Escape');
+
+    // 5. 8-tier room Showtime steps cleanly all the way to stage 8 (S+ top tier) without 400 validation failure
+    await page.keyboard.press('1');
+    await page.keyboard.press('p');
+    await page.locator('[data-reveal-now-btn]').click();
+    await page.locator('dialog.confirm-dialog [data-confirm-reveal-btn]').click();
+    await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
+
+    let showtime400 = false;
+    page.on('response', (res) => {
+      if (res.url().includes('/showtime') && res.status() >= 400) showtime400 = true;
+    });
+    await page.locator('[data-showtime-btn]').click();
+    await page.locator('[data-showtime-pause-btn]').click();
+    while ((await page.locator('[data-showtime-next-btn]').count()) > 0) {
+      await page.locator('[data-showtime-next-btn]').click();
+    }
+    await page.waitForTimeout(150);
+    expect(showtime400).toBe(false);
+    await page.locator('[data-showtime-btn]').click();
+    await expect(page.locator('.showtime-control-bar')).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
   } finally {
@@ -678,11 +738,11 @@ test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, Edit Pic
     await page.waitForURL(/\/solo\/custom$/);
     await expect(page.locator('.custom-crowd-banner.is-matched')).toContainText('Comparing 18 of 19');
 
-    // Place a couple Pixar movies + the custom item, then Reveal Crowd Verdict
-    await page.keyboard.press('f');
-    await page.keyboard.press('s');
+    // Place the custom item first (immune to shuffle order), then a couple Pixar movies, then Reveal Crowd Verdict
     await page.locator('.unranked-grid button.item-tile', { hasText: 'My Friend Dave Movie' }).click();
     await page.keyboard.press('a');
+    await page.keyboard.press('f');
+    await page.keyboard.press('s');
 
     await page.locator('[data-solo-submit]').click();
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
@@ -961,7 +1021,7 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
 
       if (!vp.mobile) {
         // Real pointer drag of first unranked tile onto an empty visible tier must keep row & tray static
-        const dragTier = vp.name === 'desktop-1280' ? 'B' : 'S';
+        const dragTier = vp.name === 'desktop-1280' ? 'C' : 'S';
         const firstTile = page.locator('.unranked-grid .item-tile').first();
         const targetZone = page.locator(`[data-tier-row="${dragTier}"] .tier-dropzone`);
         await firstTile.scrollIntoViewIfNeeded();

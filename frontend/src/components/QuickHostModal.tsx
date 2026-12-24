@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import '../styles/packs.css';
-import { TIER_KEYS, TIMER_PRESETS } from '../../../shared/types';
-import type { BallotPlacements, StarterPack, TierKey, TimerPreset } from '../../../shared/types';
+import { PASS_TIER_KEY, TIER_KEYS, TIMER_PRESETS } from '../../../shared/types';
+import type {
+  BallotPlacements,
+  PlacementValue,
+  StarterPack,
+  TierKey,
+  TimerPreset,
+} from '../../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/authContext';
 import { useNativeDialog } from '../lib/useNativeDialog';
@@ -60,6 +66,7 @@ export function QuickHostModal({
 
   const [guestName, setGuestName] = useState<string>(() => readStoredHostName());
   const [timerSeconds, setTimerSeconds] = useState<TimerPreset>(0);
+  const [quickBrawl, setQuickBrawl] = useState(false);
   const [autoRevealWhenAllLocked, setAutoRevealWhenAllLocked] = useState(true);
   const [allowLateJoin, setAllowLateJoin] = useState(true);
   const [carryPicks, setCarryPicks] = useState(true);
@@ -72,8 +79,8 @@ export function QuickHostModal({
     const validIds = new Set(pack.items.map((it) => it.id));
     const filtered: BallotPlacements = {};
     for (const [id, tier] of Object.entries(initialPlacements)) {
-      if (validIds.has(id) && VALID_TIER_KEY_SET.has(tier)) {
-        filtered[id] = tier as TierKey;
+      if (validIds.has(id) && (VALID_TIER_KEY_SET.has(tier) || tier === PASS_TIER_KEY)) {
+        filtered[id] = tier as PlacementValue;
       }
     }
     return filtered;
@@ -84,6 +91,7 @@ export function QuickHostModal({
   useEffect(() => {
     if (!isOpen || !pack) return;
     setTimerSeconds(0);
+    setQuickBrawl(false);
     setAutoRevealWhenAllLocked(true);
     setAllowLateJoin(true);
     setCarryPicks(initialPickCount > 0);
@@ -117,9 +125,12 @@ export function QuickHostModal({
         ? (initialPlacementOrder ?? []).filter((id) => validIds.has(id))
         : undefined;
 
+      const canQuickBrawl = pack.items.length >= 18;
+      const useQuickBrawl = canQuickBrawl && quickBrawl;
       const payload: Parameters<typeof api.createRoom>[0] & {
         streamerMode?: boolean;
         allowLateJoin?: boolean;
+        quickBrawl?: boolean;
       } = {
         title: pack.title,
         description: pack.tagline,
@@ -130,8 +141,9 @@ export function QuickHostModal({
         startTimerImmediately: timerSeconds > 0,
         autoRevealWhenAllLocked,
         allowLateJoin,
-        ...(carryActive ? { hostPlacements: validInitialPlacements } : {}),
-        ...(carryActive && cleanOrder && cleanOrder.length > 0
+        ...(useQuickBrawl ? { quickBrawl: true } : {}),
+        ...(carryActive && !useQuickBrawl ? { hostPlacements: validInitialPlacements } : {}),
+        ...(carryActive && !useQuickBrawl && cleanOrder && cleanOrder.length > 0
           ? { hostPlacementOrder: cleanOrder }
           : {}),
         ...(streamerMode ? { streamerMode: true } : {}),
@@ -227,6 +239,35 @@ export function QuickHostModal({
               </div>
             )}
 
+            {pack.items.length >= 18 && (
+              <fieldset className="quick-host-field">
+                <legend className="quick-host-label">Round Length</legend>
+                <div className="quick-brawl-toggle" role="group" aria-label="Round length">
+                  <button
+                    type="button"
+                    className={`quick-brawl-pill ${!quickBrawl ? 'is-active' : ''}`}
+                    aria-pressed={!quickBrawl}
+                    onClick={() => setQuickBrawl(false)}
+                  >
+                    Full Pack ({pack.items.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`quick-brawl-pill ${quickBrawl ? 'is-active' : ''}`}
+                    aria-pressed={quickBrawl}
+                    onClick={() => setQuickBrawl(true)}
+                  >
+                    Quick Brawl (12)
+                  </button>
+                </div>
+                {quickBrawl && (
+                  <p className="field-hint quick-host-timer-hint">
+                    Balanced 12-item spread across all tiers · ~60s round.
+                  </p>
+                )}
+              </fieldset>
+            )}
+
             <fieldset className="quick-host-field">
               <legend className="quick-host-label">Timer</legend>
               <div className="timer-pill-row" role="group" aria-label="Countdown preset">
@@ -271,7 +312,7 @@ export function QuickHostModal({
                 <span>Allow late friends to rank blind</span>
               </label>
 
-              {initialPickCount > 0 && (
+              {initialPickCount > 0 && !(pack.items.length >= 18 && quickBrawl) && (
                 <label className="checkbox-row">
                   <input
                     type="checkbox"

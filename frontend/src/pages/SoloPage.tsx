@@ -7,6 +7,7 @@ import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { getDailySpotlight, SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
+  PASS_TIER_KEY,
   TIER_WEIGHTS,
   type BallotPlacements,
   type SoloCrowdComparison,
@@ -189,12 +190,24 @@ export function SoloPage() {
     [imageMap, pack.items]
   );
 
-  const placedCount = Object.keys(placements).length;
+  const scoredPlacements = useMemo(() => {
+    const out: Record<string, TierKey> = {};
+    for (const [id, v] of Object.entries(placements)) {
+      if (v !== PASS_TIER_KEY) out[id] = v;
+    }
+    return out;
+  }, [placements]);
+
+  const placedCount = Object.keys(scoredPlacements).length;
+  const passedCount = useMemo(
+    () => Object.values(placements).filter((v) => v === PASS_TIER_KEY).length,
+    [placements]
+  );
   const orderIndexMap = useMemo(
     () => new Map(placementOrder.map((id, i) => [id, i])),
     [placementOrder]
   );
-  const allPlaced = tierItems.length > 0 && placedCount === tierItems.length;
+  const allPlaced = tierItems.length > 0 && placedCount + passedCount === tierItems.length;
   const hasAnyImages = tierItems.some((it) => Boolean(it.imageUrl));
   const isEditorial =
     isEditorialPack(pack.id) || ('artStyle' in pack && pack.artStyle === 'editorial');
@@ -222,7 +235,7 @@ export function SoloPage() {
 
     for (const [itemId, challengerTier] of Object.entries(incomingChallenge.placements)) {
       const playerTier = placements[itemId];
-      if (!playerTier) continue;
+      if (!playerTier || playerTier === PASS_TIER_KEY || challengerTier === PASS_TIER_KEY) continue;
       overlap += 1;
       const gap = Math.abs(TIER_WEIGHTS[playerTier] - TIER_WEIGHTS[challengerTier]);
       totalGap += gap;
@@ -277,7 +290,7 @@ export function SoloPage() {
         alreadyVoted = false;
       }
 
-      const res = await api.scoreSoloPack(pack.id, placements, !alreadyVoted);
+      const res = await api.scoreSoloPack(pack.id, scoredPlacements, !alreadyVoted);
       if (!alreadyVoted) {
         try {
           window.sessionStorage.setItem(voteKey, '1');
@@ -482,6 +495,7 @@ export function SoloPage() {
                   <span className="reveal-verdict-label">{comparison.agreementLabel}</span>
                   <span>Contrarian {comparison.contrarianScore}/100</span>
                   <span>{comparison.exactTierMatchPct}% exact match</span>
+                  {passedCount > 0 && <span>{passedCount} passed</span>}
                 </p>
               </div>
 
@@ -763,25 +777,34 @@ export function SoloPage() {
                       {incomingChallenge.challengerName || 'Challenger'}
                     </span>
                     <div className="inspect-vote-right">
-                      <span className="mono-dim">
-                        {inspectedEntry.playerTier === inspectedChallengerTier
-                          ? 'Same tier'
-                          : inspectedEntry.playerTier
-                            ? `${Math.abs(
-                                TIER_WEIGHTS[inspectedEntry.playerTier] -
-                                  TIER_WEIGHTS[inspectedChallengerTier]
-                              )} tier gap`
-                            : '1v1 pick'}
-                      </span>
-                      <span
-                        className="mini-tier-pill"
-                        style={{
-                          backgroundColor: TIER_BY_KEY.get(inspectedChallengerTier)?.color,
-                          color: TIER_BY_KEY.get(inspectedChallengerTier)?.textColor,
-                        }}
-                      >
-                        {inspectedChallengerTier}
-                      </span>
+                      {inspectedChallengerTier === PASS_TIER_KEY ? (
+                        <>
+                          <span className="mono-dim">Skipped / never tried</span>
+                          <span className="mini-tier-pill">PASS</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="mono-dim">
+                            {inspectedEntry.playerTier === inspectedChallengerTier
+                              ? 'Same tier'
+                              : inspectedEntry.playerTier
+                                ? `${Math.abs(
+                                    TIER_WEIGHTS[inspectedEntry.playerTier] -
+                                      TIER_WEIGHTS[inspectedChallengerTier]
+                                  )} tier gap`
+                                : '1v1 pick'}
+                          </span>
+                          <span
+                            className="mini-tier-pill"
+                            style={{
+                              backgroundColor: TIER_BY_KEY.get(inspectedChallengerTier)?.color,
+                              color: TIER_BY_KEY.get(inspectedChallengerTier)?.textColor,
+                            }}
+                          >
+                            {inspectedChallengerTier}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}

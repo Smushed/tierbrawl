@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { getStarterPack } from '../../shared/packs.js';
 import {
   FAN_POLL_CATEGORIES,
+  PASS_TIER_KEY,
   REACTION_KINDS,
   TIER_KEYS,
   TIMER_PRESETS,
@@ -93,6 +95,7 @@ export function containsDisallowedLanguage(text: string): boolean {
 const hexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Color must be a 6-digit hex value');
 
 export const tierKeySchema = z.enum(TIER_KEYS);
+export const placementValueSchema = z.union([tierKeySchema, z.literal(PASS_TIER_KEY)]);
 
 export const tierConfigSchema = z.object({
   key: tierKeySchema,
@@ -117,6 +120,7 @@ export const createRoomSchema = z
     description: cleanString(0, 240).optional().default(''),
     category: cleanString(1, 40).optional().default('Custom'),
     packId: cleanString(1, 60).nullable().optional().default(null),
+    quickBrawl: z.boolean().optional().default(false),
     isPublic: z.boolean().optional().default(false),
     allowLateJoin: z.boolean().optional().default(true),
     streamerMode: z.boolean().optional().default(false),
@@ -132,12 +136,17 @@ export const createRoomSchema = z
     startTimerImmediately: z.boolean().optional().default(false),
     autoRevealWhenAllLocked: z.boolean().optional().default(false),
     autoRevealMinPlayers: z.number().int().min(2).max(60).optional().default(2),
-    tiers: z.array(tierConfigSchema).length(6).optional(),
+    tiers: z
+      .array(tierConfigSchema)
+      .min(3, 'Include at least 3 tiers')
+      .max(8, 'Maximum 8 tiers allowed')
+      .optional(),
     items: z
       .array(tierItemInputSchema)
-      .min(4, 'Add at least 4 items to create a room')
-      .max(40, 'Maximum 40 items per room'),
-    hostPlacements: z.record(z.string().min(1).max(80), tierKeySchema).optional(),
+      .max(40, 'Maximum 40 items per room')
+      .optional()
+      .default([]),
+    hostPlacements: z.record(z.string().min(1).max(80), placementValueSchema).optional(),
     hostPlacementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
     clonedFromCode: cleanString(1, 12).nullable().optional().default(null),
   })
@@ -170,22 +179,33 @@ export const createRoomSchema = z
         }
         seen.add(tier.key);
       }
-      if (seen.size !== 6) {
+      if (seen.size < 3 || seen.size > 8) {
         ctx.addIssue({
           code: 'custom',
-          message: 'All 6 tiers (S, A, B, C, D, F) must be provided.',
+          message: 'Provide between 3 and 8 unique tiers.',
           path: ['tiers'],
         });
       }
     }
 
-    const imgCheck = validateRoomImageBudget(data.items);
-    if (!imgCheck.ok) {
+    const hasValidStarterPack = Boolean(data.packId && getStarterPack(data.packId));
+    if (data.items.length < 4 && !(data.quickBrawl && hasValidStarterPack)) {
       ctx.addIssue({
         code: 'custom',
-        message: imgCheck.reason ?? 'Invalid image URL or image budget exceeded.',
+        message: 'Add at least 4 items to create a room',
         path: ['items'],
       });
+    }
+
+    if (data.items.length > 0) {
+      const imgCheck = validateRoomImageBudget(data.items);
+      if (!imgCheck.ok) {
+        ctx.addIssue({
+          code: 'custom',
+          message: imgCheck.reason ?? 'Invalid image URL or image budget exceeded.',
+          path: ['items'],
+        });
+      }
     }
   });
 
@@ -197,15 +217,24 @@ export const joinRoomSchema = z.object({
 });
 
 export const saveBallotSchema = z.object({
-  placements: z.record(z.string().min(1).max(80), tierKeySchema),
+  placements: z.record(z.string().min(1).max(80), placementValueSchema),
   placementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
 });
 
 export const lockBallotSchema = z.object({
   lockedIn: z.boolean(),
-  placements: z.record(z.string().min(1).max(80), tierKeySchema).optional(),
+  placements: z.record(z.string().min(1).max(80), placementValueSchema).optional(),
   placementOrder: z.array(z.string().min(1).max(80)).max(60).optional(),
 });
+
+export const propBetSchema = z
+  .object({
+    haterParticipantId: cleanString(1, 80).nullable().optional(),
+    polarizingItemId: cleanString(1, 80).nullable().optional(),
+  })
+  .refine((data) => Boolean(data.haterParticipantId || data.polarizingItemId), {
+    message: 'Select at least one blind prop bet.',
+  });
 
 export const kickParticipantSchema = z.object({
   participantId: cleanString(1, 80, 'Participant ID is required'),
@@ -216,7 +245,7 @@ export const lobbyLockSchema = z.object({
 });
 
 export const showtimeSchema = z.object({
-  stage: z.number().int().min(0).max(6).nullable(),
+  stage: z.number().int().min(0).max(8).nullable(),
 });
 
 export const reportRoomSchema = z.object({
@@ -240,7 +269,7 @@ export const fanVoteSchema = z.object({
 });
 
 export const soloSubmitSchema = z.object({
-  placements: z.record(z.string().min(1).max(80), tierKeySchema),
+  placements: z.record(z.string().min(1).max(80), placementValueSchema),
   recordVote: z.boolean().optional().default(true),
 });
 
@@ -284,6 +313,7 @@ export const rematchSchema = z
       .optional(),
     isPublic: z.boolean().optional(),
     packId: cleanString(1, 60).nullable().optional(),
+    quickBrawl: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.isPublic && data.title && containsDisallowedLanguage(data.title)) {
@@ -297,5 +327,5 @@ export const rematchSchema = z
 
 export function normalizeTierOrder(tiers: TierConfig[]): TierConfig[] {
   const byKey = new Map(tiers.map((t) => [t.key, t]));
-  return TIER_KEYS.map((key) => byKey.get(key)!);
+  return TIER_KEYS.filter((key) => byKey.has(key)).map((key) => byKey.get(key)!);
 }

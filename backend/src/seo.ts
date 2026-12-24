@@ -340,11 +340,13 @@ function renderArcadeFrame(): string {
 }
 
 const OG_TIER_PALETTE: Record<TierKey, { color: string; fg: string }> = {
+  SP: { color: '#FFB800', fg: '#0A0A0C' },
   S: { color: '#C9241D', fg: '#FFFFFF' },
   A: { color: '#FF7A1A', fg: '#0A0A0C' },
   B: { color: '#FFB800', fg: '#0A0A0C' },
   C: { color: '#29C766', fg: '#0A0A0C' },
   D: { color: '#2D88FF', fg: '#0A0A0C' },
+  E: { color: '#4F46E5', fg: '#FFFFFF' },
   F: { color: '#525260', fg: '#F5F5F0' },
 };
 
@@ -425,11 +427,13 @@ export function renderPackOgSvg(slug: string, liveStats: PackCrowdStatsDoc | nul
   if (!pack) return renderDefaultOgSvg();
 
   const grouped: Record<TierKey, Array<{ name: string; mean: number }>> = {
+    SP: [],
     S: [],
     A: [],
     B: [],
     C: [],
     D: [],
+    E: [],
     F: [],
   };
 
@@ -505,6 +509,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
   }
 
   // Revealed consensus board OG preview: include only locked-in ballots so in-progress late-joiners stay blind
+  const activeTiers = room.tiers.length > 0 ? room.tiers : DEFAULT_TIER_CONFIGS;
   const report = computeConsensusReport(
     room.items,
     room.participants
@@ -514,13 +519,19 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
         displayName: p.displayName,
         placements: p.placements,
       })),
-    room.tiers
+    activeTiers,
+    room.predictions
   );
 
-  const displayKeys: TierKey[] = ['S', 'A', 'F'];
-  const rowsMarkup = displayKeys
-    .map((key, idx) => {
-      const cfg = room.tiers.find((t) => t.key === key) ?? DEFAULT_TIER_CONFIGS[idx]!;
+  // Pick up to 3 active tiers (top, second, bottom — exact [S, A, F] for default 6-tier boards, works for 3–8 custom tiers!)
+  const displayTiers =
+    activeTiers.length <= 3
+      ? activeTiers
+      : [activeTiers[0]!, activeTiers[1]!, activeTiers[activeTiers.length - 1]!];
+
+  const rowsMarkup = displayTiers
+    .map((cfg, idx) => {
+      const key = cfg.key;
       const fallbackPalette = OG_TIER_PALETTE[key];
       const isLegacyLowContrastS =
         key === 'S' && cfg.color.toUpperCase() === '#EE342C' && cfg.textColor.toUpperCase() === '#FFFFFF';
@@ -529,7 +540,7 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
       const stampInk =
         cfg.color === '#262930' || isLegacyLowContrastS ? fallbackPalette.fg : cfg.textColor;
       const y = 212 + idx * 80;
-      const top = report.tiers[key].slice(0, 3);
+      const top = (report.tiers[key] ?? []).slice(0, 3);
       const pills =
         top.length > 0
           ? top

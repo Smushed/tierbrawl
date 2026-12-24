@@ -4,17 +4,25 @@ import {
   computeConsensusReport,
   computeCustomSoloVsCrowd,
   computeSoloVsCrowd,
+  computeTierWeights,
   matchCustomBoardToCatalog,
   scoreToTier,
 } from '../shared/consensus.js';
 import { PACK_ART_MANIFEST } from '../shared/packArtManifest.js';
-import { getStarterPack, STARTER_PACKS } from '../shared/packs.js';
+import { getStarterPack, selectQuickBrawlItems, STARTER_PACKS } from '../shared/packs.js';
 import {
   getDailySpotlight,
   GROUP_SUGGESTIONS,
   SUGGESTION_CATEGORIES,
 } from '../shared/suggestions.js';
-import { DEFAULT_TIER_CONFIGS, type StarterPack, type TierItem } from '../shared/types.js';
+import {
+  DEFAULT_TIER_CONFIGS,
+  OPTIONAL_TIER_PRESETS,
+  PASS_TIER_KEY,
+  type StarterPack,
+  type TierConfig,
+  type TierItem,
+} from '../shared/types.js';
 
 const SAMPLE_ITEMS: TierItem[] = [
   { id: 'innout', name: 'In-N-Out' },
@@ -408,4 +416,167 @@ test('Consensus superlatives block 1-item snipers, fix 1-player & 2-player rooms
   });
   assert.notEqual(perfectMatch.agreementLabel, 'CONSENSUS ARCHITECT');
   assert.ok(['NPC TASTE', 'PLAYED IT SAFE'].includes(perfectMatch.agreementLabel));
+});
+
+test('Flexible 3–8 custom tiers, unweighted PASS exclusion, Quick Brawl 12-item stratification, and Psychic prop-bet scoring', () => {
+  // 1. computeTierWeights & scoreToTier for default 6, custom 3, and custom 8 tiers
+  const defaultWeights = computeTierWeights(DEFAULT_TIER_CONFIGS);
+  assert.equal(defaultWeights.S, 5);
+  assert.equal(defaultWeights.A, 4);
+  assert.equal(defaultWeights.B, 3);
+  assert.equal(defaultWeights.C, 2);
+  assert.equal(defaultWeights.D, 1);
+  assert.equal(defaultWeights.F, 0);
+
+  const threeTiers: TierConfig[] = [
+    DEFAULT_TIER_CONFIGS[0]!, // S
+    DEFAULT_TIER_CONFIGS[2]!, // B
+    DEFAULT_TIER_CONFIGS[5]!, // F
+  ];
+  const w3 = computeTierWeights(threeTiers);
+  assert.equal(w3.S, 5);
+  assert.equal(w3.B, 2.5);
+  assert.equal(w3.F, 0);
+  assert.equal(scoreToTier(4.2, threeTiers), 'S');
+  assert.equal(scoreToTier(2.6, threeTiers), 'B');
+  assert.equal(scoreToTier(0.8, threeTiers), 'F');
+
+  const eightTiers: TierConfig[] = [
+    OPTIONAL_TIER_PRESETS.SP,
+    DEFAULT_TIER_CONFIGS[0]!,
+    DEFAULT_TIER_CONFIGS[1]!,
+    DEFAULT_TIER_CONFIGS[2]!,
+    DEFAULT_TIER_CONFIGS[3]!,
+    DEFAULT_TIER_CONFIGS[4]!,
+    OPTIONAL_TIER_PRESETS.E,
+    DEFAULT_TIER_CONFIGS[5]!,
+  ];
+  const w8 = computeTierWeights(eightTiers);
+  assert.equal(w8.SP, 5);
+  assert.equal(w8.F, 0);
+  assert.ok(w8.SP > w8.S && w8.S > w8.A && w8.D > w8.E && w8.E > w8.F);
+  assert.equal(scoreToTier(4.9, eightTiers), 'SP');
+  assert.equal(scoreToTier(0.7, eightTiers), 'E');
+
+  // 2. Consensus with 8 tiers + PASS exclusion + Psychic winners
+  const items: TierItem[] = [
+    { id: 'goat', name: 'GOAT Pick' },
+    { id: 'war', name: 'War Zone Pick' },
+    { id: 'mid', name: 'Mid Pick' },
+    { id: 'unknown', name: 'Obscure Pick' },
+  ];
+  const report = computeConsensusReport(
+    items,
+    [
+      {
+        participantId: 'maya',
+        displayName: 'Maya',
+        placements: { goat: 'SP', war: 'SP', mid: 'A', unknown: PASS_TIER_KEY },
+      },
+      {
+        participantId: 'jordan',
+        displayName: 'Jordan',
+        placements: { goat: 'SP', war: 'F', mid: 'E', unknown: PASS_TIER_KEY },
+      },
+      {
+        participantId: 'sam',
+        displayName: 'Sam',
+        placements: { goat: 'SP', war: 'SP', mid: 'B', unknown: 'C' },
+      },
+      {
+        // All-PASS ballot must NOT count as active ballot, but DOES count in passCount
+        participantId: 'passer',
+        displayName: 'Passer',
+        placements: { unknown: PASS_TIER_KEY },
+      },
+    ],
+    eightTiers,
+    {
+      maya: {
+        participantId: 'maya',
+        displayName: 'Maya',
+        haterParticipantId: 'jordan',
+        polarizingItemId: 'war',
+        submittedAt: 100,
+      },
+      sam: {
+        participantId: 'sam',
+        displayName: 'Sam',
+        haterParticipantId: 'jordan',
+        polarizingItemId: 'goat',
+        submittedAt: 90,
+      },
+      jordan: {
+        participantId: 'jordan',
+        displayName: 'Jordan',
+        haterParticipantId: 'maya',
+        polarizingItemId: 'goat',
+        submittedAt: 80,
+      },
+    }
+  );
+
+  assert.equal(report.activeBallotCount, 3, 'All-PASS ballot must not inflate activeBallotCount');
+  assert.equal(report.itemsById['goat']?.consensusTier, 'SP');
+  assert.equal(report.itemsById['unknown']?.voteCount, 1, 'PASS votes excluded from scored voteCount');
+  assert.equal(report.itemsById['unknown']?.passCount, 3);
+  assert.equal(report.itemsById['unknown']?.mean, Math.round(w8.C * 100) / 100);
+
+  const mayaStats = report.participantStats.find((p) => p.participantId === 'maya')!;
+  assert.equal(mayaStats.placedCount, 3);
+  assert.equal(mayaStats.passedCount, 1);
+
+  assert.equal(report.psychicWinners.length, 2);
+  assert.deepEqual(report.psychicWinners[0], {
+    participantId: 'maya',
+    displayName: 'Maya',
+    hits: 2,
+    haterHit: true,
+    polarizingHit: true,
+  });
+  assert.deepEqual(report.psychicWinners[1], {
+    participantId: 'sam',
+    displayName: 'Sam',
+    hits: 1,
+    haterHit: true,
+    polarizingHit: false,
+  });
+
+  // 3. Solo PASS exclusion
+  const ff = getStarterPack('fast-food-chains')!;
+  const soloPass = computeSoloVsCrowd(ff, {
+    [ff.items[0]!.id]: 'S',
+    [ff.items[1]!.id]: PASS_TIER_KEY,
+    [ff.items[2]!.id]: PASS_TIER_KEY,
+  });
+  assert.equal(soloPass.placedCount, 1);
+  assert.equal(soloPass.passedCount, 2);
+  assert.equal(soloPass.diffs[1]?.passed, true);
+  assert.equal(soloPass.diffs[1]?.playerTier, null);
+
+  // 4. Quick Brawl stratified 12-item selection across all >=18-item packs
+  const largePacks = STARTER_PACKS.filter((p) => p.items.length >= 18);
+  assert.ok(largePacks.length >= 15);
+  for (const pack of largePacks) {
+    const drawA = selectQuickBrawlItems(pack, 'ROOM23', 12);
+    const drawB = selectQuickBrawlItems(pack, 'ROOM23', 12);
+    assert.equal(drawA.length, 12, `Quick Brawl on ${pack.id} must return 12 items`);
+    assert.deepEqual(drawA, drawB, 'Quick Brawl selection must be deterministic for same seed');
+    const uniqueIds = new Set(drawA.map((i) => i.id));
+    assert.equal(uniqueIds.size, 12);
+
+    // Must cover all 6 S–F seed bands!
+    const bandsHit = new Set(
+      drawA.map((it) => {
+        const seed = pack.items.find((s) => s.id === it.id)!;
+        return scoreToTier(seed.seedMean);
+      })
+    );
+    assert.equal(bandsHit.size, 6, `Quick Brawl on ${pack.id} must span all 6 S–F bands`);
+  }
+
+  // Different seeds produce different draws on a 28-item pack
+  const drawSeed1 = selectQuickBrawlItems(ff, 'SEEDAA', 12).map((i) => i.id);
+  const drawSeed2 = selectQuickBrawlItems(ff, 'SEEDBB', 12).map((i) => i.id);
+  assert.notDeepEqual(drawSeed1, drawSeed2);
 });

@@ -10,6 +10,7 @@ import type {
   KickParticipantRequest,
   LobbyLockRequest,
   PackCrowdStatsDoc,
+  PropBetRequest,
   ReactionKind,
   RematchRoomRequest,
   ReportRoomRequest,
@@ -167,6 +168,7 @@ export interface CreateRoomPayload {
   description?: string;
   category?: string;
   packId?: string | null;
+  quickBrawl?: boolean;
   isPublic?: boolean;
   allowLateJoin?: boolean;
   streamerMode?: boolean;
@@ -350,6 +352,13 @@ export const api = {
     return apiFetch<{ room: RoomPublicResponse }>(
       `/api/rooms/${encodeURIComponent(code.toUpperCase())}/reveal`,
       { method: 'POST', body: {} }
+    );
+  },
+  submitPropBet: (code: string, payload: PropBetRequest) => {
+    clearRoomEtagCache(code);
+    return apiFetch<{ room: RoomPublicResponse }>(
+      `/api/rooms/${encodeURIComponent(code.toUpperCase())}/predict`,
+      { method: 'POST', body: payload }
     );
   },
   postReaction: (

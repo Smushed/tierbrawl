@@ -7,6 +7,7 @@ import {
   type TierKey,
 } from '../../../shared/types.js';
 import {
+  hashSeriesIdentity,
   roomToListItem,
   type ClaimGuestResult,
   type DataStore,
@@ -233,9 +234,36 @@ export class MemoryStore implements DataStore {
               rx.targetParticipantName = null;
             }
           }
+          if (room.predictions) {
+            const guestPred = room.predictions[removedId];
+            if (guestPred && !room.predictions[existingUidSeat.id]) {
+              room.predictions[existingUidSeat.id] = {
+                ...guestPred,
+                participantId: existingUidSeat.id,
+                displayName: existingUidSeat.displayName,
+              };
+            }
+            delete room.predictions[removedId];
+            for (const pred of Object.values(room.predictions)) {
+              if (pred.haterParticipantId === removedId) {
+                pred.haterParticipantId = existingUidSeat.id;
+              }
+            }
+          }
           if (!room.memberUids.includes(uid)) room.memberUids.push(uid);
           if (!room.auditUids.includes(uid)) room.auditUids.push(uid);
           changed = true;
+        }
+      }
+
+      if (Array.isArray(room.seriesStandingKeys)) {
+        const guestSeriesKey = hashSeriesIdentity('guest', guestId);
+        const uidSeriesKey = hashSeriesIdentity('uid', uid);
+        for (let i = 0; i < room.seriesStandingKeys.length; i += 1) {
+          if (room.seriesStandingKeys[i] === guestSeriesKey) {
+            room.seriesStandingKeys[i] = uidSeriesKey;
+            changed = true;
+          }
         }
       }
 
@@ -336,11 +364,13 @@ export class MemoryStore implements DataStore {
     packId: string,
     placements: Record<string, TierKey>
   ): Promise<PackCrowdStatsDoc> {
-    const deltas = Object.entries(placements).map(([itemId, tier]) => ({
-      itemId,
-      scoreSum: TIER_WEIGHTS[tier],
-      voteCount: 1,
-    }));
+    const deltas = Object.entries(placements)
+      .filter(([, tier]) => tier in TIER_WEIGHTS)
+      .map(([itemId, tier]) => ({
+        itemId,
+        scoreSum: TIER_WEIGHTS[tier],
+        voteCount: 1,
+      }));
     return this.applyCrowdDelta(packId, deltas, false);
   }
 
@@ -438,6 +468,28 @@ export class MemoryStore implements DataStore {
         if (r.targetParticipantId && scrubbedParticipantIds.has(r.targetParticipantId)) {
           r.targetParticipantName = 'Deleted User';
           touched = true;
+        }
+      }
+      if (room.predictions) {
+        for (const pred of Object.values(room.predictions)) {
+          if (scrubbedParticipantIds.has(pred.participantId)) {
+            pred.displayName = 'Deleted User';
+            touched = true;
+          }
+        }
+      }
+      if (Array.isArray(room.seriesStandingKeys) && Array.isArray(room.seriesStandings)) {
+        const uidSeriesKey = hashSeriesIdentity('uid', uid);
+        const guestSeriesKey = guestId ? hashSeriesIdentity('guest', guestId) : null;
+        for (let i = 0; i < room.seriesStandingKeys.length; i += 1) {
+          const k = room.seriesStandingKeys[i];
+          if (k === uidSeriesKey || (guestSeriesKey && k === guestSeriesKey)) {
+            room.seriesStandingKeys[i] = anonVoterHash();
+            if (room.seriesStandings[i]) {
+              room.seriesStandings[i]!.displayName = 'Deleted User';
+            }
+            touched = true;
+          }
         }
       }
       for (const v of room.fanVotes) {

@@ -1,9 +1,19 @@
+import crypto from 'node:crypto';
 import type {
   PackCrowdStatsDoc,
   RoomDocument,
   RoomListItem,
   TierKey,
 } from '../../../shared/types.js';
+
+export function hashSeriesIdentity(kind: 'uid' | 'guest' | 'name', raw: string): string {
+  const normalized = kind === 'name' ? raw.trim().toLowerCase() : raw;
+  return `${kind[0]}:${crypto
+    .createHash('sha256')
+    .update(`tb:series:v1:${kind}:${normalized}`)
+    .digest('hex')
+    .slice(0, 20)}`;
+}
 
 export interface StoredUserProfile {
   uid: string;

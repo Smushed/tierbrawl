@@ -1,5 +1,6 @@
 import {
   DEFAULT_TIER_CONFIGS,
+  PASS_TIER_KEY,
   TIER_KEYS,
   type BallotPlacements,
   type ConsensusReport,
@@ -261,6 +262,14 @@ function sortByPlacementOrder<T extends { id: string }>(items: T[], order?: stri
   return [...items].sort((a, b) => (idxMap.get(a.id) ?? 9999) - (idxMap.get(b.id) ?? 9999));
 }
 
+function createEmptyRows(): Record<TierKey, PosterRowItem[]> {
+  const out = {} as Record<TierKey, PosterRowItem[]>;
+  for (const k of TIER_KEYS) {
+    out[k] = [];
+  }
+  return out;
+}
+
 export function buildRoomPosterInput(
   mode: 'consensus' | 'personal',
   room: {
@@ -279,12 +288,13 @@ export function buildRoomPosterInput(
     participantId?: string | null;
   }
 ): PosterInput {
-  const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const rows = createEmptyRows();
   const editorialArt = room.editorialArt ?? isEditorialPack(room.packId);
 
   if (mode === 'consensus') {
-    for (const k of TIER_KEYS) {
-      rows[k] = room.consensus.tiers[k].map((entry) => ({
+    for (const cfg of room.tiers) {
+      const k = cfg.key;
+      rows[k] = (room.consensus.tiers[k] ?? []).map((entry) => ({
         name: entry.item.name,
         imageUrl: entry.item.imageUrl,
         imageFit: entry.item.imageFit,
@@ -324,11 +334,12 @@ export function buildRoomPosterInput(
 
   // Personal ballot ("Roast My Tiers")
   const tierLabelMap = new Map(room.tiers.map((t) => [t.key, t.label]));
+  const tierIndexMap = new Map(room.tiers.map((t, idx) => [t.key, idx]));
   const placements = personal?.placements ?? {};
   const orderedItems = sortByPlacementOrder(room.items, personal?.placementOrder);
   for (const item of orderedItems) {
     const tier = placements[item.id];
-    if (!tier) continue;
+    if (!tier || tier === PASS_TIER_KEY || !rows[tier]) continue;
     const consensusItem = room.consensus.itemsById[item.id];
     const roomLabel = consensusItem?.consensusTier
       ? (tierLabelMap.get(consensusItem.consensusTier) ?? consensusItem.consensusTier)
@@ -337,6 +348,12 @@ export function buildRoomPosterInput(
       consensusItem?.consensusTier && consensusItem.consensusTier !== tier && roomLabel
         ? `RM:${roomLabel}`
         : undefined;
+    const playerIdx = tierIndexMap.get(tier);
+    const roomIdx = consensusItem?.consensusTier
+      ? tierIndexMap.get(consensusItem.consensusTier)
+      : undefined;
+    const isHotDiff =
+      playerIdx !== undefined && roomIdx !== undefined && Math.abs(playerIdx - roomIdx) >= 2;
     rows[tier].push({
       name: item.name,
       imageUrl: item.imageUrl,
@@ -344,11 +361,7 @@ export function buildRoomPosterInput(
       hideLabel: item.hideLabel,
       editorialArt,
       scoreBadge: diffStr,
-      highlight:
-        consensusItem?.consensusTier &&
-        Math.abs(TIER_KEYS.indexOf(tier) - TIER_KEYS.indexOf(consensusItem.consensusTier)) >= 2
-          ? 'hot'
-          : null,
+      highlight: isHotDiff ? 'hot' : null,
     });
   }
 
@@ -394,14 +407,18 @@ export function buildSoloPosterInput(
   placementOrder?: string[],
   options?: { tiers?: TierConfig[]; editorialArt?: boolean }
 ): PosterInput {
-  const tiers = options?.tiers?.length === 6 ? options.tiers : DEFAULT_TIER_CONFIGS;
+  const tiers =
+    options?.tiers && options.tiers.length >= 3 && options.tiers.length <= 8
+      ? options.tiers
+      : DEFAULT_TIER_CONFIGS;
   const tierLabelMap = new Map(tiers.map((t) => [t.key, t.label]));
-  const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const rows = createEmptyRows();
   const idxMap = placementOrder ? new Map(placementOrder.map((id, i) => [id, i])) : null;
   const editorialArt = options?.editorialArt ?? isEditorialPack(comparison.packId);
 
-  for (const k of TIER_KEYS) {
-    const matchedEntries = comparison.playerTiers[k].map((d) => ({
+  for (const cfg of tiers) {
+    const k = cfg.key;
+    const matchedEntries = (comparison.playerTiers[k] ?? []).map((d) => ({
       id: d.item.id,
       rowItem: {
         name: d.item.name,
@@ -490,12 +507,14 @@ export function buildCustomSoloPosterInput(board: {
   sharePath?: string;
   footerRight?: string;
 }): PosterInput {
-  const rows: Record<TierKey, PosterRowItem[]> = { S: [], A: [], B: [], C: [], D: [], F: [] };
+  const rows = createEmptyRows();
   const editorialArt = board.editorialArt ?? isEditorialPack(board.packId ?? board.codeOrSlug);
   const ordered = sortByPlacementOrder(board.items, board.placementOrder);
+  let placedCount = 0;
   for (const item of ordered) {
     const tier = board.placements[item.id];
-    if (!tier) continue;
+    if (!tier || tier === PASS_TIER_KEY || !rows[tier]) continue;
+    placedCount += 1;
     rows[tier].push({
       name: item.name,
       imageUrl: item.imageUrl,
@@ -504,7 +523,6 @@ export function buildCustomSoloPosterInput(board: {
       editorialArt,
     });
   }
-  const placedCount = Object.keys(board.placements).length;
   const sharePath = board.sharePath ?? '/create';
   return {
     mode: 'solo',
@@ -787,25 +805,33 @@ async function renderStoryPoster(
   ctx.fillText(fitText(ctx, input.subtitle, innerW), padX, curY + 2);
   curY += 36;
 
-  // S-Tier & F-Tier Highlight Showcase (plus A-Tier if F is empty)
-  const sCfg = input.tiers.find((t) => t.key === 'S') ?? DEFAULT_TIER_CONFIGS[0]!;
-  const fCfg = input.tiers.find((t) => t.key === 'F') ?? DEFAULT_TIER_CONFIGS[5]!;
-  const aCfg = input.tiers.find((t) => t.key === 'A') ?? DEFAULT_TIER_CONFIGS[1]!;
+  // Top-Tier & Bottom-Tier Highlight Showcase (falls back to 2nd tier if bottom tier is empty)
+  const topCfg = input.tiers[0] ?? DEFAULT_TIER_CONFIGS[0]!;
+  const bottomCfg =
+    input.tiers[input.tiers.length - 1] ?? DEFAULT_TIER_CONFIGS[DEFAULT_TIER_CONFIGS.length - 1]!;
+  const secondCfg = input.tiers[1] ?? topCfg;
+  const topItems = (input.rows[topCfg.key] ?? []).slice(0, 5);
+  const bottomItems = (input.rows[bottomCfg.key] ?? []).slice(0, 5);
+  const secondItems = (input.rows[secondCfg.key] ?? []).slice(0, 5);
 
   const showcaseSections: Array<{ cfg: TierConfig; items: PosterRowItem[]; heading: string }> = [
-    { cfg: sCfg, items: input.rows.S.slice(0, 5), heading: `${sCfg.label}-TIER · ${sCfg.subtitle || 'TOP PICKS'}` },
+    {
+      cfg: topCfg,
+      items: topItems,
+      heading: `${topCfg.label}-TIER · ${topCfg.subtitle || 'TOP PICKS'}`,
+    },
   ];
-  if (input.rows.F.length > 0) {
+  if (bottomCfg.key !== topCfg.key && bottomItems.length > 0) {
     showcaseSections.push({
-      cfg: fCfg,
-      items: input.rows.F.slice(0, 5),
-      heading: `${fCfg.label}-TIER · ${fCfg.subtitle || 'BOTTOM PICKS'}`,
+      cfg: bottomCfg,
+      items: bottomItems,
+      heading: `${bottomCfg.label}-TIER · ${bottomCfg.subtitle || 'BOTTOM PICKS'}`,
     });
-  } else {
+  } else if (secondCfg.key !== topCfg.key) {
     showcaseSections.push({
-      cfg: aCfg,
-      items: input.rows.A.slice(0, 5),
-      heading: `${aCfg.label}-TIER · ${aCfg.subtitle || 'ELITE PICKS'}`,
+      cfg: secondCfg,
+      items: secondItems,
+      heading: `${secondCfg.label}-TIER · ${secondCfg.subtitle || 'ELITE PICKS'}`,
     });
   }
 
@@ -845,15 +871,17 @@ async function renderStoryPoster(
     curY += boxH + 18;
   }
 
-  // Remaining compact board mini-summary
-  const miniTiers = input.tiers.filter((t) => input.rows[t.key].length > 0).slice(0, 6);
+  // Remaining compact board mini-summary (fits all 3-8 tiers cleanly above safe-zone CTA)
+  const miniTiers = input.tiers.filter((t) => (input.rows[t.key]?.length ?? 0) > 0);
   if (miniTiers.length > 0) {
+    const compactMini = miniTiers.length > 6;
+    const rowH = compactMini ? 34 : 44;
+    const rowGap = compactMini ? 5 : 7;
     ctx.fillStyle = c.muted;
     ctx.font = '700 16px "IBM Plex Mono", monospace';
     ctx.fillText('FULL BOARD SNAPSHOT', padX, curY + 14);
-    curY += 26;
+    curY += 24;
     for (const cfg of miniTiers) {
-      const rowH = 44;
       roundRect(ctx, padX, curY, innerW, rowH, 2);
       ctx.fillStyle = c.rowBg;
       ctx.fill();
@@ -865,18 +893,22 @@ async function renderStoryPoster(
       ctx.fillStyle = cfg.color === '#262930' ? '#475063' : cfg.color;
       ctx.fill();
       ctx.fillStyle = cfg.textColor;
-      ctx.font = '800 24px "Barlow Condensed", system-ui, sans-serif';
+      ctx.font = compactMini
+        ? '800 20px "Barlow Condensed", system-ui, sans-serif'
+        : '800 24px "Barlow Condensed", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(fitText(ctx, cfg.label, 48), padX + 30, curY + 31);
+      ctx.fillText(fitText(ctx, cfg.label, 48), padX + 30, curY + (compactMini ? 24 : 31));
       ctx.textAlign = 'left';
 
-      const summaryNames = input.rows[cfg.key].map((r) => r.name).join(' · ');
+      const summaryNames = (input.rows[cfg.key] ?? []).map((r) => r.name).join(' · ');
       ctx.fillStyle = c.title;
-      ctx.font = '600 19px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(fitText(ctx, summaryNames, innerW - 92), padX + 78, curY + 29);
-      curY += rowH + 7;
+      ctx.font = compactMini
+        ? '600 17px "Plus Jakarta Sans", system-ui, sans-serif'
+        : '600 19px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, summaryNames, innerW - 92), padX + 78, curY + (compactMini ? 23 : 29));
+      curY += rowH + rowGap;
     }
-    curY += 12;
+    curY += 10;
   }
 
   // Safe-Zone Bottom Viral CTA Bar (pinned well above 1920 - 230 = 1690 so Story reply bar never clips)
@@ -945,8 +977,8 @@ export async function renderPosterCanvas(
   // Preload thumbnails safely (tracking CORS-blocked external URLs)
   const uniqueUrls = new Set<string>();
   let totalPlaced = 0;
-  for (const k of TIER_KEYS) {
-    for (const item of input.rows[k]) {
+  for (const cfg of input.tiers) {
+    for (const item of input.rows[cfg.key] ?? []) {
       totalPlaced += 1;
       if (item.imageUrl) uniqueUrls.add(item.imageUrl);
     }
@@ -979,18 +1011,18 @@ export async function renderPosterCanvas(
   const tileGap = 10;
   const colsPerRow = Math.max(1, Math.floor((tilesAreaW + tileGap) / (tileW + tileGap)));
 
-  // Smart empty-row compaction
-  const rowHeights: Record<TierKey, number> = { S: 50, A: 50, B: 50, C: 50, D: 50, F: 50 };
+  // Smart empty-row compaction across dynamic 3-8 tiers
+  const rowHeights = new Map<TierKey, number>();
   let totalBoardHeight = 0;
-  for (const k of TIER_KEYS) {
-    const count = input.rows[k].length;
-    if (count === 0) {
-      rowHeights[k] = 50;
-    } else {
+  for (const cfg of input.tiers) {
+    const count = (input.rows[cfg.key] ?? []).length;
+    let h = 50;
+    if (count > 0) {
       const lines = Math.max(1, Math.ceil(count / colsPerRow));
-      rowHeights[k] = lines * tileH + (lines - 1) * tileGap + 20;
+      h = lines * tileH + (lines - 1) * tileGap + 20;
     }
-    totalBoardHeight += rowHeights[k] + 8;
+    rowHeights.set(cfg.key, h);
+    totalBoardHeight += h + 8;
   }
 
   const headerHeight = 166;
@@ -1065,8 +1097,8 @@ export async function renderPosterCanvas(
   let curY = headerHeight + 10;
   for (const cfg of input.tiers) {
     const k = cfg.key;
-    const h = rowHeights[k];
-    const items = input.rows[k];
+    const h = rowHeights.get(k) ?? 50;
+    const items = input.rows[k] ?? [];
     const isEmpty = items.length === 0;
 
     // Row container with crisp black trench border

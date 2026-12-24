@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
-import { TIER_COLOR_SWATCHES, type TierConfig, type TierKey } from '../../../shared/types';
+import { Check, ChevronLeft, ChevronRight, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import {
+  OPTIONAL_TIER_PRESETS,
+  TIER_COLOR_SWATCHES,
+  type TierConfig,
+  type TierKey,
+} from '../../../shared/types';
 import { pickContrastInk } from '../lib/color';
 import { useNativeDialog } from '../lib/useNativeDialog';
 
@@ -9,10 +14,13 @@ export interface TierEditModalProps {
   tier: TierConfig | null;
   tierIndex: number;
   tierCount: number;
+  existingTierKeys?: TierKey[];
   onSave: (
     tierKey: TierKey,
     updates: Pick<TierConfig, 'label' | 'subtitle' | 'color' | 'textColor'>
   ) => void;
+  onAddTier?: (tier: TierConfig, position: 'top' | 'bottom') => void;
+  onRemoveTier?: (tierKey: TierKey) => void;
   onResetAll: () => void;
   onNavigate?: (delta: -1 | 1) => void;
   onClose: () => void;
@@ -25,7 +33,10 @@ export function TierEditModal({
   tier,
   tierIndex,
   tierCount,
+  existingTierKeys,
   onSave,
+  onAddTier,
+  onRemoveTier,
   onResetAll,
   onNavigate,
   onClose,
@@ -262,6 +273,54 @@ export function TierEditModal({
                 />
               </div>
             </fieldset>
+
+            {(onAddTier || onRemoveTier) && (
+              <div className="tier-modal-manage">
+                {onAddTier && tierCount < 8 && (
+                  <div className="tier-modal-add-group">
+                    {!(existingTierKeys ?? []).includes('SP') && tier.key !== 'SP' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() => {
+                          commitSave();
+                          onAddTier(OPTIONAL_TIER_PRESETS.SP, 'top');
+                        }}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        <span>Add S+ (GOAT)</span>
+                      </button>
+                    )}
+                    {!(existingTierKeys ?? []).includes('E') && tier.key !== 'E' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() => {
+                          commitSave();
+                          onAddTier(OPTIONAL_TIER_PRESETS.E, 'bottom');
+                        }}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        <span>Add E (Meh)</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {onRemoveTier && tierCount > 3 && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-xs"
+                    onClick={() => {
+                      onRemoveTier(tier.key);
+                      onClose();
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>Remove {tier.label}</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="crop-footer">
               <button

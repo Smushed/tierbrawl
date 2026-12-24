@@ -12,16 +12,18 @@ import {
   Shuffle,
   SkipForward,
   Sparkles,
+  Trophy,
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
+import { computeTierWeights } from '../../../shared/consensus';
 import { STARTER_PACKS } from '../../../shared/packs';
 import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
+  PASS_TIER_KEY,
   REACTION_KINDS,
-  TIER_KEYS,
-  TIER_WEIGHTS,
   type FanPollCategory,
   type ItemConsensus,
   type ReactionKind,
@@ -56,7 +58,7 @@ interface ConsensusRevealProps {
   kickBusy?: boolean;
   onSetShowtimeStage?: (stage: number | null) => Promise<void>;
   onReportRoom?: (reason?: string) => Promise<ReportRoomResponse>;
-  onRematch: (options?: { packId?: string }) => void;
+  onRematch: (options?: { packId?: string; quickBrawl?: boolean }) => void;
   rematchBusy: boolean;
 }
 
@@ -82,8 +84,6 @@ const REACTION_META: Record<ReactionKind, { label: string; tone: string }> = {
   CRIMINAL: { label: 'CRIMINAL', tone: 'tone-criminal' },
   RIGGED: { label: 'RIGGED', tone: 'tone-rigged' },
 };
-
-const SHOWTIME_ORDER: TierKey[] = ['F', 'D', 'C', 'B', 'A', 'S'];
 
 export function ConsensusReveal({
   room,
@@ -116,6 +116,9 @@ export function ConsensusReveal({
     const firstDifferent = STARTER_PACKS.find((p) => p.id !== room.packId);
     return firstDifferent?.id ?? STARTER_PACKS[0]?.id ?? '';
   });
+  const [nextRoundQuickBrawl, setNextRoundQuickBrawl] = useState<boolean>(() =>
+    Boolean(room.quickBrawl)
+  );
   const [busyReaction, setBusyReaction] = useState<ReactionKind | null>(null);
   const [busyVote, setBusyVote] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
@@ -221,43 +224,48 @@ export function ConsensusReveal({
   const isFollowingHostShowtime =
     !room.viewer.isHost && serverShowtime !== null && !dismissedSyncedShowtime;
 
+  const showtimeOrder = useMemo<TierKey[]>(
+    () => [...room.tiers].reverse().map((t) => t.key),
+    [room.tiers]
+  );
+
   const computeNextNonEmptyStep = useCallback(
     (currentStep: number): number => {
-      if (!consensus) return SHOWTIME_ORDER.length;
-      for (let idx = currentStep; idx < SHOWTIME_ORDER.length; idx += 1) {
-        const key = SHOWTIME_ORDER[idx]!;
-        if (consensus.tiers[key].length > 0) {
+      if (!consensus) return showtimeOrder.length;
+      for (let idx = currentStep; idx < showtimeOrder.length; idx += 1) {
+        const key = showtimeOrder[idx]!;
+        if ((consensus.tiers[key]?.length ?? 0) > 0) {
           return idx + 1;
         }
       }
-      return SHOWTIME_ORDER.length;
+      return showtimeOrder.length;
     },
-    [consensus]
+    [consensus, showtimeOrder]
   );
 
   const nextTierKeyInShowtime = useMemo(() => {
     if (showtimeStep === null || !consensus) return null;
-    for (let idx = showtimeStep; idx < SHOWTIME_ORDER.length; idx += 1) {
-      const key = SHOWTIME_ORDER[idx]!;
-      if (consensus.tiers[key].length > 0) return key;
+    for (let idx = showtimeStep; idx < showtimeOrder.length; idx += 1) {
+      const key = showtimeOrder[idx]!;
+      if ((consensus.tiers[key]?.length ?? 0) > 0) return key;
     }
     return null;
-  }, [consensus, showtimeStep]);
+  }, [consensus, showtimeOrder, showtimeStep]);
 
   const advanceShowtimeStep = useCallback(() => {
-    if (showtimeStep === null || showtimeStep >= SHOWTIME_ORDER.length) return;
+    if (showtimeStep === null || showtimeStep >= showtimeOrder.length) return;
     const next = computeNextNonEmptyStep(showtimeStep);
     playSound('unveil');
     setLocalShowtimeStep(next);
     if (room.viewer.isHost && onSetShowtimeStage) {
       void onSetShowtimeStage(next);
     }
-  }, [computeNextNonEmptyStep, onSetShowtimeStage, room.viewer.isHost, showtimeStep]);
+  }, [computeNextNonEmptyStep, onSetShowtimeStage, room.viewer.isHost, showtimeOrder.length, showtimeStep]);
 
   useEffect(() => {
     if (
       showtimeStep === null ||
-      showtimeStep >= SHOWTIME_ORDER.length ||
+      showtimeStep >= showtimeOrder.length ||
       showtimePaused ||
       isFollowingHostShowtime
     ) {
@@ -267,7 +275,7 @@ export function ConsensusReveal({
       advanceShowtimeStep();
     }, 2200);
     return () => window.clearTimeout(timer);
-  }, [advanceShowtimeStep, isFollowingHostShowtime, showtimePaused, showtimeStep]);
+  }, [advanceShowtimeStep, isFollowingHostShowtime, showtimeOrder.length, showtimePaused, showtimeStep]);
 
   // Close hero overflow menu on Esc, outside pointerdown, or outside focus
   useEffect(() => {
@@ -369,7 +377,7 @@ export function ConsensusReveal({
 
   const isTierRevealedInShowtime = (key: TierKey): boolean => {
     if (showtimeStep === null) return true;
-    const orderIdx = SHOWTIME_ORDER.indexOf(key);
+    const orderIdx = showtimeOrder.indexOf(key);
     return orderIdx < showtimeStep;
   };
 
@@ -407,6 +415,11 @@ export function ConsensusReveal({
     () => new Map(room.tiers.map((t) => [t.key, t])),
     [room.tiers]
   );
+  const tierIndexByKey = useMemo(
+    () => new Map(room.tiers.map((t, idx) => [t.key, idx])),
+    [room.tiers]
+  );
+  const tierWeights = useMemo(() => computeTierWeights(room.tiers), [room.tiers]);
 
   const selectedParticipant = useMemo(
     () =>
@@ -500,7 +513,9 @@ export function ConsensusReveal({
   };
 
   const activeParticipants = room.participants.filter(
-    (p) => p.placements && Object.keys(p.placements).length > 0
+    (p) =>
+      p.placements &&
+      Object.values(p.placements).some((val) => Boolean(val) && val !== PASS_TIER_KEY)
   );
   const wildestAward =
     consensus.superlatives.find((a) => a.id === 'wildestHotTake') ??
@@ -583,12 +598,17 @@ export function ConsensusReveal({
     ? (tierByKey.get(nextTierKeyInShowtime)?.label ?? nextTierKeyInShowtime)
     : null;
 
+  const currentRound = room.seriesRound ?? 1;
+  const nextRoundNum = currentRound + 1;
+  const psychicWinners = consensus.psychicWinners ?? [];
+  const seriesStandings = room.seriesStandings ?? [];
+
   return (
     <div className="reveal-container">
       {room.nextRoomCode && (
         <div className="next-round-banner" role="status" aria-live="polite" data-next-round-banner>
           <div>
-            <span className="pill pill-blind">ROUND 2 LIVE</span>{' '}
+            <span className="pill pill-blind">ROUND {nextRoundNum} LIVE</span>{' '}
             <strong>
               {room.nextRoomTitle
                 ? `Next Round: ${room.nextRoomTitle}`
@@ -607,6 +627,16 @@ export function ConsensusReveal({
           <div className="reveal-hero-main">
             <div className="reveal-meta-line">
               <span className="reveal-meta-kicker">Consensus Revealed</span>
+              {currentRound >= 2 && (
+                <span className="pill pill-gold" data-series-round-pill>
+                  ROUND {currentRound}
+                </span>
+              )}
+              {room.quickBrawl && (
+                <span className="pill pill-stone" data-quick-brawl-pill>
+                  <Zap size={11} aria-hidden="true" /> Quick Brawl
+                </span>
+              )}
               <span>#{room.code}</span>
               <span>
                 {ballotCount} {ballotCount === 1 ? 'ballot' : 'ballots'}
@@ -838,12 +868,65 @@ export function ConsensusReveal({
           </div>
         )}
 
+        {showtimeStep === null && psychicWinners.length > 0 && (
+          <div className="psychic-banner" role="status" data-psychic-banner>
+            <Sparkles size={16} aria-hidden="true" />
+            <span>
+              <strong>PSYCHIC CALL:</strong>{' '}
+              {psychicWinners
+                .map((w) => {
+                  const hits: string[] = [];
+                  if (w.haterHit) hits.push('Biggest Hater');
+                  if (w.polarizingHit) hits.push('Most Polarizing');
+                  return `${w.displayName} nailed ${hits.join(' + ')}!`;
+                })
+                .join(' · ')}
+            </span>
+          </div>
+        )}
+
         {cooldownNote && (
           <p className="field-hint" role="status" aria-live="polite" data-chirp-cooldown>
             {cooldownNote}
           </p>
         )}
       </section>
+
+      {currentRound >= 2 && seriesStandings.length > 0 && (
+        <section
+          className="series-standings-strip"
+          aria-label="Multi-round series standings"
+          data-series-standings
+        >
+          <div className="series-standings-head">
+            <h3>
+              <Trophy size={16} aria-hidden="true" />
+              <span>Series Standings · Round {currentRound}</span>
+            </h3>
+            <span className="mono-dim">Night MVP</span>
+          </div>
+          <div className="series-standings-list">
+            {seriesStandings.map((s, idx) => (
+              <div
+                key={`${s.displayName}-${idx}`}
+                className={`series-standing-pill ${idx === 0 ? 'is-mvp' : ''}`}
+              >
+                <strong>
+                  {idx === 0 ? '★ ' : ''}
+                  {s.displayName}
+                </strong>
+                <span className="series-standing-meta">
+                  {s.awardsWon} {s.awardsWon === 1 ? 'award' : 'awards'}
+                  {s.psychics > 0 ? ` · ${s.psychics} psychic` : ''}
+                  {s.hotTakes > 0
+                    ? ` · ${s.hotTakes} hot ${s.hotTakes === 1 ? 'take' : 'takes'}`
+                    : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Ballot Switcher Bar + Consensus Tier Board */}
       <section className="reveal-board-section" aria-label="Tier board viewer">
@@ -977,7 +1060,7 @@ export function ConsensusReveal({
         >
           {room.tiers.map((tier) => {
             if (viewMode === 'consensus') {
-              const rowEntries = consensus.tiers[tier.key];
+              const rowEntries = consensus.tiers[tier.key] ?? [];
               const isEmpty = rowEntries.length === 0;
               const isMaskedByShowtime = !isTierRevealedInShowtime(tier.key);
               return (
@@ -1058,9 +1141,11 @@ export function ConsensusReveal({
                       const roomTierLabel = roomTier
                         ? (tierByKey.get(roomTier)?.label ?? roomTier)
                         : null;
+                      const roomIdx = roomTier ? tierIndexByKey.get(roomTier) : undefined;
+                      const playerIdx = tierIndexByKey.get(tier.key);
                       const tierDiff =
-                        roomTier !== null && roomTier !== undefined
-                          ? Math.abs(TIER_WEIGHTS[tier.key] - TIER_WEIGHTS[roomTier])
+                        roomIdx !== undefined && playerIdx !== undefined
+                          ? Math.abs(playerIdx - roomIdx)
                           : 0;
                       const diffLabel =
                         roomTier && roomTier !== tier.key && roomTierLabel
@@ -1525,12 +1610,28 @@ export function ConsensusReveal({
                                   : `${entry.spread} ${entry.spread === 1 ? 'tier' : 'tiers'}`}
                               </td>
                               {matrixParticipants.map((p) => {
-                                const votedTier = p.placements?.[entry.item.id];
-                                const cfg = votedTier ? tierByKey.get(votedTier) : null;
+                                const votedVal = p.placements?.[entry.item.id];
+                                if (votedVal === PASS_TIER_KEY) {
+                                  return (
+                                    <td key={p.id}>
+                                      <span
+                                        className="mini-tier-pill"
+                                        style={{
+                                          backgroundColor: '#24242c',
+                                          color: '#9e9eaa',
+                                        }}
+                                        title="Passed / Never Tried"
+                                      >
+                                        PASS
+                                      </span>
+                                    </td>
+                                  );
+                                }
+                                const cfg = votedVal ? tierByKey.get(votedVal) : null;
                                 const isHot =
-                                  votedTier &&
+                                  Boolean(votedVal) &&
                                   entry.mean !== null &&
-                                  Math.abs(TIER_WEIGHTS[votedTier] - entry.mean) >= 1.8;
+                                  Math.abs(tierWeights[votedVal!] - entry.mean) >= 1.8;
                                 return (
                                   <td key={p.id}>
                                     {cfg ? (
@@ -1632,31 +1733,47 @@ export function ConsensusReveal({
                 </div>
               </div>
 
-              <div className="inspect-histogram">
-                {TIER_KEYS.map((key) => {
-                  const cfg = tierByKey.get(key);
-                  const count = inspectedItem.histogram[key] ?? 0;
+              <div
+                className="inspect-histogram"
+                style={
+                  room.tiers.length !== 6
+                    ? { gridTemplateColumns: `repeat(${room.tiers.length}, minmax(0, 1fr))` }
+                    : undefined
+                }
+              >
+                {room.tiers.map((cfg) => {
+                  const count = inspectedItem.histogram[cfg.key] ?? 0;
                   const pct =
                     inspectedItem.voteCount > 0
                       ? Math.round((count / inspectedItem.voteCount) * 100)
                       : 0;
                   return (
-                    <div key={key} className="hist-col">
+                    <div key={cfg.key} className="hist-col">
                       <span className="hist-count">{count}</span>
                       <div className="hist-track">
                         <div
                           className="hist-bar"
                           style={{
                             height: `${pct}%`,
-                            backgroundColor: cfg?.color ?? '#64748B',
+                            backgroundColor: cfg.color,
                           }}
                         />
                       </div>
-                      <span className="hist-label">{cfg?.label ?? key}</span>
+                      <span className="hist-label">{cfg.label}</span>
                     </div>
                   );
                 })}
               </div>
+
+              {(inspectedItem.passCount ?? 0) > 0 && (
+                <p className="pass-count-note" data-pass-count-note>
+                  {inspectedItem.passCount}{' '}
+                  {inspectedItem.passCount === 1
+                    ? 'player passed / never tried'
+                    : 'players passed / never tried'}{' '}
+                  (excluded from consensus average)
+                </p>
+              )}
 
               <div className="inspect-votes-list">
                 {inspectedItem.votes.map((v) => {
@@ -1756,7 +1873,9 @@ export function ConsensusReveal({
       >
         <div className="dialog-header">
           <div className="dialog-title-wrap">
-            <span className="dialog-eyebrow">ROUND 2 · KEEP THE SQUAD TOGETHER</span>
+            <span className="dialog-eyebrow">
+              ROUND {nextRoundNum} · KEEP THE SQUAD TOGETHER
+            </span>
             <h2 id="next-round-dialog-title">Launch Next Round</h2>
           </div>
           <button
@@ -1771,9 +1890,21 @@ export function ConsensusReveal({
 
         <div className="dialog-body">
           <p className="confirm-copy">
-            Everyone watching this room gets a live <strong>Jump In</strong> banner for Round 2
-            automatically.
+            Everyone watching this room gets a live <strong>Jump In</strong> banner for Round{' '}
+            {nextRoundNum} automatically.
           </p>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={nextRoundQuickBrawl}
+              onChange={(e) => setNextRoundQuickBrawl(e.target.checked)}
+              data-next-round-quick-brawl
+            />
+            <span>
+              <strong>Quick Brawl (12 items)</strong> — fast blitz sample for large packs
+            </span>
+          </label>
 
           <button
             type="button"
@@ -1783,7 +1914,13 @@ export function ConsensusReveal({
             onClick={() => {
               const pick = pickRandomPack(STARTER_PACKS, room.packId);
               setNextRoundOpen(false);
-              onRematch(pick ? { packId: pick.id } : undefined);
+              onRematch(
+                pick
+                  ? { packId: pick.id, ...(nextRoundQuickBrawl ? { quickBrawl: true } : {}) }
+                  : nextRoundQuickBrawl
+                    ? { quickBrawl: true }
+                    : undefined
+              );
             }}
           >
             <Shuffle size={15} aria-hidden="true" />
@@ -1815,7 +1952,10 @@ export function ConsensusReveal({
                 data-next-round-pick
                 onClick={() => {
                   setNextRoundOpen(false);
-                  onRematch({ packId: selectedNextPackId });
+                  onRematch({
+                    packId: selectedNextPackId,
+                    ...(nextRoundQuickBrawl ? { quickBrawl: true } : {}),
+                  });
                 }}
               >
                 Launch
@@ -1830,7 +1970,7 @@ export function ConsensusReveal({
             data-next-round-replay
             onClick={() => {
               setNextRoundOpen(false);
-              onRematch();
+              onRematch(nextRoundQuickBrawl && room.packId ? { quickBrawl: true } : undefined);
             }}
           >
             <RotateCcw size={14} aria-hidden="true" />

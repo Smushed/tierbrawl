@@ -799,5 +799,48 @@
     margin-block-start: 0.25rem;
   }
 
+  /* Phase 2A: Quick Brawl (12-item) Toggle inside QuickHostModal */
+  .quick-brawl-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    width: 100%;
+  }
+
+  .quick-brawl-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-block-size: 36px;
+    padding: 0.34rem 0.6rem;
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--border-control);
+    background: var(--bg-recessed);
+    color: var(--ink-soft);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    transition: background 0.1s, color 0.1s, border-color 0.1s;
+  }
+
+  .quick-brawl-pill:hover {
+    color: var(--ink-primary);
+    border-color: var(--border-ink);
+  }
+
+  .quick-brawl-pill[aria-pressed='true'],
+  .quick-brawl-pill.is-active {
+    background: var(--arcade-gold);
+    border-color: #000000;
+    color: var(--ink-inverse);
+    box-shadow: var(--shadow-xs);
+  }
+
+  @media (pointer: coarse) {
+    .quick-brawl-pill {
+      min-block-size: var(--target-size);
+    }
+  }
 
 }

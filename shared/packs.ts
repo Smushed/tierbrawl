@@ -1,5 +1,5 @@
 import { PACK_ART_MANIFEST } from './packArtManifest.js';
-import type { StarterPack } from './types.js';
+import type { PackItemSeed, StarterPack, TierItem } from './types.js';
 
 function slugifyId(text: string): string {
   return text
@@ -1012,4 +1012,105 @@ export const PACK_BY_ID = new Map<string, StarterPack>(STARTER_PACKS.map((p) => 
 
 export function getStarterPack(idOrSlug: string): StarterPack | undefined {
   return PACK_BY_ID.get(idOrSlug.trim().toLowerCase());
+}
+
+function hashSeedString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = arr[i]!;
+    arr[i] = arr[j]!;
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function seedMeanBandIndex(seedMean: number): 0 | 1 | 2 | 3 | 4 | 5 {
+  if (seedMean >= 4.5) return 0; // S
+  if (seedMean >= 3.5) return 1; // A
+  if (seedMean >= 2.5) return 2; // B
+  if (seedMean >= 1.5) return 3; // C
+  if (seedMean >= 0.5) return 4; // D
+  return 5; // F
+}
+
+function seedToTierItem(seed: PackItemSeed): TierItem {
+  return {
+    id: seed.id,
+    name: seed.name,
+    ...(seed.subtitle ? { subtitle: seed.subtitle } : {}),
+    ...(seed.imageUrl ? { imageUrl: seed.imageUrl } : {}),
+    ...(seed.imageFit ? { imageFit: seed.imageFit } : {}),
+  };
+}
+
+/**
+ * Deterministically selects a stratified spread across all 6 S–F seed bands
+ * (default 12 items = 2 per band when available) so Quick Brawl sessions stay
+ * balanced and debate-worthy in ~60 seconds.
+ */
+export function selectQuickBrawlItems(
+  pack: StarterPack,
+  seed: string,
+  count = 12
+): TierItem[] {
+  const targetCount = Math.max(4, Math.min(count, pack.items.length));
+  if (pack.items.length <= targetCount) {
+    return pack.items.map(seedToTierItem);
+  }
+
+  const rng = createMulberry32(hashSeedString(`${pack.id}:${seed}:${targetCount}`));
+  const indexed = pack.items.map((item, idx) => ({ item, idx }));
+  const bands: Array<Array<{ item: PackItemSeed; idx: number }>> = [[], [], [], [], [], []];
+  for (const entry of indexed) {
+    bands[seedMeanBandIndex(entry.item.seedMean)]!.push(entry);
+  }
+
+  const shuffledBands = bands.map((band) => deterministicShuffle(band, rng));
+  const picked: Array<{ item: PackItemSeed; idx: number }> = [];
+  const perBand = Math.floor(targetCount / 6);
+
+  // Pass 1: take up to perBand (2 for count=12) from each S..F band
+  for (let b = 0; b < 6; b += 1) {
+    const band = shuffledBands[b]!;
+    for (let k = 0; k < perBand && band.length > 0 && picked.length < targetCount; k += 1) {
+      picked.push(band.shift()!);
+    }
+  }
+
+  // Pass 2: round-robin remaining bands if any band had fewer than perBand or count % 6 !== 0
+  const bandOrder = deterministicShuffle([0, 1, 2, 3, 4, 5], rng);
+  let progressed = true;
+  while (picked.length < targetCount && progressed) {
+    progressed = false;
+    for (const b of bandOrder) {
+      const band = shuffledBands[b]!;
+      if (band.length > 0 && picked.length < targetCount) {
+        picked.push(band.shift()!);
+        progressed = true;
+      }
+    }
+  }
+
+  picked.sort((a, b) => a.idx - b.idx);
+  return picked.map((entry) => seedToTierItem(entry.item));
 }

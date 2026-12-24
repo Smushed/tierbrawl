@@ -1,7 +1,9 @@
 import { getStarterPack } from '../../../shared/packs';
 import {
+  PASS_TIER_KEY,
   TIER_KEYS,
   type ConsensusReport,
+  type PlacementValue,
   type SoloCrowdComparison,
   type TierConfig,
   type TierKey,
@@ -94,11 +96,33 @@ export function stripDiscordMarkdown(text: string): string {
   return text.replace(/\*\*/g, '');
 }
 
-const VALID_TIER_KEY_SET = new Set<string>(TIER_KEYS);
+const CHALLENGE_ENCODE_MAP: Record<PlacementValue, string> = {
+  SP: '+',
+  S: 'S',
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+  E: 'E',
+  F: 'F',
+  [PASS_TIER_KEY]: 'P',
+};
+
+const CHALLENGE_DECODE_MAP: Record<string, PlacementValue> = {
+  '+': 'SP',
+  S: 'S',
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+  E: 'E',
+  F: 'F',
+  P: PASS_TIER_KEY,
+};
 
 export function encodeSoloChallenge(
   packSlug: string,
-  placements: Record<string, TierKey>,
+  placements: Record<string, PlacementValue>,
   challengerName?: string
 ): string {
   const origin =
@@ -111,8 +135,8 @@ export function encodeSoloChallenge(
   if (!pack) return baseUrl;
 
   const chars = pack.items.map((item) => {
-    const tier = placements[item.id];
-    return tier && VALID_TIER_KEY_SET.has(tier) ? tier : '-';
+    const val = placements[item.id];
+    return val && val in CHALLENGE_ENCODE_MAP ? CHALLENGE_ENCODE_MAP[val] : '-';
   });
   const compact = chars.join('').replace(/-+$/, '');
   if (!compact) return baseUrl;
@@ -129,19 +153,20 @@ export function encodeSoloChallenge(
 export function decodeSoloChallenge(
   search: string,
   validItemIds: string[]
-): { challengerName: string; placements: Record<string, TierKey> } | null {
+): { challengerName: string; placements: Record<string, PlacementValue> } | null {
   if (!search || validItemIds.length === 0) return null;
   const query = search.includes('?') ? search.slice(search.indexOf('?')) : search;
   const params = new URLSearchParams(query);
   const rawBallot = (params.get('b') ?? '').trim().toUpperCase();
   if (!rawBallot) return null;
 
-  const placements: Record<string, TierKey> = {};
+  const placements: Record<string, PlacementValue> = {};
   const limit = Math.min(rawBallot.length, validItemIds.length);
   for (let i = 0; i < limit; i += 1) {
     const ch = rawBallot[i]!;
-    if (VALID_TIER_KEY_SET.has(ch)) {
-      placements[validItemIds[i]!] = ch as TierKey;
+    const decoded = CHALLENGE_DECODE_MAP[ch];
+    if (decoded) {
+      placements[validItemIds[i]!] = decoded;
     }
   }
   if (Object.keys(placements).length === 0) return null;
@@ -169,7 +194,7 @@ export function buildRoomDiscordSummary(
   ];
 
   for (const cfg of room.tiers) {
-    const items = room.consensus.tiers[cfg.key as TierKey];
+    const items = room.consensus.tiers[cfg.key as TierKey] ?? [];
     if (items.length === 0) continue;
     const names = items.slice(0, 6).map((e) => e.item.name).join(', ');
     const more = items.length > 6 ? ` (+${items.length - 6})` : '';
@@ -198,7 +223,7 @@ export function buildSoloDiscordSummary(
     '',
   ];
   for (const k of TIER_KEYS) {
-    const items = comparison.playerTiers[k];
+    const items = comparison.playerTiers[k] ?? [];
     if (items.length === 0) continue;
     lines.push(`**[${k}]** ${items.slice(0, 5).map((i) => i.item.name).join(', ')}`);
   }

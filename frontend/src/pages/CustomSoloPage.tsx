@@ -12,11 +12,13 @@ import { getStarterPack, STARTER_PACKS } from '../../../shared/packs';
 import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
   DEFAULT_TIER_CONFIGS,
+  PASS_TIER_KEY,
   type BallotPlacements,
   type PackCrowdStatsDoc,
   type SoloCrowdComparison,
   type TierConfig,
   type TierItem,
+  type TierKey,
 } from '../../../shared/types';
 import { ItemTile } from '../components/ItemTile';
 import { ShareModal } from '../components/ShareModal';
@@ -107,7 +109,9 @@ export function CustomSoloPage() {
           category: saved.category || 'Custom',
           sourcePackId: saved.sourcePackId ?? null,
           tiers:
-            saved.tiers?.length === 6 ? saved.tiers : structuredClone(DEFAULT_TIER_CONFIGS),
+            saved.tiers && saved.tiers.length >= 3 && saved.tiers.length <= 8
+              ? saved.tiers
+              : structuredClone(DEFAULT_TIER_CONFIGS),
           items: saved.items.map((it, idx) => ({
             id: it.id || it.localId || `custom-${idx + 1}`,
             name: it.name,
@@ -194,10 +198,22 @@ export function CustomSoloPage() {
     [catalogMatch]
   );
 
-  const placedCount = Object.keys(placements).length;
+  const scoredPlacements = useMemo(() => {
+    const out: Record<string, TierKey> = {};
+    for (const [id, v] of Object.entries(placements)) {
+      if (v !== PASS_TIER_KEY) out[id] = v;
+    }
+    return out;
+  }, [placements]);
+
+  const placedCount = Object.keys(scoredPlacements).length;
+  const passedCount = useMemo(
+    () => Object.values(placements).filter((v) => v === PASS_TIER_KEY).length,
+    [placements]
+  );
   const matchedPlacedCount = useMemo(
-    () => Object.keys(placements).filter((id) => matchedItemIds.has(id)).length,
-    [matchedItemIds, placements]
+    () => Object.keys(scoredPlacements).filter((id) => matchedItemIds.has(id)).length,
+    [matchedItemIds, scoredPlacements]
   );
 
   const customPosterInput = useMemo(() => {
@@ -318,8 +334,9 @@ export function CustomSoloPage() {
               }
               const sourcePlacements: BallotPlacements = {};
               for (const m of catalogMatch.matched) {
-                if (m.packId === pid && placements[m.item.id]) {
-                  sourcePlacements[m.seed.id] = placements[m.item.id]!;
+                const pick = scoredPlacements[m.item.id];
+                if (m.packId === pid && pick) {
+                  sourcePlacements[m.seed.id] = pick;
                 }
               }
               if (!alreadyVoted && Object.keys(sourcePlacements).length > 0) {
@@ -348,7 +365,7 @@ export function CustomSoloPage() {
           items: board.items,
           sourcePackId: board.sourcePackId,
         },
-        placements,
+        scoredPlacements,
         liveStatsByPackId,
         STARTER_PACKS
       );
@@ -413,7 +430,7 @@ export function CustomSoloPage() {
   const hasAnyImages = board.items.some((it) => Boolean(it.imageUrl));
   const boardMode: 'visual' | 'text' = hasAnyImages ? 'visual' : 'text';
   const orderIndexMap = new Map(placementOrder.map((id, i) => [id, i]));
-  const allPlaced = board.items.length > 0 && placedCount === board.items.length;
+  const allPlaced = board.items.length > 0 && placedCount + passedCount === board.items.length;
   const isEditorial =
     isEditorialPack(board.sourcePackId) && matchedCount === board.items.length;
   const labelsVisible = labelMode !== 'off';
@@ -609,6 +626,7 @@ export function CustomSoloPage() {
                       {matchedCount}/{board.items.length} matched
                     </span>
                   )}
+                  {passedCount > 0 && <span>{passedCount} passed</span>}
                 </p>
               </div>
 

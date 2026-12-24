@@ -1,6 +1,7 @@
 import { STARTER_PACKS } from './packs.js';
 import {
   DEFAULT_TIER_CONFIGS,
+  PASS_TIER_KEY,
   TIER_KEYS,
   TIER_WEIGHTS,
   type BallotPlacements,
@@ -11,6 +12,9 @@ import {
   type PackCrowdStatsDoc,
   type PackItemSeed,
   type ParticipantConsensusStats,
+  type PlacementValue,
+  type PsychicWinner,
+  type RoomPrediction,
   type SoloCrowdComparison,
   type SoloCustomItemEntry,
   type SoloItemDiff,
@@ -27,13 +31,52 @@ export interface ConsensusBallotInput {
   placements: BallotPlacements;
 }
 
-export function scoreToTier(mean: number): TierKey {
-  if (mean >= 4.5) return 'S';
-  if (mean >= 3.5) return 'A';
-  if (mean >= 2.5) return 'B';
-  if (mean >= 1.5) return 'C';
-  if (mean >= 0.5) return 'D';
-  return 'F';
+export function isScoredTierPlacement(
+  value: PlacementValue | string | undefined | null,
+  validTierKeys?: ReadonlySet<TierKey>
+): value is TierKey {
+  if (!value || value === PASS_TIER_KEY) return false;
+  if (validTierKeys) return validTierKeys.has(value as TierKey);
+  return value in TIER_WEIGHTS;
+}
+
+/**
+ * Linearly maps active room tiers from 5.0 (top tier) down to 0.0 (bottom tier).
+ * For the canonical 6-tier DEFAULT_TIER_CONFIGS [S,A,B,C,D,F], produces exact [5,4,3,2,1,0].
+ */
+export function computeTierWeights(
+  tierConfigs: readonly TierConfig[] = DEFAULT_TIER_CONFIGS
+): Record<TierKey, number> {
+  const weights: Record<TierKey, number> = { ...TIER_WEIGHTS };
+  const active = tierConfigs.length > 0 ? tierConfigs : DEFAULT_TIER_CONFIGS;
+  if (active.length === 1) {
+    weights[active[0]!.key] = 5;
+    return weights;
+  }
+  const denom = active.length - 1;
+  for (let i = 0; i < active.length; i += 1) {
+    const raw = (5 * (denom - i)) / denom;
+    weights[active[i]!.key] = Math.round(raw * 10000) / 10000;
+  }
+  return weights;
+}
+
+export function scoreToTier(
+  mean: number,
+  tierConfigs: readonly TierConfig[] = DEFAULT_TIER_CONFIGS
+): TierKey {
+  const active = tierConfigs.length > 0 ? tierConfigs : DEFAULT_TIER_CONFIGS;
+  if (active.length === 1) return active[0]!.key;
+  const weights = computeTierWeights(active);
+  for (let i = 0; i < active.length - 1; i += 1) {
+    const curW = weights[active[i]!.key];
+    const nextW = weights[active[i + 1]!.key];
+    const midpoint = (curW + nextW) / 2;
+    if (mean + 1e-12 >= midpoint) {
+      return active[i]!.key;
+    }
+  }
+  return active[active.length - 1]!.key;
 }
 
 export function round2(value: number): number {
@@ -45,12 +88,20 @@ function fmt1(value: number): string {
 }
 
 function emptyHistogram(): Record<TierKey, number> {
-  return { S: 0, A: 0, B: 0, C: 0, D: 0, F: 0 };
+  return { SP: 0, S: 0, A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
+}
+
+function emptyTierBuckets<T>(): Record<TierKey, T[]> {
+  return { SP: [], S: [], A: [], B: [], C: [], D: [], E: [], F: [] };
+}
+
+function getTierShortLabel(tiers: readonly TierConfig[], key: TierKey): string {
+  const found = tiers.find((t) => t.key === key);
+  return found?.label || (key === 'SP' ? 'S+' : key);
 }
 
 function getTierLabel(tiers: readonly TierConfig[], key: TierKey): string {
-  const found = tiers.find((t) => t.key === key);
-  return found?.label ? `${found.label}-Tier` : `${key}-Tier`;
+  return `${getTierShortLabel(tiers, key)}-Tier`;
 }
 
 function computeBadge(stdDev: number, voteCount: number): ConsensusBadge | null {
@@ -65,17 +116,22 @@ function computeBadge(stdDev: number, voteCount: number): ConsensusBadge | null 
 export function computeConsensusReport(
   items: readonly TierItem[],
   ballots: readonly ConsensusBallotInput[],
-  tierConfigs: readonly TierConfig[] = DEFAULT_TIER_CONFIGS
+  tierConfigs: readonly TierConfig[] = DEFAULT_TIER_CONFIGS,
+  predictions?: Record<string, RoomPrediction> | readonly RoomPrediction[]
 ): ConsensusReport {
-  const activeBallots = ballots.filter((b) => Object.keys(b.placements).length > 0);
-  const tiers: Record<TierKey, ItemConsensus[]> = {
-    S: [],
-    A: [],
-    B: [],
-    C: [],
-    D: [],
-    F: [],
-  };
+  const activeTiers = tierConfigs.length > 0 ? tierConfigs : DEFAULT_TIER_CONFIGS;
+  const activeTierKeySet = new Set<TierKey>(activeTiers.map((t) => t.key));
+  const tierWeights = computeTierWeights(activeTiers);
+  const tierIndexByKey = new Map<TierKey, number>(activeTiers.map((t, i) => [t.key, i]));
+  const topTierKey = activeTiers[0]!.key;
+  const secondTierKey = activeTiers[1]?.key ?? topTierKey;
+  const bottomTierKey = activeTiers[activeTiers.length - 1]!.key;
+  const secondBottomTierKey = activeTiers[activeTiers.length - 2]?.key ?? bottomTierKey;
+
+  const activeBallots = ballots.filter((b) =>
+    Object.values(b.placements).some((val) => isScoredTierPlacement(val, activeTierKeySet))
+  );
+  const tiers = emptyTierBuckets<ItemConsensus>();
   const unrankedItems: ItemConsensus[] = [];
   const itemsById: Record<string, ItemConsensus> = {};
 
@@ -84,16 +140,22 @@ export function computeConsensusReport(
   items.forEach((item, poolIndex) => {
     const histogram = emptyHistogram();
     const rawVotes: Array<{ participantId: string; displayName: string; tier: TierKey; score: number }> = [];
+    let passCount = 0;
 
-    for (const ballot of activeBallots) {
-      const placedTier = ballot.placements[item.id];
-      if (!placedTier || !(placedTier in TIER_WEIGHTS)) continue;
-      const score = TIER_WEIGHTS[placedTier];
-      histogram[placedTier] += 1;
+    for (const ballot of ballots) {
+      const placedValue = ballot.placements[item.id];
+      if (!placedValue) continue;
+      if (placedValue === PASS_TIER_KEY) {
+        passCount += 1;
+        continue;
+      }
+      if (!isScoredTierPlacement(placedValue, activeTierKeySet)) continue;
+      const score = tierWeights[placedValue];
+      histogram[placedValue] += 1;
       rawVotes.push({
         participantId: ballot.participantId,
         displayName: ballot.displayName,
-        tier: placedTier,
+        tier: placedValue,
         score,
       });
     }
@@ -109,6 +171,7 @@ export function computeConsensusReport(
         stdDev: 0,
         spread: 0,
         voteCount: 0,
+        passCount,
         badge: null,
         histogram,
         votes: [],
@@ -125,8 +188,8 @@ export function computeConsensusReport(
       rawVotes.reduce((acc, v) => acc + (v.score - exactMean) ** 2, 0) / rawVotes.length;
     const stdDev = round2(Math.sqrt(variance));
     const scores = rawVotes.map((v) => v.score);
-    const spread = Math.max(...scores) - Math.min(...scores);
-    const consensusTier = scoreToTier(exactMean);
+    const spread = round2(Math.max(...scores) - Math.min(...scores));
+    const consensusTier = scoreToTier(exactMean, activeTiers);
     const badge = computeBadge(stdDev, rawVotes.length);
 
     const votes: ItemPlayerVote[] = rawVotes
@@ -144,6 +207,7 @@ export function computeConsensusReport(
       stdDev,
       spread,
       voteCount: rawVotes.length,
+      passCount,
       badge,
       histogram,
       votes,
@@ -153,34 +217,40 @@ export function computeConsensusReport(
     itemsById[item.id] = entry;
   });
 
-  // Sort items within each tier: mean desc -> stdDev asc (stronger consensus wins ties) -> S votes desc -> poolIndex asc
+  // Sort items within each tier: mean desc -> stdDev asc -> top-tier votes desc -> poolIndex asc
   for (const key of TIER_KEYS) {
     tiers[key].sort((a, b) => {
       const meanDiff = (b.mean ?? -1) - (a.mean ?? -1);
       if (Math.abs(meanDiff) > 1e-9) return meanDiff;
       const stdDiff = a.stdDev - b.stdDev;
       if (Math.abs(stdDiff) > 1e-9) return stdDiff;
-      const sDiff = b.histogram.S - a.histogram.S;
-      if (sDiff !== 0) return sDiff;
+      const topDiff = b.histogram[topTierKey] - a.histogram[topTierKey];
+      if (topDiff !== 0) return topDiff;
       return a.poolIndex - b.poolIndex;
     });
   }
 
-  // Per-participant statistics
+  // Per-participant statistics (excluding PASS from scored averages & deltas)
   const participantStats: ParticipantConsensusStats[] = activeBallots.map((ballot) => {
     const tierCounts = emptyHistogram();
     let scoreSum = 0;
     let placedCount = 0;
+    let passedCount = 0;
     let absDeltaSum = 0;
     let comparableCount = 0;
 
     let wildestPick: ParticipantConsensusStats['wildestPick'] = null;
 
     for (const item of items) {
-      const tier = ballot.placements[item.id];
-      if (!tier || !(tier in TIER_WEIGHTS)) continue;
-      const score = TIER_WEIGHTS[tier];
-      tierCounts[tier] += 1;
+      const val = ballot.placements[item.id];
+      if (!val) continue;
+      if (val === PASS_TIER_KEY) {
+        passedCount += 1;
+        continue;
+      }
+      if (!isScoredTierPlacement(val, activeTierKeySet)) continue;
+      const score = tierWeights[val];
+      tierCounts[val] += 1;
       scoreSum += score;
       placedCount += 1;
 
@@ -199,7 +269,7 @@ export function computeConsensusReport(
           wildestPick = {
             itemId: item.id,
             itemName: item.name,
-            playerTier: tier,
+            playerTier: val,
             roomTier: consensus.consensusTier,
             roomMean: consensus.mean,
             delta: round2(delta),
@@ -216,6 +286,7 @@ export function computeConsensusReport(
       participantId: ballot.participantId,
       displayName: ballot.displayName,
       placedCount,
+      ...(passedCount > 0 ? { passedCount } : {}),
       averageScore,
       maeFromConsensus,
       contrarianIndex,
@@ -262,14 +333,15 @@ export function computeConsensusReport(
     if (awardPool.length >= 2) {
       const sortedByLow = [...awardPool].sort((a, b) => {
         if (a.averageScore !== b.averageScore) return a.averageScore - b.averageScore;
-        const lowA = a.tierCounts.F * 2 + a.tierCounts.D;
-        const lowB = b.tierCounts.F * 2 + b.tierCounts.D;
+        const lowA = a.tierCounts[bottomTierKey] * 2 + a.tierCounts[secondBottomTierKey];
+        const lowB = b.tierCounts[bottomTierKey] * 2 + b.tierCounts[secondBottomTierKey];
         if (lowB !== lowA) return lowB - lowA;
         if (b.placedCount !== a.placedCount) return b.placedCount - a.placedCount;
         return a.displayName.localeCompare(b.displayName);
       });
       const hater = sortedByLow[0]!;
-      const fLabel = getTierLabel(tierConfigs, 'F');
+      const bottomLabel = getTierLabel(activeTiers, bottomTierKey);
+      const bottomCount = hater.tierCounts[bottomTierKey];
       superlatives.push({
         id: 'biggestHater',
         title: 'Biggest Hater',
@@ -278,22 +350,23 @@ export function computeConsensusReport(
         subjectParticipantId: hater.participantId,
         metricLabel: `${fmt1(hater.averageScore)}/5 AVG`,
         callout:
-          hater.tierCounts.F > 0
-            ? `Tossed ${hater.tierCounts.F} pick${hater.tierCounts.F === 1 ? '' : 's'} straight into ${fLabel} (${fmt1(hater.averageScore)}/5 avg). Zero mercy.`
+          bottomCount > 0
+            ? `Tossed ${bottomCount} pick${bottomCount === 1 ? '' : 's'} straight into ${bottomLabel} (${fmt1(hater.averageScore)}/5 avg). Zero mercy.`
             : `Harshest critic in the room at ${fmt1(hater.averageScore)}/5 avg. Tough crowd.`,
       });
 
       const sortedByHigh = [...awardPool].sort((a, b) => {
         if (b.averageScore !== a.averageScore) return b.averageScore - a.averageScore;
-        const highA = a.tierCounts.S * 2 + a.tierCounts.A;
-        const highB = b.tierCounts.S * 2 + b.tierCounts.A;
+        const highA = a.tierCounts[topTierKey] * 2 + a.tierCounts[secondTierKey];
+        const highB = b.tierCounts[topTierKey] * 2 + b.tierCounts[secondTierKey];
         if (highB !== highA) return highB - highA;
         if (b.placedCount !== a.placedCount) return b.placedCount - a.placedCount;
         return a.displayName.localeCompare(b.displayName);
       });
       const glazer =
         sortedByHigh[0]!.participantId === hater.participantId ? sortedByHigh[1]! : sortedByHigh[0]!;
-      const sLabel = getTierLabel(tierConfigs, 'S');
+      const topLabel = getTierLabel(activeTiers, topTierKey);
+      const topCount = glazer.tierCounts[topTierKey];
       superlatives.push({
         id: 'biggestGlazer',
         title: 'Biggest Glazer',
@@ -302,8 +375,8 @@ export function computeConsensusReport(
         subjectParticipantId: glazer.participantId,
         metricLabel: `${fmt1(glazer.averageScore)}/5 AVG`,
         callout:
-          glazer.tierCounts.S > 0
-            ? `Handed out ${glazer.tierCounts.S} ${sLabel} crown${glazer.tierCounts.S === 1 ? '' : 's'} (${fmt1(glazer.averageScore)}/5 avg). Everybody eats.`
+          topCount > 0
+            ? `Handed out ${topCount} ${topLabel} crown${topCount === 1 ? '' : 's'} (${fmt1(glazer.averageScore)}/5 avg). Everybody eats.`
             : `Biggest optimist in the room at ${fmt1(glazer.averageScore)}/5 avg. Pure good vibes.`,
       });
     }
@@ -337,7 +410,7 @@ export function computeConsensusReport(
           const otherMean = otherSum / (itemConsensus.votes.length - 1);
           const otherDelta = Math.abs(vote.score - otherMean);
           const bestOtherDelta = best
-            ? Math.abs(TIER_WEIGHTS[best.playerTier] - best.otherMean)
+            ? Math.abs(tierWeights[best.playerTier] - best.otherMean)
             : -1;
 
           const isStrictlyBetter =
@@ -346,7 +419,7 @@ export function computeConsensusReport(
             (Math.abs(delta - best.delta) <= 1e-9 &&
               (otherDelta > bestOtherDelta + 1e-9 ||
                 (Math.abs(otherDelta - bestOtherDelta) <= 1e-9 &&
-                  vote.score < TIER_WEIGHTS[best.playerTier])));
+                  vote.score < tierWeights[best.playerTier])));
 
           if (isStrictlyBetter) {
             best = {
@@ -375,9 +448,11 @@ export function computeConsensusReport(
         // 2-player clash: frame head-to-head instead of blaming only the lower voter
         const highVote = bestHotTake.itemVotes[0]!;
         const lowVote = bestHotTake.itemVotes[1]!;
-        const tierGap = Math.abs(highVote.score - lowVote.score);
-        const highLabel = getTierLabel(tierConfigs, highVote.tier);
-        const lowLabel = getTierLabel(tierConfigs, lowVote.tier);
+        const tierGap = Math.abs(
+          (tierIndexByKey.get(lowVote.tier) ?? 0) - (tierIndexByKey.get(highVote.tier) ?? 0)
+        );
+        const highLabel = getTierLabel(activeTiers, highVote.tier);
+        const lowLabel = getTierLabel(activeTiers, lowVote.tier);
         superlatives.push({
           id: 'wildestHotTake',
           title: 'Wildest Hot Take',
@@ -388,10 +463,11 @@ export function computeConsensusReport(
           callout: `"${bestHotTake.itemName}" split you two by ${tierGap} tier${tierGap === 1 ? '' : 's'} — ${highVote.displayName} (${highLabel}) vs. ${lowVote.displayName} (${lowLabel}).`,
         });
       } else {
-        const pTierLabel = getTierLabel(tierConfigs, bestHotTake.playerTier);
-        const rTierLabel = getTierLabel(tierConfigs, bestHotTake.roomTier);
+        const pTierLabel = getTierLabel(activeTiers, bestHotTake.playerTier);
+        const rTierLabel = getTierLabel(activeTiers, bestHotTake.roomTier);
         const tierGap = Math.abs(
-          TIER_WEIGHTS[bestHotTake.playerTier] - TIER_WEIGHTS[bestHotTake.roomTier]
+          (tierIndexByKey.get(bestHotTake.playerTier) ?? 0) -
+            (tierIndexByKey.get(bestHotTake.roomTier) ?? 0)
         );
         superlatives.push({
           id: 'wildestHotTake',
@@ -466,6 +542,10 @@ export function computeConsensusReport(
 
     const minVote = polarizing.votes[polarizing.votes.length - 1];
     const maxVote = polarizing.votes[0];
+    const rowSpread =
+      maxVote && minVote
+        ? Math.abs((tierIndexByKey.get(minVote.tier) ?? 0) - (tierIndexByKey.get(maxVote.tier) ?? 0))
+        : 0;
     superlatives.push({
       id: 'mostPolarizing',
       title: 'Most Polarizing',
@@ -474,11 +554,11 @@ export function computeConsensusReport(
       subjectItemId: polarizing.item.id,
       metricLabel:
         polarizing.spread > 0 && maxVote && minVote
-          ? `${maxVote.tier} VS ${minVote.tier} SPLIT`
+          ? `${getTierShortLabel(activeTiers, maxVote.tier).toUpperCase()} VS ${getTierShortLabel(activeTiers, minVote.tier).toUpperCase()} SPLIT`
           : 'UNANIMOUS',
       callout:
         polarizing.spread > 0 && maxVote && minVote
-          ? `Tore the room apart — ${polarizing.spread} tier${polarizing.spread === 1 ? '' : 's'} between ${getTierLabel(tierConfigs, maxVote.tier)} and ${getTierLabel(tierConfigs, minVote.tier)}.`
+          ? `Tore the room apart — ${rowSpread} tier${rowSpread === 1 ? '' : 's'} between ${getTierLabel(activeTiers, maxVote.tier)} and ${getTierLabel(activeTiers, minVote.tier)}.`
           : `Zero drama here — everyone parked "${polarizing.item.name}" in the exact same tier.`,
     });
 
@@ -494,7 +574,7 @@ export function computeConsensusReport(
     })[0]!;
 
     const lockedTierLabel = locked.consensusTier
-      ? getTierLabel(tierConfigs, locked.consensusTier)
+      ? getTierLabel(activeTiers, locked.consensusTier)
       : 'Ranked';
     superlatives.push({
       id: 'unanimousLock',
@@ -513,12 +593,55 @@ export function computeConsensusReport(
     });
   }
 
+  // Score blind lock-in prop bets (Psychic Badge)
+  const psychicWinners: PsychicWinner[] = [];
+  if (predictions) {
+    const predList = Array.isArray(predictions) ? predictions : Object.values(predictions);
+    const actualHaterId =
+      superlatives.find((s) => s.id === 'biggestHater')?.subjectParticipantId ?? null;
+    const actualPolarizingId =
+      superlatives.find((s) => s.id === 'mostPolarizing')?.subjectItemId ?? null;
+    const participantNamesById = new Map(ballots.map((b) => [b.participantId, b.displayName]));
+
+    const scored: Array<PsychicWinner & { submittedAt: number }> = [];
+    for (const pred of predList) {
+      if (!pred || !participantNamesById.has(pred.participantId)) continue;
+      const haterHit = Boolean(
+        actualHaterId && pred.haterParticipantId && pred.haterParticipantId === actualHaterId
+      );
+      const polarizingHit = Boolean(
+        actualPolarizingId && pred.polarizingItemId && pred.polarizingItemId === actualPolarizingId
+      );
+      const hits = (haterHit ? 1 : 0) + (polarizingHit ? 1 : 0);
+      if (hits > 0) {
+        scored.push({
+          participantId: pred.participantId,
+          displayName: participantNamesById.get(pred.participantId) ?? pred.displayName,
+          hits,
+          haterHit,
+          polarizingHit,
+          submittedAt: pred.submittedAt ?? 0,
+        });
+      }
+    }
+    scored.sort(
+      (a, b) =>
+        b.hits - a.hits ||
+        a.submittedAt - b.submittedAt ||
+        a.displayName.localeCompare(b.displayName)
+    );
+    for (const { submittedAt: _ignored, ...winner } of scored) {
+      psychicWinners.push(winner);
+    }
+  }
+
   return {
     tiers,
     unrankedItems,
     itemsById,
     participantStats,
     superlatives,
+    psychicWinners,
     activeBallotCount: activeBallots.length,
     totalVotesCast,
     averageAgreementPct,
@@ -547,24 +670,11 @@ export function computeSoloVsCrowd(
   liveStats?: PackCrowdStatsDoc | null,
   imageMap?: Record<string, string>
 ): SoloCrowdComparison {
-  const crowdTiers: Record<TierKey, SoloItemDiff[]> = {
-    S: [],
-    A: [],
-    B: [],
-    C: [],
-    D: [],
-    F: [],
-  };
-  const playerTiers: Record<TierKey, SoloItemDiff[]> = {
-    S: [],
-    A: [],
-    B: [],
-    C: [],
-    D: [],
-    F: [],
-  };
+  const crowdTiers = emptyTierBuckets<SoloItemDiff>();
+  const playerTiers = emptyTierBuckets<SoloItemDiff>();
 
   let placedCount = 0;
+  let passedCount = 0;
   let exactMatches = 0;
   let absDeltaSum = 0;
   let wildestTake: SoloCrowdComparison['wildestTake'] = null;
@@ -572,9 +682,12 @@ export function computeSoloVsCrowd(
   const diffs: SoloItemDiff[] = pack.items.map((seed) => {
     const liveAgg = liveStats?.items?.[seed.id];
     const crowd = computePackCrowdMean(seed.seedMean, seed.seedVotes, liveAgg);
-    const playerTier = placements[seed.id] ?? null;
+    const rawPlacement = placements[seed.id] ?? null;
+    const isPassed = rawPlacement === PASS_TIER_KEY;
+    const playerTier = isScoredTierPlacement(rawPlacement) ? rawPlacement : null;
     const playerScore = playerTier ? TIER_WEIGHTS[playerTier] : null;
     const delta = playerScore !== null ? round2(playerScore - crowd.mean) : null;
+    if (isPassed) passedCount += 1;
 
     const item: TierItem = {
       id: seed.id,
@@ -588,6 +701,7 @@ export function computeSoloVsCrowd(
       item,
       playerTier,
       playerScore,
+      ...(isPassed ? { passed: true } : {}),
       crowdTier: crowd.tier,
       crowdMean: crowd.mean,
       crowdVotes: crowd.votes,
@@ -631,6 +745,7 @@ export function computeSoloVsCrowd(
     packId: pack.id,
     packTitle: pack.title,
     placedCount,
+    ...(passedCount > 0 ? { passedCount } : {}),
     totalItems: pack.items.length,
     contrarianScore,
     exactTierMatchPct,
@@ -754,24 +869,11 @@ export function computeCustomSoloVsCrowd(
     board.sourcePackId
   );
 
-  const crowdTiers: Record<TierKey, SoloItemDiff[]> = {
-    S: [],
-    A: [],
-    B: [],
-    C: [],
-    D: [],
-    F: [],
-  };
-  const playerTiers: Record<TierKey, SoloItemDiff[]> = {
-    S: [],
-    A: [],
-    B: [],
-    C: [],
-    D: [],
-    F: [],
-  };
+  const crowdTiers = emptyTierBuckets<SoloItemDiff>();
+  const playerTiers = emptyTierBuckets<SoloItemDiff>();
 
   let placedCount = 0;
+  let passedCount = 0;
   let exactMatches = 0;
   let absDeltaSum = 0;
   let wildestTake: SoloCrowdComparison['wildestTake'] = null;
@@ -779,9 +881,12 @@ export function computeCustomSoloVsCrowd(
   const diffs: SoloItemDiff[] = matched.map(({ item, packId, seed }) => {
     const liveAgg = liveStatsByPackId[packId]?.items?.[seed.id];
     const crowd = computePackCrowdMean(seed.seedMean, seed.seedVotes, liveAgg);
-    const playerTier = placements[item.id] ?? null;
+    const rawPlacement = placements[item.id] ?? null;
+    const isPassed = rawPlacement === PASS_TIER_KEY;
+    const playerTier = isScoredTierPlacement(rawPlacement) ? rawPlacement : null;
     const playerScore = playerTier ? TIER_WEIGHTS[playerTier] : null;
     const delta = playerScore !== null ? round2(playerScore - crowd.mean) : null;
+    if (isPassed) passedCount += 1;
 
     const hydratedItem: TierItem = {
       ...item,
@@ -794,6 +899,7 @@ export function computeCustomSoloVsCrowd(
       item: hydratedItem,
       playerTier,
       playerScore,
+      ...(isPassed ? { passed: true } : {}),
       crowdTier: crowd.tier,
       crowdMean: crowd.mean,
       crowdVotes: crowd.votes,
@@ -831,10 +937,16 @@ export function computeCustomSoloVsCrowd(
     );
   }
 
-  const customItems: SoloCustomItemEntry[] = unmatched.map((item) => ({
-    item,
-    playerTier: placements[item.id] ?? null,
-  }));
+  const customItems: SoloCustomItemEntry[] = unmatched.map((item) => {
+    const raw = placements[item.id] ?? null;
+    const isPassed = raw === PASS_TIER_KEY;
+    if (isPassed) passedCount += 1;
+    return {
+      item,
+      playerTier: isScoredTierPlacement(raw) ? raw : null,
+      ...(isPassed ? { passed: true } : {}),
+    };
+  });
 
   const maeVsCrowd = placedCount > 0 ? round2(absDeltaSum / placedCount) : 0;
   const exactTierMatchPct = placedCount > 0 ? Math.round((exactMatches / placedCount) * 100) : 0;
@@ -845,6 +957,7 @@ export function computeCustomSoloVsCrowd(
     packId: board.sourcePackId ?? 'custom',
     packTitle: board.title || 'Custom Tier List',
     placedCount,
+    ...(passedCount > 0 ? { passedCount } : {}),
     totalItems: board.items.length,
     matchedItemCount: matched.length,
     customItems,
