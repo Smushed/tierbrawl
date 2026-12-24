@@ -16,5 +16,6 @@
 - **OAuth-Only Accounts**: Email/Password and Anonymous Auth are disabled in Firebase Identity Platform (`firebase.json`, `scripts/provision-firebase.mjs`, `scripts/deploy-gcp.sh`) and rejected by the backend token verifier. Guests join rooms without creating an account.
 - **Google Sign-In**: Enabled via `firebase.json` / Firebase Console → Authentication → Sign-in method.
 - **Discord OAuth2**: Set `DISCORD_CLIENT_ID` and `DISCORD_SECRET_NAME` in `.env.gcp` and add callback URL `https://tierbrawl.com/api/auth/discord/callback` in the Discord Developer Portal.
+- **Twitch OAuth2 / OIDC**: Register a **Confidential** app in the Twitch Developer Console (`https://dev.twitch.tv/console/apps`) with callback URL `https://tierbrawl.com/api/auth/twitch/callback`, then set `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` (auto-synced to Secret Manager as `tierbrawl-twitch-secret`) or `TWITCH_SECRET_NAME` in `.env.gcp`.
 - **Local Dev Workaround**: `AUTH_MODE=local` is strictly restricted to non-production, non-cloud, memory-only loopback (`127.0.0.1`) sessions backed by an ephemeral per-process HMAC secret. Production omits `/api/auth/local-signin` completely.
 - **Google AdSense**: Set `ADSENSE_CLIENT_ID`, `ADSENSE_LEADERBOARD_SLOT`, `ADSENSE_RECTANGLE_SLOT`, and `ADS_TXT_LINE` in `.env.gcp` and redeploy; CSP headers expand automatically.

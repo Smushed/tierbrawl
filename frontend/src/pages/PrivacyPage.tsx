@@ -69,7 +69,7 @@ export function PrivacyPage() {
             prevent abuse.
           </li>
           <li>
-            <strong>Optional Account Sign-In (Google or Discord):</strong> Signing in is completely
+            <strong>Optional Account Sign-In (Google, Twitch, or Discord):</strong> Signing in is completely
             optional. If you sign in, we store your Firebase UID, display name, OAuth provider ID,
             and email (when supplied by the provider) so you can archive rooms in My Boards and
             upload up to 40 custom photos per room.

@@ -49,6 +49,9 @@ const TemplatesPage = lazy(() =>
 const TermsPage = lazy(() =>
   import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
 );
+const TwitchCompletePage = lazy(() =>
+  import('./pages/TwitchCompletePage').then((m) => ({ default: m.TwitchCompletePage }))
+);
 
 function SoloIndexRedirect() {
   return <Navigate to={`/solo/${getDailySpotlight().pack.slug}`} replace />;
@@ -141,6 +144,7 @@ const ROUTE_TITLES: ReadonlyArray<[RegExp, string]> = [
   [/^\/terms$/, 'Terms of Service | Tier Brawl'],
   [/^\/credits$/, 'Credits & Attribution | Tier Brawl'],
   [/^\/auth\/discord-complete$/, 'Discord Sign-In | Tier Brawl'],
+  [/^\/auth\/twitch-complete$/, 'Twitch Sign-In | Tier Brawl'],
 ];
 
 function RouteTitleFallback() {
@@ -196,6 +200,7 @@ function AppShellRouter() {
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/credits" element={<CreditsPage />} />
             <Route path="/auth/discord-complete" element={<DiscordCompletePage />} />
+            <Route path="/auth/twitch-complete" element={<TwitchCompletePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

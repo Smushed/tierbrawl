@@ -47,7 +47,7 @@ for role in roles/datastore.user roles/firebaseauth.admin; do
     --role="$role" --condition=None --quiet >/dev/null
 done
 
-# Self-binding token creator role so Discord OAuth2 custom tokens work via ADC without JSON keys
+# Self-binding token creator role so Discord & Twitch OAuth2 custom tokens work via ADC without JSON keys
 gcloud iam service-accounts add-iam-policy-binding "$runtime_identity" \
   --member="serviceAccount:$runtime_identity" \
   --role="roles/iam.serviceAccountTokenCreator" \
@@ -87,12 +87,17 @@ gcloud secrets add-iam-policy-binding "$GUEST_COOKIE_SECRET_NAME" \
   --member="serviceAccount:$runtime_identity" \
   --role=roles/secretmanager.secretAccessor --condition=None --quiet >/dev/null
 
+twitch_secret_name="${TWITCH_SECRET_NAME:-}"
+if [[ -z "$twitch_secret_name" && -n "${TWITCH_CLIENT_ID:-}" && -n "${TWITCH_CLIENT_SECRET:-}" ]]; then
+  twitch_secret_name="tierbrawl-twitch-secret"
+fi
+
 openverse_secret_name="${OPENVERSE_SECRET_NAME:-}"
 if [[ -z "$openverse_secret_name" && -n "${OPENVERSE_CLIENT_ID:-}" && -n "${OPENVERSE_CLIENT_SECRET:-}" ]]; then
   openverse_secret_name="tierbrawl-openverse-secret"
 fi
 
-for optional_secret in "${DISCORD_SECRET_NAME:-}" "$openverse_secret_name"; do
+for optional_secret in "${DISCORD_SECRET_NAME:-}" "$twitch_secret_name" "$openverse_secret_name"; do
   [[ -n "$optional_secret" ]] || continue
   gcloud secrets describe "$optional_secret" --project "$GCP_PROJECT_ID" >/dev/null 2>&1 || \
     gcloud secrets create "$optional_secret" --project "$GCP_PROJECT_ID" \
@@ -102,6 +107,20 @@ for optional_secret in "${DISCORD_SECRET_NAME:-}" "$openverse_secret_name"; do
     --member="serviceAccount:$runtime_identity" \
     --role=roles/secretmanager.secretAccessor --condition=None --quiet >/dev/null
 done
+
+if [[ -n "$twitch_secret_name" && -n "${TWITCH_CLIENT_SECRET:-}" ]]; then
+  existing_hash=""
+  if existing_val="$(gcloud secrets versions access latest --secret "$twitch_secret_name" --project "$GCP_PROJECT_ID" 2>/dev/null)"; then
+    existing_hash="$(printf '%s' "$existing_val" | sha256sum | awk '{print $1}')"
+    unset existing_val
+  fi
+  desired_hash="$(printf '%s' "$TWITCH_CLIENT_SECRET" | sha256sum | awk '{print $1}')"
+  if [[ "$existing_hash" != "$desired_hash" ]]; then
+    echo "==> Syncing Twitch client secret to Secret Manager ($twitch_secret_name)..."
+    printf '%s' "$TWITCH_CLIENT_SECRET" | \
+      gcloud secrets versions add "$twitch_secret_name" --data-file=- --project "$GCP_PROJECT_ID" --quiet >/dev/null
+  fi
+fi
 
 if [[ -n "$openverse_secret_name" && -n "${OPENVERSE_CLIENT_SECRET:-}" ]]; then
   existing_hash=""

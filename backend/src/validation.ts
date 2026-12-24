@@ -349,7 +349,7 @@ export const soloSubmitSchema = z.object({
 });
 
 export const localSignInSchema = z.object({
-  provider: z.enum(['google', 'discord']),
+  provider: z.enum(['google', 'discord', 'twitch']),
   displayName: cleanString(1, 32, 'Display name required', 'Max 32 characters')
     .refine((name) => !containsDisallowedLanguage(name), {
       message: 'Please choose a different display name.',

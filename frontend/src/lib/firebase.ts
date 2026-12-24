@@ -52,6 +52,11 @@ export async function signInWithDiscordToken(auth: Auth, customToken: string): P
   return cred.user;
 }
 
+export async function signInWithTwitchToken(auth: Auth, customToken: string): Promise<User> {
+  const cred = await signInWithCustomToken(auth, customToken);
+  return cred.user;
+}
+
 export async function signOutFirebase(auth: Auth): Promise<void> {
   await signOut(auth);
 }

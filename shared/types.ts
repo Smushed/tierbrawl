@@ -619,6 +619,11 @@ export interface DiscordExchangeResponse {
   nextPath: string;
 }
 
+export interface TwitchExchangeResponse {
+  customToken: string;
+  nextPath: string;
+}
+
 export interface AppPublicConfig {
   appName: string;
   appOrigin: string;
@@ -632,6 +637,7 @@ export interface AppPublicConfig {
   providers: {
     google: boolean;
     discord: boolean;
+    twitch: boolean;
   };
 }
 

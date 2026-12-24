@@ -447,6 +447,24 @@ export function buildPageMeta(
     };
   }
 
+  if (cleanPath === '/auth/discord-complete' || cleanPath === '/auth/twitch-complete') {
+    const providerLabel = cleanPath === '/auth/twitch-complete' ? 'Twitch' : 'Discord';
+    return {
+      title: `${providerLabel} Sign-In | Tier Brawl`,
+      description: `Completing ${providerLabel} sign-in for Tier Brawl.`,
+      canonicalUrl: `${origin}${cleanPath}`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: `${providerLabel} Sign-In`,
+        url: `${origin}${cleanPath}`,
+      },
+    };
+  }
+
   // Default Home
   return {
     title: 'Tier Brawl: Tier Lists With Friends — Rank in Secret, Reveal at Once',

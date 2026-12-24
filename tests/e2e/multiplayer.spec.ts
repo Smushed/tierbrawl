@@ -275,18 +275,94 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await expect(hostPage.locator('[data-quick-brawl-pill]')).toContainText('Quick Brawl');
     await expect(hostPage.locator('.ranking-progress-text')).toContainText('0/12');
 
-    // Unweighted Pass / Never Tried ('p' hotkey) moves contender into collapsible pass bin & restores cleanly
+    // Unweighted Pass / Never Tried ('p' hotkey): dedicated PASS shelf above Unranked, Undo toast, toolbar badge, direct re-rank & restore
     await hostPage.keyboard.press('p');
-    await expect(hostPage.locator('.pass-bin-section')).toBeVisible();
-    await hostPage.locator('.pass-bin-summary').click();
-    await hostPage.locator('.pass-bin-chip').first().click();
-    await expect(hostPage.locator('.pass-bin-section')).toHaveCount(0);
+    const passShelf = hostPage.locator('[data-pass-shelf]');
+    await expect(passShelf).toBeVisible();
+    await expect(passShelf.locator('.item-tile')).toHaveCount(1);
+    await expect(hostPage.locator('[data-toolbar-pass-badge]')).toContainText('1 Passed');
+    await expect(hostPage.locator('[data-ranking-toast]')).toContainText('Passed');
+    await assertMinContrast(hostPage, '.pass-count-pill, .pass-shelf-heading', 'desktop-pass-ui');
+
+    // Verify PASS shelf sits directly below .tier-board and ABOVE .unranked-tray
+    const [boardBox, shelfBox, trayBox] = await Promise.all([
+      hostPage.locator('.tier-board').boundingBox(),
+      passShelf.boundingBox(),
+      hostPage.locator('.unranked-tray').boundingBox(),
+    ]);
+    expect(boardBox && shelfBox && trayBox).toBeTruthy();
+    expect(shelfBox!.y).toBeGreaterThanOrEqual(boardBox!.y + boardBox!.height - 1);
+    expect(trayBox!.y).toBeGreaterThanOrEqual(shelfBox!.y + shelfBox!.height - 1);
+
+    // Clicking Undo on the toast cleanly reverts the pass
+    await hostPage.locator('[data-toast-undo]').click();
+    await expect(passShelf).toHaveCount(0);
+    await expect(hostPage.locator('[data-toolbar-pass-badge]')).toHaveCount(0);
+
+    // Pass again, collapse shelf, then click toolbar Passed badge to re-expand it
+    await hostPage.keyboard.press('p');
+    await expect(passShelf.locator('.item-tile')).toHaveCount(1);
+    await hostPage.locator('[data-pass-shelf-toggle]').click();
+    await expect(passShelf.locator('.item-tile')).toHaveCount(0);
+    await hostPage.locator('[data-toolbar-pass-badge]').click();
+    await expect(passShelf.locator('.item-tile')).toHaveCount(1);
+
+    // Click passed tile to select it and rank straight into S-Tier via keyboard
+    await passShelf.locator('.item-tile').first().click();
+    await expect(hostPage.locator('.toolbar-next-up')).toContainText('PASSED');
+    await hostPage.keyboard.press('s');
+    await expect(passShelf).toHaveCount(0);
+    await expect(hostPage.locator('[data-tier-row="S"] .item-tile')).toHaveCount(1);
+
+    // Pass two items, drag one out of PASS straight to B-Tier, then drag it back into PASS
+    await hostPage.keyboard.press('p');
+    await hostPage.keyboard.press('p');
+    await expect(passShelf.locator('.item-tile')).toHaveCount(2);
+    const firstPassedTile = passShelf.locator('.item-tile').first();
+    const bZone = hostPage.locator('[data-tier-row="B"] .tier-dropzone');
+    const pTileBox = (await firstPassedTile.boundingBox())!;
+    const bZoneBox = (await bZone.boundingBox())!;
+    await hostPage.mouse.move(pTileBox.x + pTileBox.width / 2, pTileBox.y + pTileBox.height / 2);
+    await hostPage.mouse.down();
+    await hostPage.mouse.move(bZoneBox.x + 80, bZoneBox.y + bZoneBox.height / 2, { steps: 8 });
+    await hostPage.mouse.up();
+    await expect(hostPage.locator('[data-tier-row="B"] .item-tile')).toHaveCount(1);
+    await expect(passShelf.locator('.item-tile')).toHaveCount(1);
+
+    // Drag the B-Tier tile back down into the PASS shelf
+    const bTile = hostPage.locator('[data-tier-row="B"] .item-tile').first();
+    const bTileBox = (await bTile.boundingBox())!;
+    const passDropBox = (await passShelf.boundingBox())!;
+    await hostPage.mouse.move(bTileBox.x + bTileBox.width / 2, bTileBox.y + bTileBox.height / 2);
+    await hostPage.mouse.down();
+    await hostPage.mouse.move(passDropBox.x + 140, passDropBox.y + passDropBox.height / 2, { steps: 8 });
+    await hostPage.mouse.up();
+    await expect(hostPage.locator('[data-tier-row="B"] .item-tile')).toHaveCount(0);
+    await expect(passShelf.locator('.item-tile')).toHaveCount(2);
+
+    // Restore both passed items cleanly via quick-restore corner button
+    await passShelf.locator('[data-pass-restore]').first().click();
+    await expect(passShelf.locator('.item-tile')).toHaveCount(1);
+    await passShelf.locator('[data-pass-restore]').first().click();
+    await expect(passShelf).toHaveCount(0);
 
     const nextRoundBanner = guestPage.locator('[data-next-round-banner]');
     await expect(nextRoundBanner).toBeVisible({ timeout: 10_000 });
     await nextRoundBanner.getByRole('link', { name: /Jump In/i }).click();
     await guestPage.waitForURL(new RegExp(`/r/${nextRoomCode}$`));
     await expect(guestPage.locator('input[placeholder*="Jordan"]')).toHaveValue('MobileJordan');
+
+    // Mobile dock Pass flow: Pass -> dock Passed review bar appears -> tap to review & rank straight from dock
+    await guestPage.getByRole('button', { name: /Enter Blind Ranking/i }).click();
+    await guestPage.locator('[data-quick-pass]').click();
+    await expect(guestPage.locator('[data-pass-shelf]')).toBeVisible();
+    await expect(guestPage.locator('[data-dock-pass-badge]')).toContainText('1 Passed');
+    await assertNoHorizontalOverflow(guestPage, 'ranking-mobile-with-pass');
+    await guestPage.locator('[data-dock-pass-badge]').click();
+    await expect(guestPage.locator('.quick-dock-eyebrow')).toContainText('PASSED');
+    await guestPage.locator('[data-quick-tier="A"]').click();
+    await expect(guestPage.locator('[data-pass-shelf]')).toHaveCount(0);
+    await expect(guestPage.locator('[data-tier-row="A"] .item-tile')).toHaveCount(1);
 
     expect(pageErrors).toEqual([]);
   } finally {
@@ -411,6 +487,11 @@ test('Board-first /create click-to-edit modal, drag-to-rank guard, Guest hosting
     const customTile = page.locator('.unranked-grid button.item-tile', { hasText: 'Hot Honey Drizzle' });
     await expect(customTile).toBeVisible();
     const dZone = page.locator('[data-tier-row="D"] .tier-dropzone');
+    // Ensure D-tier and the newly added tile are both inside the 800px viewport so @dnd-kit doesn't auto-scroll into C-tier
+    await dZone.evaluate((el) => {
+      const top = el.getBoundingClientRect().top + window.scrollY - 80;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+    });
     const customBox = (await customTile.boundingBox())!;
     const dZoneBox = (await dZone.boundingBox())!;
     await page.mouse.move(customBox.x + customBox.width / 2, customBox.y + customBox.height / 2);
@@ -1331,6 +1412,26 @@ test('Milestone 3: Smart CSV importer, Publish Community Template -> /templates 
       guestPage.locator('[data-discord-activity-stage]').getByRole('link', { name: /Browse 42 Packs/i })
     ).toBeVisible();
     await assertMinContrast(guestPage, '.btn-primary', 'discord-activity-primary-cta');
+
+    // 6. Twitch Login modal CTA (local dev mode) & /auth/twitch-complete graceful error state
+    const twitchCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const twitchPage = await twitchCtx.newPage();
+    twitchPage.on('pageerror', (err) => pageErrors.push(`TWITCH: ${err.message}`));
+    try {
+      await twitchPage.goto(`${baseURL}/`);
+      await twitchPage.locator('.header-signin-link').click();
+      const authDialog = twitchPage.locator('dialog.auth-dialog');
+      await expect(authDialog.getByRole('button', { name: /Continue with Twitch/i })).toBeVisible();
+      await authDialog.locator('#local-dev-display-name').fill('StreamerSam');
+      await authDialog.getByRole('button', { name: /Continue with Twitch/i }).click();
+      await expect(authDialog).not.toBeVisible();
+      await expect(twitchPage.locator('.header-user-chip, .site-header')).toContainText('StreamerSam');
+
+      await twitchPage.goto(`${baseURL}/auth/twitch-complete`);
+      await expect(twitchPage.getByRole('heading', { name: /Twitch Sign-In Failed/i })).toBeVisible();
+    } finally {
+      await twitchCtx.close();
+    }
 
     expect(pageErrors).toEqual([]);
   } finally {

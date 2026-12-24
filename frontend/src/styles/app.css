@@ -95,7 +95,7 @@
   /* Single source of truth for square tile & tier-row geometry */
   --board-tile-size: 72px;
   --board-tile-compact-size: 72px;
-  --tray-tile-size: 84px;
+  --tray-tile-size: 104px;
 
   /* Native UA controls & scrollbars */
   accent-color: var(--arcade-gold);
@@ -108,7 +108,13 @@
   :root {
     --board-tile-size: 82px;
     --board-tile-compact-size: 76px;
-    --tray-tile-size: 90px;
+    --tray-tile-size: 106px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --tray-tile-size: 108px;
   }
 }
 
@@ -1499,6 +1505,11 @@
     color: #ffffff;
   }
 
+  .oauth-twitch {
+    background: #9146ff;
+    color: #ffffff;
+  }
+
   .oauth-svg-icon {
     display: block;
     width: 18px;
@@ -1506,7 +1517,8 @@
     flex-shrink: 0;
   }
 
-  .oauth-svg-discord {
+  .oauth-svg-discord,
+  .oauth-svg-twitch {
     color: #ffffff;
   }
 

@@ -38,14 +38,18 @@ import {
 import {
   clearSessionCookie,
   completeDiscordOAuth,
+  completeTwitchOAuth,
   consumeDiscordExchangeCookie,
+  consumeTwitchExchangeCookie,
   ensureGuestId,
   exchangeDiscordActivityCode,
   isLoopbackRemoteAddress,
   resolveRequestIdentity,
   signLocalDevToken,
   startDiscordOAuth,
+  startTwitchOAuth,
   writeDiscordExchangeCookie,
+  writeTwitchExchangeCookie,
   type RequestIdentity,
 } from './auth.js';
 import { LruCache } from './cache.js';
@@ -681,7 +685,7 @@ function buildContentSecurityPolicy(
     "base-uri 'self'",
     "object-src 'none'",
     frameAncestors,
-    "form-action 'self' https://discord.com",
+    "form-action 'self' https://discord.com https://id.twitch.tv",
     `script-src ${scriptSrc.join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
@@ -1188,9 +1192,13 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
           );
         }
         const { provider, displayName } = parsed.data;
-        const cleanName = (
-          displayName?.trim() || (provider === 'discord' ? 'Discord Host' : 'Google Host')
-        ).slice(0, 32);
+        const defaultName =
+          provider === 'discord'
+            ? 'Discord Host'
+            : provider === 'twitch'
+              ? 'Twitch Host'
+              : 'Google Host';
+        const cleanName = (displayName?.trim() || defaultName).slice(0, 32);
         const slug =
           cleanName
             .toLowerCase()
@@ -1199,7 +1207,12 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
             .slice(0, 24) || 'user';
         const uid = `local-${provider}-${slug}`;
         const email = `${slug}.${provider}@tierbrawl.local`;
-        const providerIds = provider === 'discord' ? ['discord'] : ['google.com'];
+        const providerIds =
+          provider === 'discord'
+            ? ['discord']
+            : provider === 'twitch'
+              ? ['twitch']
+              : ['google.com'];
 
         const token = signLocalDevToken(
           { uid, displayName: cleanName, email, providerIds },
@@ -1264,6 +1277,60 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     asyncHandler(async (req, res) => {
       const { identity } = await resolveContext(req);
       const exchanged = consumeDiscordExchangeCookie(res, identity.session, config);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(exchanged);
+    })
+  );
+
+  // ---- Twitch OAuth2 / OIDC (PKCE S256 + single-use HttpOnly cookie exchange) ----
+  app.get(
+    '/api/auth/twitch/start',
+    authJoinLimiter,
+    asyncHandler(async (req, res) => {
+      const { identity } = await resolveContext(req);
+      const url = startTwitchOAuth(req, res, identity.session, config);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.redirect(302, url);
+    })
+  );
+
+  app.get(
+    '/api/auth/twitch/callback',
+    authJoinLimiter,
+    asyncHandler(async (req, res) => {
+      const { identity } = await resolveContext(req);
+      const result = await completeTwitchOAuth(req, res, identity.session, config);
+      if (result.cancelled) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.redirect(302, result.nextPath);
+        return;
+      }
+      await store.upsertUserProfile(result.uid, {
+        displayName: result.displayName,
+        email: result.email,
+        providerIds: ['twitch'],
+      });
+      // Deliver custom token via 60s single-use encrypted HttpOnly __session cookie (never URL fragment)
+      writeTwitchExchangeCookie(
+        res,
+        result.clearedSession,
+        { customToken: result.customToken, nextPath: result.nextPath },
+        config
+      );
+      logEvt(res, { event: 'auth.twitch_signin' });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.redirect(302, '/auth/twitch-complete');
+    })
+  );
+
+  app.post(
+    '/api/auth/twitch/exchange',
+    authJoinLimiter,
+    asyncHandler(async (req, res) => {
+      const { identity } = await resolveContext(req);
+      const exchanged = consumeTwitchExchangeCookie(res, identity.session, config);
       res.setHeader('Cache-Control', 'private, no-store');
       res.json(exchanged);
     })

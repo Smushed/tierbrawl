@@ -22,7 +22,8 @@ export function TermsPage() {
           Tier Brawl is a free multiplayer blind tier-list and consensus reveal web application.
           Both guests (zero signup) and signed-in users can host and join rooms with curated packs
           or custom items, ranking contenders simultaneously in secret before revealing the
-          averaged consensus board and superlatives. Signing in with Google or Discord is optional
+          averaged consensus board and superlatives. Signing in with Google, Twitch, or Discord is
+          optional
           and unlocks saved My Boards and higher custom photo upload limits.
         </p>
 
@@ -43,7 +44,7 @@ export function TermsPage() {
         <h2>4. Community Conduct &amp; Acceptable Use</h2>
         <ul>
           <li>
-            You are responsible for keeping your Google or Discord login credentials secure.
+            You are responsible for keeping your Google, Twitch, or Discord login credentials secure.
           </li>
           <li>
             Do not harass, threaten, impersonate, or dox other players, and do not submit hateful,

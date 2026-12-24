@@ -51,9 +51,11 @@ export interface AuthContextValue {
   authModalReason: string | null;
   openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
-  signInProvider: (provider: 'google' | 'discord', localDisplayName?: string) => Promise<void>;
+  signInProvider: (provider: 'google' | 'discord' | 'twitch', localDisplayName?: string) => Promise<void>;
   startDiscordSignIn: (nextPath?: string) => void;
   completeDiscordSignIn: (customToken: string) => Promise<void>;
+  startTwitchSignIn: (nextPath?: string) => void;
+  completeTwitchSignIn: (customToken: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   deleteAccount: () => Promise<{ roomsAnonymized: number; confirmationCode: string }>;
   refreshMe: () => Promise<void>;
@@ -173,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInProvider = useCallback(
-    async (provider: 'google' | 'discord', localDisplayName?: string) => {
+    async (provider: 'google' | 'discord' | 'twitch', localDisplayName?: string) => {
       if (config?.authMode === 'local') {
         const cleanName = localDisplayName?.trim() || undefined;
         const { token } = await api.localSignIn(provider, cleanName);
@@ -184,8 +186,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         closeAuthModal();
         return;
       }
-      if (provider !== 'google') {
+      if (provider === 'discord') {
         throw new Error('Use Discord OAuth redirect to sign in with Discord.');
+      }
+      if (provider === 'twitch') {
+        throw new Error('Use Twitch OAuth redirect to sign in with Twitch.');
       }
       const fbMod = await loadFirebaseModule();
       const fbAuth = fbMod.getFirebaseAuth() ?? (config ? fbMod.initFirebaseClient(config) : null);
@@ -208,6 +213,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const fbAuth = fbMod.getFirebaseAuth() ?? (config ? fbMod.initFirebaseClient(config) : null);
       if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
       await fbMod.signInWithDiscordToken(fbAuth, customToken);
+      await refreshMe();
+    },
+    [config, refreshMe]
+  );
+
+  const startTwitchSignIn = useCallback((nextPath?: string) => {
+    const target = nextPath ?? `${window.location.pathname}${window.location.search}`;
+    window.location.href = `/api/auth/twitch/start?next=${encodeURIComponent(target)}`;
+  }, []);
+
+  const completeTwitchSignIn = useCallback(
+    async (customToken: string) => {
+      const fbMod = await loadFirebaseModule();
+      const fbAuth = fbMod.getFirebaseAuth() ?? (config ? fbMod.initFirebaseClient(config) : null);
+      if (!fbAuth) throw new Error('Firebase Auth is not initialized.');
+      await fbMod.signInWithTwitchToken(fbAuth, customToken);
       await refreshMe();
     },
     [config, refreshMe]
@@ -260,6 +281,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInProvider,
       startDiscordSignIn,
       completeDiscordSignIn,
+      startTwitchSignIn,
+      completeTwitchSignIn,
       signOutUser,
       deleteAccount,
       refreshMe,
@@ -269,6 +292,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authModalReason,
       closeAuthModal,
       completeDiscordSignIn,
+      completeTwitchSignIn,
       config,
       deleteAccount,
       loading,
@@ -277,6 +301,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInProvider,
       signOutUser,
       startDiscordSignIn,
+      startTwitchSignIn,
       user,
     ]
   );

@@ -51,6 +51,24 @@ function DiscordIcon() {
   );
 }
 
+function TwitchIcon() {
+  return (
+    <svg
+      className="oauth-svg-icon oauth-svg-twitch"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"
+      />
+    </svg>
+  );
+}
+
 export function AuthModal() {
   const {
     config,
@@ -59,6 +77,7 @@ export function AuthModal() {
     closeAuthModal,
     signInProvider,
     startDiscordSignIn,
+    startTwitchSignIn,
   } = useAuth();
 
   const dialogRef = useNativeDialog(authModalOpen, closeAuthModal);
@@ -90,6 +109,7 @@ export function AuthModal() {
   const isLocalMode = config?.authMode === 'local';
   const googleReady = Boolean(config?.providers.google);
   const discordReady = Boolean(config?.providers.discord);
+  const twitchReady = Boolean(config?.providers.twitch);
   const isFinePointer =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -121,23 +141,24 @@ export function AuthModal() {
           <p className="dialog-reason">{authModalReason}</p>
         ) : (
           <p className="dialog-lead">
-            Host &amp; play free as a guest. Sign in with Google or Discord to archive boards in My
-            Boards and upload up to 40 custom photos.
+            Host &amp; play free as a guest. Sign in with Google, Twitch, or Discord to archive
+            boards in My Boards and upload up to 40 custom photos.
           </p>
         )}
 
         {isLocalMode && (
           <div className="local-auth-banner">
             <p className="local-auth-note">
-              <strong>Local Dev Mode (127.0.0.1 only):</strong> Choose Google or Discord below to
-              mint a signed local dev session. Disabled in production.
+              <strong>Local Dev Mode (127.0.0.1 only):</strong> Choose Google, Twitch, or Discord
+              below to mint a signed local dev session. Disabled in production.
             </p>
-            <label className="field local-dev-name-field">
+            <label htmlFor="local-dev-display-name" className="field local-dev-name-field">
               <span>Dev Display Name (optional)</span>
               <input
+                id="local-dev-display-name"
                 type="text"
                 maxLength={32}
-                placeholder="Google Host / Discord Host"
+                placeholder="Google / Twitch / Discord Host"
                 value={localDisplayName}
                 onChange={(e) => setLocalDisplayName(e.target.value)}
               />
@@ -162,6 +183,31 @@ export function AuthModal() {
               <GoogleIcon />
             </span>
             <span>{busy ? 'Authenticating…' : 'Continue with Google'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-oauth"
+            disabled={busy || (!isLocalMode && !twitchReady)}
+            title={
+              !isLocalMode && !twitchReady
+                ? 'Twitch OAuth2 credentials not configured yet'
+                : undefined
+            }
+            onClick={() => {
+              if (isLocalMode) {
+                void runAction(() => signInProvider('twitch', localDisplayName));
+              } else {
+                startTwitchSignIn();
+              }
+            }}
+          >
+            <span className="oauth-badge oauth-twitch" aria-hidden="true">
+              <TwitchIcon />
+            </span>
+            <span>
+              {!isLocalMode && !twitchReady ? 'Twitch (Setup Pending)' : 'Continue with Twitch'}
+            </span>
           </button>
 
           <button

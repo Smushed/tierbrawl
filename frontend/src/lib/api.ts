@@ -28,6 +28,7 @@ import type {
   StarterPack,
   TierConfig,
   TierItem,
+  TwitchExchangeResponse,
   UserProfileSummary,
 } from '../../../shared/types';
 
@@ -203,6 +204,11 @@ export const api = {
       method: 'POST',
       body: {},
     }),
+  exchangeTwitchToken: () =>
+    apiFetch<TwitchExchangeResponse>('/api/auth/twitch/exchange', {
+      method: 'POST',
+      body: {},
+    }),
   exchangeDiscordActivityCode: (code: string) =>
     apiFetch<DiscordActivityTokenResponse>('/api/auth/discord/activity-token', {
       method: 'POST',
@@ -215,7 +221,7 @@ export const api = {
       votesMigrated: number;
       duplicateVotesDropped: number;
     }>('/api/auth/claim-guest', { method: 'POST', body: {} }),
-  localSignIn: (provider: 'google' | 'discord', displayName?: string) =>
+  localSignIn: (provider: 'google' | 'discord' | 'twitch', displayName?: string) =>
     apiFetch<{
       token: string;
       user: {

@@ -23,6 +23,10 @@ export interface AppConfig {
     clientId: string;
     clientSecret: string;
   } | null;
+  twitch?: {
+    clientId: string;
+    clientSecret: string;
+  } | null;
   imageSearch?: {
     openverseClientId: string | null;
     openverseClientSecret: string | null;
@@ -187,6 +191,13 @@ export function loadConfig(): AppConfig {
       ? { clientId: discordClientId, clientSecret: discordClientSecret }
       : null;
 
+  const twitchClientId = cleanEnv('TWITCH_CLIENT_ID');
+  const twitchClientSecret = cleanEnv('TWITCH_CLIENT_SECRET');
+  const twitch =
+    twitchClientId && twitchClientSecret
+      ? { clientId: twitchClientId, clientSecret: twitchClientSecret }
+      : null;
+
   const localDevImgEnv = !isProd && !isCloud && !isTest ? readLocalDevImageEnvFallbacks() : {};
   const openverseClientId =
     cleanEnv('OPENVERSE_CLIENT_ID') || localDevImgEnv.OPENVERSE_CLIENT_ID || null;
@@ -206,6 +217,7 @@ export function loadConfig(): AppConfig {
     guestCookieSecret,
     firebase,
     discord,
+    twitch,
     imageSearch: {
       openverseClientId,
       openverseClientSecret,
@@ -223,6 +235,7 @@ export function getPublicConfig(config: AppConfig): AppPublicConfig {
     providers: {
       google: fbActive,
       discord: fbActive && config.discord !== null,
+      twitch: fbActive && Boolean(config.twitch),
     },
   };
 }

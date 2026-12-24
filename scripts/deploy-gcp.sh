@@ -47,7 +47,7 @@ env = {
     'FIREBASE_APP_ID': os.environ['FIREBASE_APP_ID'],
     'APP_ORIGIN': f"https://{os.environ.get('APP_DOMAIN') or (os.environ['GCP_PROJECT_ID'] + '.web.app')}",
 }
-for opt in ('APP_DOMAIN', 'DISCORD_CLIENT_ID', 'OPENVERSE_CLIENT_ID'):
+for opt in ('APP_DOMAIN', 'DISCORD_CLIENT_ID', 'TWITCH_CLIENT_ID', 'OPENVERSE_CLIENT_ID'):
     if os.environ.get(opt):
         env[opt] = os.environ[opt]
 with open(sys.argv[1], 'w') as fh:
@@ -71,6 +71,35 @@ secret_bindings+=("GUEST_COOKIE_SECRET=$(resolve_secret_version "$GUEST_COOKIE_S
 
 if [[ -n "${DISCORD_SECRET_NAME:-}" ]]; then
   secret_bindings+=("DISCORD_CLIENT_SECRET=$(resolve_secret_version "$DISCORD_SECRET_NAME" "latest")")
+fi
+
+twitch_secret_name="${TWITCH_SECRET_NAME:-}"
+if [[ -z "$twitch_secret_name" && -n "${TWITCH_CLIENT_ID:-}" && -n "${TWITCH_CLIENT_SECRET:-}" ]]; then
+  twitch_secret_name="tierbrawl-twitch-secret"
+fi
+
+if [[ -n "$twitch_secret_name" ]]; then
+  if [[ -n "${TWITCH_CLIENT_SECRET:-}" ]]; then
+    gcloud secrets describe "$twitch_secret_name" --project "$GCP_PROJECT_ID" >/dev/null 2>&1 || \
+      gcloud secrets create "$twitch_secret_name" --project "$GCP_PROJECT_ID" \
+        --replication-policy=user-managed --locations="$GCP_REGION" --quiet
+    gcloud secrets add-iam-policy-binding "$twitch_secret_name" \
+      --project "$GCP_PROJECT_ID" \
+      --member="serviceAccount:$runtime_identity" \
+      --role=roles/secretmanager.secretAccessor --condition=None --quiet >/dev/null
+    existing_hash=""
+    if existing_val="$(gcloud secrets versions access latest --secret "$twitch_secret_name" --project "$GCP_PROJECT_ID" 2>/dev/null)"; then
+      existing_hash="$(printf '%s' "$existing_val" | sha256sum | awk '{print $1}')"
+      unset existing_val
+    fi
+    desired_hash="$(printf '%s' "$TWITCH_CLIENT_SECRET" | sha256sum | awk '{print $1}')"
+    if [[ "$existing_hash" != "$desired_hash" ]]; then
+      echo "==> Syncing Twitch client secret to Secret Manager ($twitch_secret_name)..."
+      printf '%s' "$TWITCH_CLIENT_SECRET" | \
+        gcloud secrets versions add "$twitch_secret_name" --data-file=- --project "$GCP_PROJECT_ID" --quiet >/dev/null
+    fi
+  fi
+  secret_bindings+=("TWITCH_CLIENT_SECRET=$(resolve_secret_version "$twitch_secret_name" "latest")")
 fi
 
 openverse_secret_name="${OPENVERSE_SECRET_NAME:-}"

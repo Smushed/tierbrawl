@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Flame, Lock, Pencil } from 'lucide-react';
+import { Flame, Lock, Pencil, RotateCcw } from 'lucide-react';
 import type { ConsensusBadge, TierItem } from '../../../shared/types';
 import type { TileLabelMode } from '../lib/useTileLabelMode';
 
@@ -55,6 +55,7 @@ export interface ItemTileProps {
   diffKind?: 'hot' | 'match' | 'neutral' | 'custom';
   onClick?: () => void;
   onQuickRemove?: () => void;
+  onQuickRestore?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
   ariaLabel?: string;
@@ -80,6 +81,7 @@ export const ItemTile = React.memo(function ItemTile({
   diffKind = 'neutral',
   onClick,
   onQuickRemove,
+  onQuickRestore,
   onDragStart,
   onDragEnd,
   ariaLabel,
@@ -130,7 +132,7 @@ export const ItemTile = React.memo(function ItemTile({
     showImage ? `is-fit-${fitMode}` : '',
     tileContext === 'tray' ? 'is-tray-tile' : '',
     showImage ? (showNameplate ? 'has-nameplate' : 'is-art-only') : '',
-    onQuickRemove ? 'has-quick-remove' : '',
+    onQuickRemove || onQuickRestore ? 'has-quick-remove' : '',
     editable ? 'is-editable-tile' : '',
     isSelected ? 'is-selected' : '',
     compact ? 'is-compact' : '',
@@ -153,7 +155,7 @@ export const ItemTile = React.memo(function ItemTile({
     </span>
   ) : null;
 
-  const quickRemoveButton = onQuickRemove ? (
+  const quickCornerButton = onQuickRemove ? (
     <button
       type="button"
       className="tile-quick-remove"
@@ -167,10 +169,26 @@ export const ItemTile = React.memo(function ItemTile({
     >
       ×
     </button>
+  ) : onQuickRestore ? (
+    <button
+      type="button"
+      className="tile-quick-restore"
+      aria-label={`Restore ${item.name} to Unranked`}
+      title={`Restore ${item.name} to Unranked`}
+      data-pass-restore={item.id}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onQuickRestore();
+      }}
+    >
+      <RotateCcw size={12} aria-hidden="true" />
+    </button>
   ) : null;
 
-  const wrapWithQuickRemove = (tileButton: React.ReactElement) => {
-    if (!quickRemoveButton) return tileButton;
+  const wrapWithQuickCorner = (tileButton: React.ReactElement) => {
+    if (!quickCornerButton) return tileButton;
     return (
       <div
         ref={dragRef as React.Ref<HTMLDivElement>}
@@ -180,7 +198,7 @@ export const ItemTile = React.memo(function ItemTile({
         style={dragStyle}
       >
         {tileButton}
-        {quickRemoveButton}
+        {quickCornerButton}
       </div>
     );
   };
@@ -193,9 +211,9 @@ export const ItemTile = React.memo(function ItemTile({
     if (!isInteractive) {
       return (
         <div
-          ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLDivElement>)}
+          ref={quickCornerButton ? undefined : (dragRef as React.Ref<HTMLDivElement>)}
           className={className}
-          style={quickRemoveButton ? undefined : style}
+          style={quickCornerButton ? undefined : style}
           title={tooltipTitle}
           data-item-id={item.id}
         >
@@ -205,11 +223,11 @@ export const ItemTile = React.memo(function ItemTile({
     }
     return (
       <button
-        ref={quickRemoveButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
+        ref={quickCornerButton ? undefined : (dragRef as React.Ref<HTMLButtonElement>)}
         {...dragProps}
         type="button"
         className={className}
-        style={quickRemoveButton ? undefined : style}
+        style={quickCornerButton ? undefined : style}
         draggable={draggable}
         onClick={onClick}
         onDragStart={onDragStart}
@@ -225,7 +243,7 @@ export const ItemTile = React.memo(function ItemTile({
   };
 
   if (showImage) {
-    return wrapWithQuickRemove(
+    return wrapWithQuickCorner(
       renderTileShell(
         statusClasses,
         dragStyle,
@@ -279,11 +297,11 @@ export const ItemTile = React.memo(function ItemTile({
 
   // MODE A: Mixed board square typographic poster card (exact grid alignment with image tiles, zero monograms!)
   if (!isPureTextLandscape) {
-    return wrapWithQuickRemove(
+    return wrapWithQuickCorner(
       renderTileShell(
         `${statusClasses} ${getTextSizeClass(item.name)}`,
         {
-          ...(quickRemoveButton ? {} : (dragStyle ?? {})),
+          ...(quickCornerButton ? {} : (dragStyle ?? {})),
           '--tile-jewel-bg': palette.bg,
           '--tile-jewel-accent': palette.accent,
         } as React.CSSProperties,
@@ -317,11 +335,11 @@ export const ItemTile = React.memo(function ItemTile({
   }
 
   // MODE B: 100% Text Board: Clean landscape editorial card with top accent strip (no 2-letter monograms!)
-  return wrapWithQuickRemove(
+  return wrapWithQuickCorner(
     renderTileShell(
       statusClasses,
       {
-        ...(quickRemoveButton ? {} : (dragStyle ?? {})),
+        ...(quickCornerButton ? {} : (dragStyle ?? {})),
         '--tile-jewel-accent': palette.accent,
       } as React.CSSProperties,
       <>

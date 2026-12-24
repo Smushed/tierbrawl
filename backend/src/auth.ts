@@ -9,14 +9,18 @@ export const SESSION_COOKIE_NAME = '__session';
 
 const DISCORD_FETCH_TIMEOUT_MS = 5_000;
 const DISCORD_EXCHANGE_TTL_MS = 60_000;
+const TWITCH_FETCH_TIMEOUT_MS = 5_000;
+const TWITCH_EXCHANGE_TTL_MS = 60_000;
 
-// In-memory replay guard for 60s single-use Discord custom-token exchange nonces
+// In-memory replay guards for 60s single-use custom-token exchange nonces
 const consumedDiscordNonces = new LruCache<string, true>(1_000, 2 * 60 * 1000);
+const consumedTwitchNonces = new LruCache<string, true>(1_000, 2 * 60 * 1000);
 
 export interface SessionCookiePayload {
   v: 1;
   gid?: string;
   oauth?: {
+    provider?: 'discord' | 'twitch';
     state: string;
     verifier: string;
     next: string;
@@ -27,6 +31,15 @@ export interface SessionCookiePayload {
    * (Firebase Hosting strips every cookie except __session when rewriting to Cloud Run).
    */
   dex?: {
+    n: string;
+    ct: string;
+    next: string;
+    exp: number;
+  };
+  /**
+   * 60-second single-use Twitch custom token exchange payload stored inside __session.
+   */
+  tex?: {
     n: string;
     ct: string;
     next: string;
@@ -62,12 +75,16 @@ function hmacSign(data: string, secret: string): string {
   return base64UrlEncode(crypto.createHmac('sha256', secret).update(data, 'utf8').digest());
 }
 
-function deriveExchangeAesKey(secret: string): Buffer {
-  return crypto.createHash('sha256').update(`tierbrawl-discord-exchange:${secret}`, 'utf8').digest();
+function deriveExchangeAesKey(secret: string, domain = 'tierbrawl-discord-exchange'): Buffer {
+  return crypto.createHash('sha256').update(`${domain}:${secret}`, 'utf8').digest();
 }
 
-function encryptExchangeToken(plaintext: string, secret: string): string {
-  const key = deriveExchangeAesKey(secret);
+function encryptExchangeToken(
+  plaintext: string,
+  secret: string,
+  domain = 'tierbrawl-discord-exchange'
+): string {
+  const key = deriveExchangeAesKey(secret, domain);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
@@ -75,7 +92,11 @@ function encryptExchangeToken(plaintext: string, secret: string): string {
   return `${base64UrlEncode(iv)}.${base64UrlEncode(tag)}.${base64UrlEncode(encrypted)}`;
 }
 
-function decryptExchangeToken(encoded: string, secret: string): string | null {
+function decryptExchangeToken(
+  encoded: string,
+  secret: string,
+  domain = 'tierbrawl-discord-exchange'
+): string | null {
   const parts = encoded.split('.');
   if (parts.length !== 3) return null;
   try {
@@ -83,7 +104,7 @@ function decryptExchangeToken(encoded: string, secret: string): string | null {
     const tag = base64UrlDecode(parts[1]!);
     const ciphertext = base64UrlDecode(parts[2]!);
     if (iv.length !== 12 || tag.length !== 16) return null;
-    const key = deriveExchangeAesKey(secret);
+    const key = deriveExchangeAesKey(secret, domain);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
@@ -127,7 +148,10 @@ export function verifySessionCookie(rawValue: string | undefined, secret: string
       typeof parsed.oauth.state === 'string' &&
       typeof parsed.oauth.verifier === 'string' &&
       typeof parsed.oauth.next === 'string' &&
-      typeof parsed.oauth.exp === 'number'
+      typeof parsed.oauth.exp === 'number' &&
+      (parsed.oauth.provider === undefined ||
+        parsed.oauth.provider === 'discord' ||
+        parsed.oauth.provider === 'twitch')
     ) {
       clean.oauth = parsed.oauth;
     }
@@ -139,6 +163,15 @@ export function verifySessionCookie(rawValue: string | undefined, secret: string
       typeof parsed.dex.exp === 'number'
     ) {
       clean.dex = parsed.dex;
+    }
+    if (
+      parsed.tex &&
+      typeof parsed.tex.n === 'string' &&
+      typeof parsed.tex.ct === 'string' &&
+      typeof parsed.tex.next === 'string' &&
+      typeof parsed.tex.exp === 'number'
+    ) {
+      clean.tex = parsed.tex;
     }
     return clean;
   } catch {
@@ -270,9 +303,76 @@ export function consumeDiscordExchangeCookie(
   };
 }
 
+export function writeTwitchExchangeCookie(
+  res: Response,
+  session: SessionCookiePayload,
+  payload: { customToken: string; nextPath: string },
+  config: AppConfig,
+  ttlMs = TWITCH_EXCHANGE_TTL_MS
+): void {
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const nextSession: SessionCookiePayload = {
+    v: 1,
+    ...(session.gid ? { gid: session.gid } : {}),
+    tex: {
+      n: nonce,
+      ct: encryptExchangeToken(
+        payload.customToken,
+        config.guestCookieSecret,
+        'tierbrawl-twitch-exchange'
+      ),
+      next: sanitizeReturnPath(payload.nextPath),
+      exp: Date.now() + ttlMs,
+    },
+  };
+  writeSessionCookie(res, nextSession, config);
+}
+
+export function consumeTwitchExchangeCookie(
+  res: Response,
+  session: SessionCookiePayload,
+  config: AppConfig
+): { customToken: string; nextPath: string } {
+  const tex = session.tex;
+  // Always clear tex from __session immediately (single-use)
+  if (session.gid) {
+    writeSessionCookie(res, { v: 1, gid: session.gid }, config);
+  } else {
+    clearSessionCookie(res, config);
+  }
+
+  if (!tex || Date.now() > tex.exp || consumedTwitchNonces.get(tex.n)) {
+    throw new HttpError(
+      400,
+      'INVALID_TWITCH_EXCHANGE',
+      'Twitch sign-in session expired or already used. Please sign in again.'
+    );
+  }
+
+  const customToken = decryptExchangeToken(
+    tex.ct,
+    config.guestCookieSecret,
+    'tierbrawl-twitch-exchange'
+  );
+  if (!customToken) {
+    throw new HttpError(
+      400,
+      'INVALID_TWITCH_EXCHANGE',
+      'Twitch sign-in session could not be verified. Please sign in again.'
+    );
+  }
+
+  consumedTwitchNonces.set(tex.n, true);
+  return {
+    customToken,
+    nextPath: sanitizeReturnPath(tex.next),
+  };
+}
+
 const DISCORD_ID_RE = /^\d{1,24}$/;
-const LOCAL_UID_RE = /^local-(?:google|discord)-[a-z0-9-]{1,40}$/;
-const ALLOWED_LOCAL_PROVIDERS = new Set(['google.com', 'discord']);
+const TWITCH_ID_RE = /^\d{1,24}$/;
+const LOCAL_UID_RE = /^local-(?:google|discord|twitch)-[a-z0-9-]{1,40}$/;
+const ALLOWED_LOCAL_PROVIDERS = new Set(['google.com', 'discord', 'twitch']);
 const LOCAL_DEV_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function isLoopbackRemoteAddress(addr: string | undefined): boolean {
@@ -374,6 +474,7 @@ export function verifyDecodedFirebaseUser(decoded: {
   name?: unknown;
   provider?: unknown;
   discordId?: unknown;
+  twitchId?: unknown;
   firebase?: { sign_in_provider?: string };
 }): VerifiedUser {
   const rawProvider = decoded.firebase?.sign_in_provider;
@@ -384,16 +485,22 @@ export function verifyDecodedFirebaseUser(decoded: {
     typeof decoded.discordId === 'string' &&
     DISCORD_ID_RE.test(decoded.discordId) &&
     decoded.uid === `discord:${decoded.discordId}`;
+  const isTwitch =
+    rawProvider === 'custom' &&
+    decoded.provider === 'twitch' &&
+    typeof decoded.twitchId === 'string' &&
+    TWITCH_ID_RE.test(decoded.twitchId) &&
+    decoded.uid === `twitch:${decoded.twitchId}`;
 
-  if (!isGoogle && !isDiscord) {
+  if (!isGoogle && !isDiscord && !isTwitch) {
     throw new HttpError(
       401,
       'UNSUPPORTED_AUTH_PROVIDER',
-      'Only Google and Discord accounts are supported.'
+      'Only Google, Discord, and Twitch accounts are supported.'
     );
   }
 
-  const providerIds = isDiscord ? ['discord'] : ['google.com'];
+  const providerIds = isDiscord ? ['discord'] : isTwitch ? ['twitch'] : ['google.com'];
   const email =
     typeof decoded.email === 'string' && decoded.email.includes('@')
       ? decoded.email.trim().toLowerCase()
@@ -517,6 +624,7 @@ export function startDiscordOAuth(
     v: 1,
     ...(session.gid ? { gid: session.gid } : {}),
     oauth: {
+      provider: 'discord',
       state,
       verifier,
       next: nextPath,
@@ -566,7 +674,14 @@ export async function completeDiscordOAuth(
   };
   writeSessionCookie(res, clearedSession, config);
 
-  if (!code || !state || !oauthState || !oauthState.verifier || Date.now() > oauthState.exp) {
+  if (
+    !code ||
+    !state ||
+    !oauthState ||
+    (oauthState.provider !== undefined && oauthState.provider !== 'discord') ||
+    !oauthState.verifier ||
+    Date.now() > oauthState.exp
+  ) {
     throw new HttpError(400, 'INVALID_OAUTH_STATE', 'Discord sign-in state expired or invalid.');
   }
 
@@ -662,6 +777,263 @@ export async function completeDiscordOAuth(
   });
 
   return {
+    customToken,
+    nextPath: sanitizeReturnPath(oauthState.next),
+    uid,
+    email: verifiedEmail,
+    displayName,
+    clearedSession,
+  };
+}
+
+async function fetchTwitchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = TWITCH_FETCH_TIMEOUT_MS
+): Promise<globalThis.Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new HttpError(504, 'TWITCH_TIMEOUT', 'Twitch sign-in timed out. Please try again.');
+    }
+    throw new HttpError(502, 'TWITCH_NETWORK_ERROR', 'Could not reach Twitch OAuth service.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function startTwitchOAuth(
+  req: Request,
+  res: Response,
+  session: SessionCookiePayload,
+  config: AppConfig
+): string {
+  if (!config.twitch || config.authMode !== 'firebase') {
+    throw new HttpError(
+      503,
+      'TWITCH_NOT_CONFIGURED',
+      'Twitch OAuth2 is not configured on this server yet.'
+    );
+  }
+  const state = crypto.randomBytes(24).toString('hex');
+  const verifier = base64UrlEncode(crypto.randomBytes(32));
+  const codeChallenge = base64UrlEncode(
+    crypto.createHash('sha256').update(verifier, 'ascii').digest()
+  );
+  const nextPath = sanitizeReturnPath(req.query.next);
+  const updated: SessionCookiePayload = {
+    v: 1,
+    ...(session.gid ? { gid: session.gid } : {}),
+    oauth: {
+      provider: 'twitch',
+      state,
+      verifier,
+      next: nextPath,
+      exp: Date.now() + 10 * 60 * 1000,
+    },
+  };
+  writeSessionCookie(res, updated, config);
+
+  const redirectUri = `${config.appOrigin}/api/auth/twitch/callback`;
+  const params = new URLSearchParams({
+    client_id: config.twitch.clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid user:read:email',
+    claims: JSON.stringify({
+      userinfo: {
+        email: null,
+        email_verified: null,
+        preferred_username: null,
+      },
+    }),
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+  });
+  return `https://id.twitch.tv/oauth2/authorize?${params.toString()}`;
+}
+
+export async function completeTwitchOAuth(
+  req: Request,
+  res: Response,
+  session: SessionCookiePayload,
+  config: AppConfig
+): Promise<
+  | { cancelled: true; nextPath: string; clearedSession: SessionCookiePayload }
+  | {
+      cancelled: false;
+      customToken: string;
+      nextPath: string;
+      uid: string;
+      email: string | null;
+      displayName: string;
+      clearedSession: SessionCookiePayload;
+    }
+> {
+  if (!config.twitch || config.authMode !== 'firebase') {
+    throw new HttpError(503, 'TWITCH_NOT_CONFIGURED', 'Twitch OAuth2 is not configured.');
+  }
+
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+
+  const oauthState = session.oauth;
+  // Always clear oauth state from __session once consumed
+  const clearedSession: SessionCookiePayload = {
+    v: 1,
+    ...(session.gid ? { gid: session.gid } : {}),
+  };
+  writeSessionCookie(res, clearedSession, config);
+
+  if (
+    !state ||
+    !oauthState ||
+    oauthState.provider !== 'twitch' ||
+    !oauthState.verifier ||
+    Date.now() > oauthState.exp
+  ) {
+    throw new HttpError(400, 'INVALID_OAUTH_STATE', 'Twitch sign-in state expired or invalid.');
+  }
+
+  const a = Buffer.from(state, 'utf8');
+  const b = Buffer.from(oauthState.state, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new HttpError(400, 'INVALID_OAUTH_STATE', 'Twitch sign-in state mismatch.');
+  }
+
+  if (oauthError) {
+    return {
+      cancelled: true,
+      nextPath: sanitizeReturnPath(oauthState.next),
+      clearedSession,
+    };
+  }
+
+  if (!code) {
+    throw new HttpError(400, 'INVALID_OAUTH_STATE', 'Twitch sign-in code is missing.');
+  }
+
+  const redirectUri = `${config.appOrigin}/api/auth/twitch/callback`;
+  const tokenRes = await fetchTwitchWithTimeout('https://id.twitch.tv/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: config.twitch.clientId,
+      client_secret: config.twitch.clientSecret,
+      grant_type: 'authorization_code',
+      code,
+      code_verifier: oauthState.verifier,
+      redirect_uri: redirectUri,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    throw new HttpError(502, 'TWITCH_TOKEN_ERROR', 'Failed to verify Twitch OAuth code.');
+  }
+
+  const tokenJson = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenJson.access_token) {
+    throw new HttpError(502, 'TWITCH_TOKEN_ERROR', 'Twitch did not return an access token.');
+  }
+
+  // Fetch OIDC userinfo (for verified email boolean & permanent numeric sub) and Helix users
+  // (best-effort, for styled display_name capitalization) in parallel.
+  const [userInfoRes, helixResult] = await Promise.all([
+    fetchTwitchWithTimeout('https://id.twitch.tv/oauth2/userinfo', {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    }),
+    fetchTwitchWithTimeout('https://api.twitch.tv/helix/users', {
+      headers: {
+        Authorization: `Bearer ${tokenJson.access_token}`,
+        'Client-Id': config.twitch.clientId,
+      },
+    }).catch(() => null),
+  ]);
+
+  if (!userInfoRes.ok) {
+    throw new HttpError(502, 'TWITCH_PROFILE_ERROR', 'Failed to load Twitch user profile.');
+  }
+
+  const userInfo = (await userInfoRes.json()) as {
+    sub?: string;
+    preferred_username?: string;
+    email?: string;
+    email_verified?: boolean;
+  };
+  if (typeof userInfo.sub !== 'string' || !TWITCH_ID_RE.test(userInfo.sub)) {
+    throw new HttpError(502, 'TWITCH_PROFILE_ERROR', 'Twitch profile missing valid user ID.');
+  }
+
+  let helixDisplayName: string | null = null;
+  if (helixResult?.ok) {
+    try {
+      const helixJson = (await helixResult.json()) as {
+        data?: Array<{ id?: string; display_name?: string; login?: string }>;
+      };
+      const first = helixJson.data?.[0];
+      if (first && first.id === userInfo.sub && typeof first.display_name === 'string') {
+        helixDisplayName = first.display_name.trim() || null;
+      }
+    } catch {
+      // Ignore malformed optional Helix response and fall back to OIDC preferred_username
+    }
+  }
+
+  const uid = `twitch:${userInfo.sub}`;
+  const displayName = (helixDisplayName || userInfo.preferred_username || 'Twitch Player')
+    .trim()
+    .slice(0, 32);
+  // Only trust verified Twitch emails
+  const verifiedEmail =
+    userInfo.email_verified === true &&
+    typeof userInfo.email === 'string' &&
+    userInfo.email.includes('@')
+      ? userInfo.email.trim().toLowerCase()
+      : null;
+
+  const adminAuth = getAdminAuth(config.gcpProjectId);
+  let exists = false;
+  try {
+    await adminAuth.getUser(uid);
+    exists = true;
+  } catch {
+    exists = false;
+  }
+
+  if (exists) {
+    try {
+      await adminAuth.updateUser(uid, {
+        displayName,
+        ...(verifiedEmail ? { email: verifiedEmail, emailVerified: true } : {}),
+      });
+    } catch {
+      // Email may already belong to another provider account; still update displayName cleanly
+      await adminAuth.updateUser(uid, { displayName });
+    }
+  } else {
+    try {
+      await adminAuth.createUser({
+        uid,
+        displayName,
+        ...(verifiedEmail ? { email: verifiedEmail, emailVerified: true } : {}),
+      });
+    } catch {
+      await adminAuth.createUser({ uid, displayName });
+    }
+  }
+
+  const customToken = await adminAuth.createCustomToken(uid, {
+    provider: 'twitch',
+    twitchId: userInfo.sub,
+  });
+
+  return {
+    cancelled: false,
     customToken,
     nextPath: sanitizeReturnPath(oauthState.next),
     uid,

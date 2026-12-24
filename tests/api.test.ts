@@ -11,6 +11,7 @@ import {
   verifyLocalDevToken,
   verifySessionCookie,
   writeDiscordExchangeCookie,
+  writeTwitchExchangeCookie,
 } from '../backend/src/auth.js';
 import { loadConfig, type AppConfig } from '../backend/src/config.js';
 import {
@@ -52,6 +53,7 @@ function makeTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     guestCookieSecret: 'test-tierbrawl-hmac-secret-key-0123456789abcdef',
     firebase: null,
     discord: null,
+    twitch: null,
     ...overrides,
   };
 }
@@ -110,7 +112,7 @@ function rawHttpGet(
 
 async function signInLocalDev(
   baseUrl: string,
-  provider: 'google' | 'discord',
+  provider: 'google' | 'discord' | 'twitch',
   displayName: string
 ): Promise<{ token: string; uid: string; email: string; displayName: string; providerIds: string[] }> {
   const res = await fetch(`${baseUrl}/api/auth/local-signin`, {
@@ -1163,6 +1165,19 @@ test('Security boundaries: CSRF, Discord OAuth PKCE + cookie exchange, direct *.
     );
     assert.throws(() => verifyLocalDevToken(expired, 'ephemeral-secret'), /Invalid or expired/);
 
+    // Local dev Twitch sign-in mints a verified local-twitch-* session token
+    const twitchLocal = await signInLocalDev(localSrv.baseUrl, 'twitch', 'TwitchStreamer');
+    assert.equal(twitchLocal.uid, 'local-twitch-twitchstreamer');
+    assert.deepEqual(twitchLocal.providerIds, ['twitch']);
+    const twitchMe = (await (
+      await fetch(`${localSrv.baseUrl}/api/me`, {
+        headers: { Authorization: `Bearer ${twitchLocal.token}` },
+      })
+    ).json()) as { authenticated: boolean; user: { uid: string; providerIds: string[] } };
+    assert.equal(twitchMe.authenticated, true);
+    assert.equal(twitchMe.user.uid, 'local-twitch-twitchstreamer');
+    assert.deepEqual(twitchMe.user.providerIds, ['twitch']);
+
     // Invalid /r/:code containing non-alphabet chars (e.g. '0', '1', 'O') is regex-gated before store.getRoom
     let getRoomCalls = 0;
     const origGetRoom = localSrv.store.getRoom.bind(localSrv.store);
@@ -1181,7 +1196,7 @@ test('Security boundaries: CSRF, Discord OAuth PKCE + cookie exchange, direct *.
     await localSrv.close();
   }
 
-  // 2. Firebase mode: Discord OAuth PKCE S256 (no prompt=consent) + single-use encrypted cookie exchange
+  // 2. Firebase mode: Discord & Twitch OAuth PKCE S256 + single-use encrypted cookie exchange
   const firebaseSrv = await startTestServer({
     authMode: 'firebase',
     firebase: {
@@ -1191,10 +1206,12 @@ test('Security boundaries: CSRF, Discord OAuth PKCE + cookie exchange, direct *.
       appId: '1:123:web:abc',
     },
     discord: { clientId: 'discord-client-id', clientSecret: 'discord-client-secret' },
+    twitch: { clientId: 'twitch-client-id', clientSecret: 'twitch-client-secret' },
   });
   try {
     const cfg = (await (await fetch(`${firebaseSrv.baseUrl}/api/config`)).json()) as any;
-    assert.deepEqual(Object.keys(cfg.providers).sort(), ['discord', 'google']);
+    assert.deepEqual(Object.keys(cfg.providers).sort(), ['discord', 'google', 'twitch']);
+    assert.equal(cfg.providers.twitch, true);
     assert.equal('adsense' in cfg, false);
 
     assert.equal(
@@ -1291,6 +1308,117 @@ test('Security boundaries: CSRF, Discord OAuth PKCE + cookie exchange, direct *.
       },
     });
     assert.equal(expiredExchange.status, 400);
+
+    // Twitch OAuth2 / OIDC: PKCE S256, openid + user:read:email + claims, state checks, cancel redirect, single-use exchange
+    const twitchStart = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/twitch/start?next=${encodeURIComponent('/packs?from=twitch')}`,
+      { redirect: 'manual' }
+    );
+    assert.equal(twitchStart.status, 302);
+    const twitchOauthCookie = extractCookiePair(twitchStart);
+    const twitchAuthUrl = new URL(twitchStart.headers.get('location') ?? '');
+    assert.equal(twitchAuthUrl.origin, 'https://id.twitch.tv');
+    assert.equal(twitchAuthUrl.pathname, '/oauth2/authorize');
+    assert.equal(twitchAuthUrl.searchParams.get('client_id'), 'twitch-client-id');
+    assert.equal(twitchAuthUrl.searchParams.get('response_type'), 'code');
+    assert.equal(twitchAuthUrl.searchParams.get('scope'), 'openid user:read:email');
+    assert.equal(twitchAuthUrl.searchParams.get('code_challenge_method'), 'S256');
+    assert.ok((twitchAuthUrl.searchParams.get('code_challenge') ?? '').length >= 32);
+    assert.equal(twitchAuthUrl.searchParams.get('force_verify'), null);
+    const claimsParam = JSON.parse(twitchAuthUrl.searchParams.get('claims') ?? '{}') as {
+      userinfo?: Record<string, null>;
+    };
+    assert.equal('email' in (claimsParam.userinfo ?? {}), true);
+    assert.equal('email_verified' in (claimsParam.userinfo ?? {}), true);
+    const twitchState = twitchAuthUrl.searchParams.get('state') ?? '';
+    assert.ok(twitchState.length >= 32);
+
+    // Cross-provider state isolation: a Twitch oauth cookie cannot be redeemed on Discord callback
+    const crossProviderRes = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/discord/callback?code=fake-code&state=${encodeURIComponent(twitchState)}`,
+      { headers: { Cookie: twitchOauthCookie }, redirect: 'manual' }
+    );
+    assert.equal(crossProviderRes.status, 400);
+
+    // Bad state on Twitch callback is rejected and clears oauth state
+    const badTwitchStateRes = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/twitch/callback?code=fake-code&state=wrong-state`,
+      { headers: { Cookie: twitchOauthCookie }, redirect: 'manual' }
+    );
+    assert.equal(badTwitchStateRes.status, 400);
+
+    // User cancellation (?error=access_denied with valid state) redirects cleanly back to sanitized nextPath
+    const cancelTwitchStart = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/twitch/start?next=${encodeURIComponent('/packs')}`,
+      { redirect: 'manual' }
+    );
+    const cancelCookie = extractCookiePair(cancelTwitchStart);
+    const cancelState =
+      new URL(cancelTwitchStart.headers.get('location') ?? '').searchParams.get('state') ?? '';
+    const cancelRes = await fetch(
+      `${firebaseSrv.baseUrl}/api/auth/twitch/callback?error=access_denied&state=${encodeURIComponent(cancelState)}`,
+      { headers: { Cookie: cancelCookie }, redirect: 'manual' }
+    );
+    assert.equal(cancelRes.status, 302);
+    assert.equal(cancelRes.headers.get('location'), '/packs');
+
+    // Mint a signed+encrypted single-use Twitch exchange cookie and redeem via POST /api/auth/twitch/exchange
+    let mintedTwitchCookie = '';
+    const fakeTwitchRes = {
+      setHeader(_name: string, val: string) {
+        mintedTwitchCookie = val;
+      },
+    } as any;
+    writeTwitchExchangeCookie(
+      fakeTwitchRes,
+      { v: 1, gid: '22222222-3333-4444-5555-666666666666' },
+      { customToken: 'fake-twitch-custom-token-xyz789', nextPath: '/create' },
+      firebaseSrv.config
+    );
+    const twitchExchangePair = mintedTwitchCookie.split(';')[0]!;
+    assert.equal(twitchExchangePair.includes('fake-twitch-custom-token-xyz789'), false);
+
+    // Discord exchange endpoint cannot redeem a Twitch exchange cookie
+    const wrongEndpointExchange = await fetch(`${firebaseSrv.baseUrl}/api/auth/discord/exchange`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'TIERBRAWL', Cookie: twitchExchangePair },
+    });
+    assert.equal(wrongEndpointExchange.status, 400);
+
+    const twitchExchangeRes = await fetch(`${firebaseSrv.baseUrl}/api/auth/twitch/exchange`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'TIERBRAWL', Cookie: twitchExchangePair },
+    });
+    assert.equal(twitchExchangeRes.status, 200);
+    const twitchExchangeJson = (await twitchExchangeRes.json()) as {
+      customToken: string;
+      nextPath: string;
+    };
+    assert.equal(twitchExchangeJson.customToken, 'fake-twitch-custom-token-xyz789');
+    assert.equal(twitchExchangeJson.nextPath, '/create');
+
+    // Returned Set-Cookie cleared tex while preserving gid
+    const postTwitchCookie = extractCookiePair(twitchExchangeRes);
+    const rawTwitchCookieVal = decodeURIComponent(postTwitchCookie.slice('__session='.length));
+    const parsedTwitchSession = verifySessionCookie(
+      rawTwitchCookieVal,
+      firebaseSrv.config.guestCookieSecret
+    );
+    assert.equal(parsedTwitchSession.tex, undefined);
+    assert.equal(parsedTwitchSession.gid, '22222222-3333-4444-5555-666666666666');
+
+    // Replay of Twitch exchange cookie is rejected (single-use nonce)
+    const replayTwitchExchange = await fetch(`${firebaseSrv.baseUrl}/api/auth/twitch/exchange`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'TIERBRAWL', Cookie: twitchExchangePair },
+    });
+    assert.equal(replayTwitchExchange.status, 400);
+
+    // SSR /auth/twitch-complete returns 200 with noindex and private no-cache
+    const twitchCompleteHtml = await fetch(`${firebaseSrv.baseUrl}/auth/twitch-complete`);
+    assert.equal(twitchCompleteHtml.status, 200);
+    assert.match(twitchCompleteHtml.headers.get('cache-control') ?? '', /private, no-cache/);
+    assert.match(await twitchCompleteHtml.text(), /noindex, nofollow/);
   } finally {
     await firebaseSrv.close();
   }
@@ -1363,12 +1491,28 @@ test('Security boundaries: CSRF, Discord OAuth PKCE + cookie exchange, direct *.
     }).providerIds,
     ['discord']
   );
+  assert.deepEqual(
+    verifyDecodedFirebaseUser({
+      uid: 'twitch:141981764',
+      name: 'Twitch Host',
+      provider: 'twitch',
+      twitchId: '141981764',
+      firebase: { sign_in_provider: 'custom' },
+    }).providerIds,
+    ['twitch']
+  );
   for (const rejected of [
     { uid: 'pw-1', email: 'a@b.com', firebase: { sign_in_provider: 'password' } },
     { uid: 'spoof-1', provider: 'discord', discordId: '123456789012345678', firebase: { sign_in_provider: 'custom' } },
     { uid: 'discord:999', firebase: { sign_in_provider: 'custom' } },
+    { uid: 'spoof-2', provider: 'twitch', twitchId: '141981764', firebase: { sign_in_provider: 'custom' } },
+    { uid: 'twitch:999', firebase: { sign_in_provider: 'custom' } },
+    { uid: 'twitch:abc', provider: 'twitch', twitchId: 'abc', firebase: { sign_in_provider: 'custom' } },
   ]) {
-    assert.throws(() => verifyDecodedFirebaseUser(rejected), /Only Google and Discord/);
+    assert.throws(
+      () => verifyDecodedFirebaseUser(rejected),
+      /Only Google, Discord, and Twitch/
+    );
   }
 
   const withCleanEnv = (overrides: Record<string, string | undefined>, fn: () => void) => {
