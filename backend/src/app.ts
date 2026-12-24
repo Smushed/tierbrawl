@@ -40,6 +40,7 @@ import {
   completeDiscordOAuth,
   consumeDiscordExchangeCookie,
   ensureGuestId,
+  exchangeDiscordActivityCode,
   isLoopbackRemoteAddress,
   resolveRequestIdentity,
   signLocalDevToken,
@@ -64,10 +65,18 @@ import {
   renderSitemapXml,
 } from './seo.js';
 import { pruneRoomAuditUids } from './store/firestoreStore.js';
-import { hashSeriesIdentity, type DataStore, type RoomMutationOutcome } from './store/types.js';
+import {
+  hashSeriesIdentity,
+  toPublicTemplate,
+  type DataStore,
+  type RoomMutationOutcome,
+  type StoredCommunityTemplate,
+} from './store/types.js';
 import {
   containsDisallowedLanguage,
   createRoomSchema,
+  createTemplateSchema,
+  discordActivityTokenSchema,
   fanVoteSchema,
   joinRoomSchema,
   kickParticipantSchema,
@@ -79,6 +88,7 @@ import {
   reactionChirpSchema,
   rematchSchema,
   reportRoomSchema,
+  reportTemplateSchema,
   resolveImagesSchema,
   saveBallotSchema,
   showtimeSchema,
@@ -627,7 +637,19 @@ export function serializeRoomForViewer(
   };
 }
 
-function buildContentSecurityPolicy(config: AppConfig): string {
+function slugifyTemplateTitle(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return base || 'tier-list';
+}
+
+function buildContentSecurityPolicy(
+  config: AppConfig,
+  options?: { allowDiscordActivityFrame?: boolean }
+): string {
   const scriptSrc = [
     "'self'",
     'https://apis.google.com',
@@ -650,12 +672,15 @@ function buildContentSecurityPolicy(config: AppConfig): string {
     'https://*.firebaseapp.com',
     'https://accounts.google.com',
   ];
+  const frameAncestors = options?.allowDiscordActivityFrame
+    ? "frame-ancestors 'self' https://discord.com https://*.discordsays.com"
+    : "frame-ancestors 'none'";
 
   return [
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "frame-ancestors 'none'",
+    frameAncestors,
     "form-action 'self' https://discord.com",
     `script-src ${scriptSrc.join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -702,6 +727,9 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     frontendDistDir ?? path.resolve(__dirname, '../../../dist/frontend');
   const htmlTemplate = loadFrontendHtmlTemplate(resolvedDistDir);
   const cspHeader = buildContentSecurityPolicy(config);
+  const discordActivityCspHeader = buildContentSecurityPolicy(config, {
+    allowDiscordActivityFrame: true,
+  });
   // Ephemeral per-process HMAC secret for local dev tokens (strictly null outside memory-only non-prod local mode)
   const localAuthSecret =
     config.authMode === 'local' && !config.isProd && config.storageMode === 'memory'
@@ -775,14 +803,16 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     });
   }
 
-  // Core middleware: tight 16kb JSON limit everywhere except room creation & rematch
+  // Core middleware: tight 16kb JSON limit everywhere except room/template creation & rematch
   app.use(compression());
   const smallJsonParser = express.json({ limit: '16kb' });
   const largeJsonParser = express.json({ limit: '700kb' });
   app.use((req, res, next) => {
     if (
       req.method === 'POST' &&
-      (req.path === '/api/rooms' || /^\/api\/rooms\/[^/]+\/rematch$/i.test(req.path))
+      (req.path === '/api/rooms' ||
+        req.path === '/api/templates' ||
+        /^\/api\/rooms\/[^/]+\/rematch$/i.test(req.path))
     ) {
       largeJsonParser(req, res, next);
       return;
@@ -791,16 +821,23 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   });
   app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
-  // Request ID & Security Headers
-  app.use((_req, res, next) => {
+  // Request ID & Security Headers (strictly permit Discord iframe embedding ONLY on /discord-activity)
+  app.use((req, res, next) => {
     const reqId = crypto.randomBytes(8).toString('hex');
+    const isDiscordActivityRoute =
+      req.path === '/discord-activity' || req.path.startsWith('/discord-activity/');
     res.locals.requestId = reqId;
     res.setHeader('X-Request-Id', reqId);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    if (!isDiscordActivityRoute) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    res.setHeader('Content-Security-Policy', cspHeader);
+    res.setHeader(
+      'Content-Security-Policy',
+      isDiscordActivityRoute ? discordActivityCspHeader : cspHeader
+    );
     if (config.isProd) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -1232,6 +1269,42 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     })
   );
 
+  app.post(
+    '/api/auth/discord/activity-token',
+    authJoinLimiter,
+    asyncHandler(async (req, res) => {
+      const parsed = discordActivityTokenSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          parsed.error.issues[0]?.message ?? 'Authorization code is required.'
+        );
+      }
+      const exchanged = await exchangeDiscordActivityCode(
+        parsed.data.code,
+        config,
+        localAuthSecret
+      );
+      await store.upsertUserProfile(exchanged.uid, {
+        displayName: exchanged.displayName,
+        email: exchanged.email,
+        providerIds: ['discord'],
+      });
+      logEvt(res, {
+        event: 'auth.discord_activity_token',
+        meta: { mode: exchanged.mode },
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        accessToken: exchanged.accessToken,
+        customToken: exchanged.customToken,
+        displayName: exchanged.displayName,
+        mode: exchanged.mode,
+      });
+    })
+  );
+
   // ---- Discovery, Packs & Solo Mode ----
   app.get(
     '/api/packs',
@@ -1398,6 +1471,176 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
       const rooms = await store.listPublicRevealedRooms(12);
       res.setHeader('Cache-Control', 'public, max-age=30');
       res.json({ rooms });
+    })
+  );
+
+  // ---- Moderated Community Templates ----
+  app.get(
+    '/api/templates',
+    roomReadLimiter,
+    asyncHandler(async (req, res) => {
+      const category = typeof req.query.category === 'string' ? req.query.category.slice(0, 40) : undefined;
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : undefined;
+      const templates = await store.listTemplates({ category, q, limit: 50 });
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.json({ templates });
+    })
+  );
+
+  app.get(
+    '/api/templates/:slug',
+    roomReadLimiter,
+    asyncHandler(async (req, res) => {
+      const slug = String(req.params.slug ?? '').trim().toLowerCase();
+      if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
+        throw new HttpError(404, 'TEMPLATE_NOT_FOUND', 'Template not found.');
+      }
+      const found = await store.getTemplateBySlug(slug);
+      if (!found) {
+        throw new HttpError(404, 'TEMPLATE_NOT_FOUND', 'Template not found.');
+      }
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      res.json({ template: toPublicTemplate(found) });
+    })
+  );
+
+  app.post(
+    '/api/templates',
+    createRoomLimiter,
+    asyncHandler(async (req, res) => {
+      const { identity } = await resolveContext(req, { checkRevoked: true });
+      if (!identity.user) {
+        throw new HttpError(
+          401,
+          'AUTH_REQUIRED',
+          'Sign in free to publish a community tier-list template.'
+        );
+      }
+
+      const parsed = createTemplateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'INVALID_TEMPLATE_INPUT',
+          parsed.error.issues[0]?.message ?? 'Invalid template submission.',
+          parsed.error.flatten()
+        );
+      }
+
+      const input = parsed.data;
+      const now = Date.now();
+      const tiers = input.tiers
+        ? normalizeTierOrder(input.tiers)
+        : structuredClone(DEFAULT_TIER_CONFIGS);
+
+      const seenItemIds = new Set<string>();
+      const items: TierItem[] = input.items.map((it, idx) => {
+        let id = (it.id && it.id.trim()) || slugItemId(it.name, idx);
+        while (seenItemIds.has(id)) {
+          id = `${id}-${idx + 1}`;
+        }
+        seenItemIds.add(id);
+        return {
+          id,
+          name: it.name.trim(),
+          ...(it.subtitle?.trim() ? { subtitle: it.subtitle.trim() } : {}),
+          ...(it.imageUrl?.trim() ? { imageUrl: it.imageUrl.trim() } : {}),
+          ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+          ...(it.hideLabel ? { hideLabel: true } : {}),
+        };
+      });
+
+      const baseSlug = slugifyTemplateTitle(input.title);
+      const creatorDisplayName = (identity.user.displayName || 'Creator').trim().slice(0, 32);
+
+      let created: StoredCommunityTemplate | null = null;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const candidateSlug =
+          attempt === 0 && !getStarterPack(baseSlug)
+            ? baseSlug
+            : `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
+        if (getStarterPack(candidateSlug)) continue;
+        const doc: StoredCommunityTemplate = {
+          slug: candidateSlug,
+          title: input.title,
+          description: input.description,
+          category: input.category,
+          creatorDisplayName,
+          tiers,
+          items,
+          roomsLaunched: 0,
+          createdAt: now,
+          updatedAt: now,
+          ownerUid: identity.user.uid,
+          reportCount: 0,
+          reportedByHashes: [],
+          delisted: false,
+        };
+        try {
+          created = await store.createTemplate(doc);
+          break;
+        } catch (err) {
+          if (!isAlreadyExistsError(err)) throw err;
+        }
+      }
+
+      if (!created) {
+        throw new HttpError(500, 'SLUG_GEN_FAILED', 'Could not allocate unique template URL. Retry.');
+      }
+
+      logEvt(res, {
+        event: 'template.created',
+        meta: { slug: created.slug, itemCount: created.items.length, category: created.category },
+      });
+
+      res.status(201).json({ template: toPublicTemplate(created) });
+    })
+  );
+
+  app.post(
+    '/api/templates/:slug/report',
+    reportRoomLimiter,
+    asyncHandler(async (req, res) => {
+      const slug = String(req.params.slug ?? '').trim().toLowerCase();
+      if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
+        throw new HttpError(404, 'TEMPLATE_NOT_FOUND', 'Template not found.');
+      }
+      const parsed = reportTemplateSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          'INVALID_INPUT',
+          parsed.error.issues[0]?.message ?? 'Invalid report payload.'
+        );
+      }
+
+      const { identity } = await resolveContext(req);
+      const reporterRaw = identity.user
+        ? `uid:${identity.user.uid}`
+        : `ip:${resolveRequestClientIp(req)}`;
+      const reporterHash = crypto
+        .createHmac('sha256', config.guestCookieSecret)
+        .update(`report-template:${slug}:${reporterRaw}`)
+        .digest('hex')
+        .slice(0, 24);
+
+      const outcome = await store.reportTemplate(slug, reporterHash);
+      if (!outcome) {
+        throw new HttpError(404, 'TEMPLATE_NOT_FOUND', 'Template not found.');
+      }
+
+      logEvt(res, {
+        event: 'template.reported',
+        meta: {
+          slug,
+          reported: outcome.reported,
+          reportCount: outcome.reportCount,
+          delisted: outcome.delisted,
+          hasReason: Boolean(parsed.data.reason),
+        },
+      });
+
+      res.json(outcome);
     })
   );
 
@@ -3261,10 +3504,13 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
   app.get(
     '/sitemap.xml',
     asyncHandler(async (_req, res) => {
-      const publicRooms = await store.listPublicRevealedRooms(50);
+      const [publicRooms, templates] = await Promise.all([
+        store.listPublicRevealedRooms(50),
+        store.listTemplates({ limit: 100 }),
+      ]);
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=900');
-      res.send(renderSitemapXml(config, publicRooms));
+      res.send(renderSitemapXml(config, publicRooms, templates));
     })
   );
 
@@ -3291,21 +3537,49 @@ export function createApp({ config, store, frontendDistDir }: CreateAppOptions):
     '/{*splat}',
     asyncHandler(async (req, res) => {
       let room: RoomDocument | null = null;
+      let template: StoredCommunityTemplate | null = null;
       const isRoomRoute = /^\/r\//i.test(req.path);
       const roomMatch = SSR_ROOM_PATH_RE.exec(req.path);
       if (roomMatch) {
         const ok = await applyLimiter(ssrRoomReadLimiter, req, res);
         if (!ok) return;
         room = await store.getRoom(roomMatch[1]!.toUpperCase());
+      } else {
+        const tplMatch = /^\/tier-list\/([a-z0-9-]+)\/?$/i.exec(req.path);
+        if (tplMatch) {
+          const slug = tplMatch[1]!.toLowerCase();
+          if (!getStarterPack(slug)) {
+            const ok = await applyLimiter(ssrRoomReadLimiter, req, res);
+            if (!ok) return;
+            template = await store.getTemplateBySlug(slug);
+          }
+        }
       }
-      const meta = buildPageMeta(req.path, config, room);
+      const meta = buildPageMeta(
+        req.path,
+        config,
+        room,
+        [],
+        template ? toPublicTemplate(template) : null
+      );
       const html = injectSeoIntoHtml(htmlTemplate, meta);
+      const statusCode = meta.statusCode ?? 200;
+      res.status(statusCode);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       const isPrivateOrDynamic =
-        isRoomRoute || req.path === '/my-boards' || req.path.startsWith('/auth/');
+        statusCode !== 200 ||
+        isRoomRoute ||
+        req.path === '/my-boards' ||
+        req.path === '/discord-activity' ||
+        req.path.startsWith('/discord-activity/') ||
+        req.path.startsWith('/auth/');
       res.setHeader(
         'Cache-Control',
-        isPrivateOrDynamic ? 'private, no-cache' : 'public, max-age=60, s-maxage=300'
+        statusCode === 404
+          ? 'no-store'
+          : isPrivateOrDynamic
+            ? 'private, no-cache'
+            : 'public, max-age=60, s-maxage=300'
       );
       res.send(html);
     })

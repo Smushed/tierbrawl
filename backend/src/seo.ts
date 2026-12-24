@@ -3,9 +3,11 @@ import { getStarterPack, STARTER_PACKS } from '../../shared/packs.js';
 import {
   DEFAULT_TIER_CONFIGS,
   TIER_KEYS,
+  type CommunityTemplate,
   type PackCrowdStatsDoc,
   type RoomDocument,
   type RoomListItem,
+  type TierItem,
   type TierKey,
 } from '../../shared/types.js';
 import type { AppConfig } from './config.js';
@@ -42,16 +44,71 @@ export interface PageSeoMeta {
   robots: string;
   ogType: 'website' | 'article';
   jsonLd: Record<string, unknown>;
+  statusCode?: number;
+  noscriptPreviewHtml?: string;
+}
+
+function renderNoscriptContenderPreview(
+  title: string,
+  description: string,
+  category: string,
+  items: readonly Pick<TierItem, 'name' | 'subtitle'>[]
+): string {
+  const listItems = items
+    .slice(0, 40)
+    .map(
+      (item) =>
+        `<li>${escapeHtml(item.name)}${item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : ''}</li>`
+    )
+    .join('');
+  return `<noscript class="ssr-seo-preview"><article><h1>${escapeHtml(title)}</h1><p>${escapeHtml(category)} — ${escapeHtml(description)}</p><ol>${listItems}</ol></article></noscript>`;
 }
 
 export function buildPageMeta(
   pathname: string,
   config: AppConfig,
   room: RoomDocument | null,
-  publicRooms: RoomListItem[] = []
+  publicRooms: RoomListItem[] = [],
+  template: CommunityTemplate | null = null
 ): PageSeoMeta {
   const origin = config.appOrigin;
   const cleanPath = pathname.split('?')[0] || '/';
+
+  // OBS Broadcast Overlay /r/:code/overlay
+  if (/^\/r\/[A-Za-z0-9]{4,10}\/overlay\/?$/i.test(cleanPath)) {
+    return {
+      title: 'Broadcast Overlay | Tier Brawl',
+      description: 'Chrome-free OBS Browser-Source live tier-list overlay for Tier Brawl.',
+      canonicalUrl: `${origin}${cleanPath}`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Tier Brawl Broadcast Overlay',
+        url: `${origin}${cleanPath}`,
+      },
+    };
+  }
+
+  // Native Discord Activity surface
+  if (cleanPath === '/discord-activity' || cleanPath.startsWith('/discord-activity/')) {
+    return {
+      title: 'Discord Activity | Tier Brawl',
+      description: 'Play blind multiplayer tier lists inside Discord Voice Channels with Tier Brawl.',
+      canonicalUrl: `${origin}/discord-activity`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: 'Tier Brawl Discord Activity',
+        url: `${origin}/discord-activity`,
+      },
+    };
+  }
 
   // Room page /r/:code
   const roomMatch = /^\/r\/([A-Za-z0-9]{4,10})\/?$/.exec(cleanPath);
@@ -117,10 +174,28 @@ export function buildPageMeta(
     };
   }
 
-  // Solo pack page /solo/:packId
-  const soloMatch = /^\/solo\/([a-z0-9-]+)\/?$/i.exec(cleanPath);
+  // Solo pack page /solo/:packId (/solo/custom is a valid SPA route; real 404 on unknown slug!)
+  const soloMatch = /^\/solo\/([^/]+)\/?$/i.exec(cleanPath);
   if (soloMatch) {
-    const pack = getStarterPack(soloMatch[1]!);
+    const slug = soloMatch[1]!.toLowerCase();
+    if (slug === 'custom') {
+      return {
+        title: 'Custom Solo Board | Tier Brawl',
+        description:
+          'Rank any custom tier list solo and compare your picks against the global Tier Brawl crowd.',
+        canonicalUrl: `${origin}/solo/custom`,
+        ogImageUrl: `${origin}/api/og/default.png`,
+        robots: 'noindex, nofollow',
+        ogType: 'website',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: 'Custom Solo Board',
+          url: `${origin}/solo/custom`,
+        },
+      };
+    }
+    const pack = getStarterPack(slug);
     if (pack) {
       return {
         title: `${pack.title}: Solo vs. Global Crowd Tier List | Tier Brawl`,
@@ -131,20 +206,146 @@ export function buildPageMeta(
         ogType: 'article',
         jsonLd: {
           '@context': 'https://schema.org',
-          '@type': 'WebPage',
+          '@type': 'ItemList',
           name: `${pack.title} Tier List`,
           description: pack.tagline,
           url: `${origin}/solo/${pack.slug}`,
+          numberOfItems: pack.items.length,
+          itemListElement: pack.items.map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: item.name,
+          })),
         },
+        noscriptPreviewHtml: renderNoscriptContenderPreview(
+          pack.title,
+          pack.tagline,
+          pack.category,
+          pack.items
+        ),
       };
     }
+    return {
+      title: 'Pack Not Found | Tier Brawl',
+      description: 'The requested tier-list pack could not be found.',
+      canonicalUrl: `${origin}/packs`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      statusCode: 404,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Pack Not Found',
+        url: `${origin}${cleanPath}`,
+      },
+    };
+  }
+
+  // SEO Template & Curated Pack Landing Page /tier-list/:slug (real 404 on unknown slug!)
+  const tierListMatch = /^\/tier-list\/([^/]+)\/?$/i.exec(cleanPath);
+  if (tierListMatch) {
+    const slug = tierListMatch[1]!.toLowerCase();
+    const pack = getStarterPack(slug);
+    if (pack) {
+      return {
+        title: `${pack.title} Tier List Template — Multiplayer & Solo | Tier Brawl`,
+        description: `Rank all ${pack.items.length} ${pack.title} contenders S–F blind with friends or compare solo against the global crowd.`,
+        canonicalUrl: `${origin}/tier-list/${pack.slug}`,
+        ogImageUrl: `${origin}/api/og/pack/${pack.slug}.png`,
+        robots: 'index, follow',
+        ogType: 'article',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name: `${pack.title} Tier List Template`,
+          description: pack.tagline,
+          url: `${origin}/tier-list/${pack.slug}`,
+          numberOfItems: pack.items.length,
+          itemListElement: pack.items.map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: item.name,
+          })),
+        },
+        noscriptPreviewHtml: renderNoscriptContenderPreview(
+          pack.title,
+          pack.tagline,
+          pack.category,
+          pack.items
+        ),
+      };
+    }
+    if (template) {
+      return {
+        title: `${template.title} Tier List Template | Tier Brawl`,
+        description:
+          template.description ||
+          `Rank ${template.items.length} contenders in "${template.title}" blind with friends on Tier Brawl.`,
+        canonicalUrl: `${origin}/tier-list/${template.slug}`,
+        ogImageUrl: `${origin}/api/og/default.png`,
+        robots: 'index, follow',
+        ogType: 'article',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name: `${template.title} Tier List Template`,
+          description: template.description || `${template.items.length} contenders`,
+          url: `${origin}/tier-list/${template.slug}`,
+          numberOfItems: template.items.length,
+          itemListElement: template.items.map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: item.name,
+          })),
+        },
+        noscriptPreviewHtml: renderNoscriptContenderPreview(
+          template.title,
+          template.description || `Community template by ${template.creatorDisplayName}`,
+          template.category,
+          template.items
+        ),
+      };
+    }
+    return {
+      title: 'Tier List Template Not Found | Tier Brawl',
+      description: 'The requested tier-list template could not be found or has been delisted.',
+      canonicalUrl: `${origin}/templates`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      statusCode: 404,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Tier List Template Not Found',
+        url: `${origin}${cleanPath}`,
+      },
+    };
+  }
+
+  if (cleanPath === '/templates') {
+    return {
+      title: 'Community Tier-List Templates | Tier Brawl',
+      description:
+        'Browse community-created multiplayer tier-list templates. Launch any board into a blind war room in one click.',
+      canonicalUrl: `${origin}/templates`,
+      ogImageUrl: `${origin}/api/og/default.png`,
+      robots: 'index, follow',
+      ogType: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Tier Brawl Community Templates',
+        url: `${origin}/templates`,
+      },
+    };
   }
 
   if (cleanPath === '/packs') {
     return {
       title: 'Curated Tier-List Packs | Tier Brawl',
-      description:
-        'Browse 30 curated tier-list packs across sports, food & drink, movies & TV, gaming & music, group chat chaos, and tech & work. Play solo vs. the global crowd or host a live room.',
+      description: `Browse ${STARTER_PACKS.length} curated tier-list packs across sports, food & drink, movies & TV, gaming & music, group chat chaos, and tech & work. Play solo vs. the global crowd or host a live room.`,
       canonicalUrl: `${origin}/packs`,
       ogImageUrl: `${origin}/api/og/default.png`,
       robots: 'index, follow',
@@ -307,10 +508,18 @@ export function injectSeoIntoHtml(htmlTemplate: string, meta: PageSeoMeta): stri
     .join('\n    ');
 
   // Use function replacer so '$' sequences in user-controlled titles are NEVER interpreted by String.replace
-  if (htmlTemplate.includes('<!--SEO_HEAD-->')) {
-    return htmlTemplate.replace('<!--SEO_HEAD-->', () => headBlock);
+  let out = htmlTemplate.includes('<!--SEO_HEAD-->')
+    ? htmlTemplate.replace('<!--SEO_HEAD-->', () => headBlock)
+    : htmlTemplate.replace('</head>', () => `    ${headBlock}\n  </head>`);
+
+  if (meta.noscriptPreviewHtml) {
+    const preview = meta.noscriptPreviewHtml;
+    out = out.includes('</body>')
+      ? out.replace('</body>', () => `    ${preview}\n  </body>`)
+      : `${out}\n${preview}`;
   }
-  return htmlTemplate.replace('</head>', () => `    ${headBlock}\n  </head>`);
+
+  return out;
 }
 
 function truncateText(text: string, maxLen: number): string {
@@ -591,13 +800,19 @@ export function renderRoomOgSvg(room: RoomDocument | null): string {
 </svg>`;
 }
 
-export function renderSitemapXml(config: AppConfig, publicRooms: RoomListItem[]): string {
+export function renderSitemapXml(
+  config: AppConfig,
+  publicRooms: RoomListItem[],
+  templates: CommunityTemplate[] = []
+): string {
   const origin = config.appOrigin;
-  const staticPaths = ['/', '/packs', '/create', '/privacy', '/terms', '/credits'];
+  const staticPaths = ['/', '/packs', '/templates', '/create', '/privacy', '/terms', '/credits'];
   const curatedPublicRooms = publicRooms.filter((r) => Boolean(r.packId));
   const urls: string[] = [
     ...staticPaths.map((p) => `${origin}${p}`),
     ...STARTER_PACKS.map((p) => `${origin}/solo/${p.slug}`),
+    ...STARTER_PACKS.map((p) => `${origin}/tier-list/${p.slug}`),
+    ...templates.map((t) => `${origin}/tier-list/${t.slug}`),
     ...curatedPublicRooms.map((r) => `${origin}/r/${r.code}`),
   ];
 

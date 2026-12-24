@@ -1,6 +1,11 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
-import type { RoomPublicResponse, SoloCrowdComparison, TierConfig } from '../../../shared/types';
+import {
+  PASS_TIER_KEY,
+  type RoomPublicResponse,
+  type SoloCrowdComparison,
+  type TierConfig,
+} from '../../../shared/types';
 import '../styles/reveal.css';
 import { sendTelemetry } from '../lib/api';
 import type { PosterFormat, PosterInput } from '../lib/posterCanvas';
@@ -46,10 +51,35 @@ export function ShareModal({
   const dialogRef = useNativeDialog(open, onClose);
 
   const hasPersonalBallot = Boolean(
-    room?.viewer.participantId && Object.keys(room.viewer.placements).length > 0
+    room?.viewer.participantId &&
+      Object.values(room.viewer.placements).some((v) => Boolean(v) && v !== PASS_TIER_KEY)
   );
+  const hostParticipant = room?.participants.find((p) => p.isHost) ?? null;
+  const hasNonHostBallot = Boolean(
+    hostParticipant &&
+      room?.participants.some(
+        (p) =>
+          p.id !== hostParticipant.id &&
+          p.placements &&
+          Object.values(p.placements).some((v) => Boolean(v) && v !== PASS_TIER_KEY)
+      )
+  );
+  const hasSharedHostChatItem = Boolean(
+    room?.consensus &&
+      hostParticipant?.placements &&
+      Object.entries(hostParticipant.placements).some(([itemId, val]) => {
+        if (!val || val === PASS_TIER_KEY) return false;
+        const consItem = room.consensus?.itemsById[itemId];
+        return Boolean(
+          consItem && consItem.votes.some((v) => v.participantId !== hostParticipant.id)
+        );
+      })
+  );
+  const hasHostVsChat = Boolean(hasNonHostBallot && hasSharedHostChatItem);
   const hasSoloModeSwitch = Boolean(!room && soloComparison && soloCleanPosterInput);
-  const [posterMode, setPosterMode] = useState<'consensus' | 'personal'>('consensus');
+  const [posterMode, setPosterMode] = useState<'consensus' | 'personal' | 'host-vs-chat'>(
+    'consensus'
+  );
   const [soloPosterMode, setSoloPosterMode] = useState<'crowd' | 'clean'>('crowd');
   const [posterFormat, setPosterFormat] = useState<PosterFormat>('feed');
   const [rendering, setRendering] = useState(false);
@@ -82,8 +112,14 @@ export function ShareModal({
         if (cancelled) return;
         let input: PosterInput;
         if (room && room.consensus) {
+          const effectiveRoomMode: 'consensus' | 'personal' | 'host-vs-chat' =
+            posterMode === 'host-vs-chat' && hasHostVsChat
+              ? 'host-vs-chat'
+              : posterMode === 'personal' && hasPersonalBallot
+                ? 'personal'
+                : 'consensus';
           input = posterMod.buildRoomPosterInput(
-            posterMode === 'personal' && hasPersonalBallot ? 'personal' : 'consensus',
+            effectiveRoomMode,
             {
               code: room.code,
               title: room.title,
@@ -97,7 +133,15 @@ export function ShareModal({
               placements: room.viewer.placements,
               placementOrder: personalPlacementOrder,
               participantId: room.viewer.participantId,
-            }
+            },
+            hostParticipant?.placements
+              ? {
+                  displayName: hostParticipant.displayName,
+                  placements: hostParticipant.placements,
+                  placementOrder: hostParticipant.placementOrder,
+                  participantId: hostParticipant.id,
+                }
+              : undefined
           );
         } else if (soloComparison) {
           input =
@@ -137,6 +181,7 @@ export function ShareModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     customPosterInput,
+    hasHostVsChat,
     hasPersonalBallot,
     open,
     posterFormat,
@@ -255,28 +300,37 @@ export function ShareModal({
     flashStatus(ok ? 'Text summary copied.' : 'Copy failed.');
   };
 
-  const handleBinaryTabKeyDown = <T extends string>(
+  const handleTabListKeyDown = <T extends string>(
     event: KeyboardEvent<HTMLButtonElement>,
-    options: readonly [T, T],
+    options: readonly T[],
     current: T,
     setter: (next: T) => void
   ) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || options.length < 2) {
+      return;
+    }
     event.preventDefault();
-    const next =
+    const curIdx = Math.max(0, options.indexOf(current));
+    const nextIdx =
       event.key === 'Home'
-        ? options[0]
+        ? 0
         : event.key === 'End'
-          ? options[1]
-          : current === options[0]
-            ? options[1]
-            : options[0];
+          ? options.length - 1
+          : (curIdx + (event.key === 'ArrowLeft' ? -1 : 1) + options.length) % options.length;
+    const next = options[nextIdx]!;
     setter(next);
     const siblings = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
       '[role="tab"]'
     );
-    siblings?.[next === options[0] ? 0 : 1]?.focus();
+    siblings?.[nextIdx]?.focus();
   };
+
+  const roomModeTabs: Array<{ id: 'consensus' | 'personal' | 'host-vs-chat'; label: string }> = [
+    { id: 'consensus', label: 'Group Consensus' },
+    ...(hasPersonalBallot ? [{ id: 'personal' as const, label: 'My Ballot' }] : []),
+    ...(hasHostVsChat ? [{ id: 'host-vs-chat' as const, label: 'Host vs. Chat' }] : []),
+  ];
+  const roomModeIds = roomModeTabs.map((t) => t.id);
 
   return (
     <dialog
@@ -298,34 +352,32 @@ export function ShareModal({
       </div>
 
       <div className="dialog-body share-body">
-        {room && hasPersonalBallot && (
-          <div className="segmented-tabs share-mode-tabs" role="tablist" aria-label="Poster export mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={posterMode === 'consensus'}
-              tabIndex={posterMode === 'consensus' ? 0 : -1}
-              className={`seg-tab share-mode-tab ${posterMode === 'consensus' ? 'is-active' : ''}`}
-              onClick={() => setPosterMode('consensus')}
-              onKeyDown={(e) =>
-                handleBinaryTabKeyDown(e, ['consensus', 'personal'], posterMode, setPosterMode)
-              }
-            >
-              Group Consensus
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={posterMode === 'personal'}
-              tabIndex={posterMode === 'personal' ? 0 : -1}
-              className={`seg-tab share-mode-tab ${posterMode === 'personal' ? 'is-active' : ''}`}
-              onClick={() => setPosterMode('personal')}
-              onKeyDown={(e) =>
-                handleBinaryTabKeyDown(e, ['consensus', 'personal'], posterMode, setPosterMode)
-              }
-            >
-              My Ballot
-            </button>
+        {room && roomModeTabs.length >= 2 && (
+          <div
+            className="segmented-tabs share-mode-tabs"
+            role="tablist"
+            aria-label="Poster export mode"
+            style={
+              roomModeTabs.length > 2
+                ? { gridTemplateColumns: `repeat(${roomModeTabs.length}, minmax(0, 1fr))` }
+                : undefined
+            }
+          >
+            {roomModeTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={posterMode === tab.id}
+                tabIndex={posterMode === tab.id ? 0 : -1}
+                className={`seg-tab share-mode-tab ${posterMode === tab.id ? 'is-active' : ''}`}
+                onClick={() => setPosterMode(tab.id)}
+                onKeyDown={(e) => handleTabListKeyDown(e, roomModeIds, posterMode, setPosterMode)}
+                data-share-mode={tab.id}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         )}
 
@@ -343,7 +395,7 @@ export function ShareModal({
               className={`seg-tab share-mode-tab ${soloPosterMode === 'crowd' ? 'is-active' : ''}`}
               onClick={() => setSoloPosterMode('crowd')}
               onKeyDown={(e) =>
-                handleBinaryTabKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
+                handleTabListKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
               }
             >
               My Ballot vs. Crowd
@@ -356,7 +408,7 @@ export function ShareModal({
               className={`seg-tab share-mode-tab ${soloPosterMode === 'clean' ? 'is-active' : ''}`}
               onClick={() => setSoloPosterMode('clean')}
               onKeyDown={(e) =>
-                handleBinaryTabKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
+                handleTabListKeyDown(e, ['crowd', 'clean'], soloPosterMode, setSoloPosterMode)
               }
             >
               Clean Ballot

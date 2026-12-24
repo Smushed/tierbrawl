@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-23T21:08:57.380Z",
-  "totalItems": 634,
+  "generatedAt": "2026-12-24T00:27:13.777Z",
+  "totalItems": 850,
   "wikimediaCommonsFreeCount": 444,
   "originalIllustrationCount": 0,
-  "bespokeEditorialCount": 190,
+  "bespokeEditorialCount": 406,
   "items": [
     {
       "itemId": "all-time-movies-alien-22",
@@ -428,6 +428,438 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:NCAA_logo.svg"
     },
     {
+      "itemId": "animals-you-could-beat-american-alligator-14",
+      "packId": "animals-you-could-beat",
+      "name": "American Alligator",
+      "asset": "/art/packs/animals-you-could-beat/american-alligator.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-bald-eagle-4",
+      "packId": "animals-you-could-beat",
+      "name": "Bald Eagle",
+      "asset": "/art/packs/animals-you-could-beat/bald-eagle.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-black-bear-12",
+      "packId": "animals-you-could-beat",
+      "name": "Black Bear",
+      "asset": "/art/packs/animals-you-could-beat/black-bear.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-canada-goose-2",
+      "packId": "animals-you-could-beat",
+      "name": "Canada Goose",
+      "asset": "/art/packs/animals-you-could-beat/canada-goose.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-chimpanzee-13",
+      "packId": "animals-you-could-beat",
+      "name": "Chimpanzee",
+      "asset": "/art/packs/animals-you-could-beat/chimpanzee.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-coyote-5",
+      "packId": "animals-you-could-beat",
+      "name": "Coyote",
+      "asset": "/art/packs/animals-you-could-beat/coyote.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-gray-wolf-10",
+      "packId": "animals-you-could-beat",
+      "name": "Gray Wolf",
+      "asset": "/art/packs/animals-you-could-beat/gray-wolf.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-grizzly-bear-16",
+      "packId": "animals-you-could-beat",
+      "name": "Grizzly Bear",
+      "asset": "/art/packs/animals-you-could-beat/grizzly-bear.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-hippopotamus-17",
+      "packId": "animals-you-could-beat",
+      "name": "Hippopotamus",
+      "asset": "/art/packs/animals-you-could-beat/hippopotamus.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-house-cat-1",
+      "packId": "animals-you-could-beat",
+      "name": "House Cat",
+      "asset": "/art/packs/animals-you-could-beat/house-cat.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-king-cobra-8",
+      "packId": "animals-you-could-beat",
+      "name": "King Cobra",
+      "asset": "/art/packs/animals-you-could-beat/king-cobra.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-large-guard-dog-6",
+      "packId": "animals-you-could-beat",
+      "name": "Large Guard Dog",
+      "asset": "/art/packs/animals-you-could-beat/large-guard-dog.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-mountain-lion-11",
+      "packId": "animals-you-could-beat",
+      "name": "Mountain Lion",
+      "asset": "/art/packs/animals-you-could-beat/mountain-lion.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-ostrich-7",
+      "packId": "animals-you-could-beat",
+      "name": "Ostrich",
+      "asset": "/art/packs/animals-you-could-beat/ostrich.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-polar-bear-18",
+      "packId": "animals-you-could-beat",
+      "name": "Polar Bear",
+      "asset": "/art/packs/animals-you-could-beat/polar-bear.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-raccoon-3",
+      "packId": "animals-you-could-beat",
+      "name": "Raccoon",
+      "asset": "/art/packs/animals-you-could-beat/raccoon.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-red-kangaroo-9",
+      "packId": "animals-you-could-beat",
+      "name": "Red Kangaroo",
+      "asset": "/art/packs/animals-you-could-beat/red-kangaroo.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "animals-you-could-beat-silverback-gorilla-15",
+      "packId": "animals-you-could-beat",
+      "name": "Silverback Gorilla",
+      "asset": "/art/packs/animals-you-could-beat/silverback-gorilla.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-azul-8",
+      "packId": "board-and-party-games",
+      "name": "Azul",
+      "asset": "/art/packs/board-and-party-games/azul.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-cards-against-humanity-16",
+      "packId": "board-and-party-games",
+      "name": "Cards Against Humanity",
+      "asset": "/art/packs/board-and-party-games/cards-against-humanity.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-clue-13",
+      "packId": "board-and-party-games",
+      "name": "Clue",
+      "asset": "/art/packs/board-and-party-games/clue.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-codenames-1",
+      "packId": "board-and-party-games",
+      "name": "Codenames",
+      "asset": "/art/packs/board-and-party-games/codenames.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-exploding-kittens-12",
+      "packId": "board-and-party-games",
+      "name": "Exploding Kittens",
+      "asset": "/art/packs/board-and-party-games/exploding-kittens.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-jackbox-quiplash-5",
+      "packId": "board-and-party-games",
+      "name": "Jackbox Quiplash",
+      "asset": "/art/packs/board-and-party-games/jackbox-quiplash.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-mafia-werewolf-10",
+      "packId": "board-and-party-games",
+      "name": "Mafia / Werewolf",
+      "asset": "/art/packs/board-and-party-games/mafia-werewolf.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-mario-party-4",
+      "packId": "board-and-party-games",
+      "name": "Mario Party",
+      "asset": "/art/packs/board-and-party-games/mario-party.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-monopoly-18",
+      "packId": "board-and-party-games",
+      "name": "Monopoly",
+      "asset": "/art/packs/board-and-party-games/monopoly.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-pictionary-15",
+      "packId": "board-and-party-games",
+      "name": "Pictionary",
+      "asset": "/art/packs/board-and-party-games/pictionary.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-poker-night-11",
+      "packId": "board-and-party-games",
+      "name": "Poker Night",
+      "asset": "/art/packs/board-and-party-games/poker-night.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-risk-17",
+      "packId": "board-and-party-games",
+      "name": "Risk",
+      "asset": "/art/packs/board-and-party-games/risk.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-scrabble-14",
+      "packId": "board-and-party-games",
+      "name": "Scrabble",
+      "asset": "/art/packs/board-and-party-games/scrabble.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-settlers-of-catan-2",
+      "packId": "board-and-party-games",
+      "name": "Settlers of Catan",
+      "asset": "/art/packs/board-and-party-games/settlers-of-catan.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-ticket-to-ride-3",
+      "packId": "board-and-party-games",
+      "name": "Ticket to Ride",
+      "asset": "/art/packs/board-and-party-games/ticket-to-ride.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-uno-7",
+      "packId": "board-and-party-games",
+      "name": "UNO",
+      "asset": "/art/packs/board-and-party-games/uno.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-wavelength-6",
+      "packId": "board-and-party-games",
+      "name": "Wavelength",
+      "asset": "/art/packs/board-and-party-games/wavelength.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "board-and-party-games-wingspan-9",
+      "packId": "board-and-party-games",
+      "name": "Wingspan",
+      "asset": "/art/packs/board-and-party-games/wingspan.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-artorias-the-abysswalker-5",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Artorias the Abysswalker",
+      "asset": "/art/packs/boss-fights-rpg-legends/artorias-the-abysswalker.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-bed-of-chaos-18",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Bed of Chaos",
+      "asset": "/art/packs/boss-fights-rpg-legends/bed-of-chaos.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-bowser-17",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Bowser",
+      "asset": "/art/packs/boss-fights-rpg-legends/bowser.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-champion-cynthia-16",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Champion Cynthia",
+      "asset": "/art/packs/boss-fights-rpg-legends/champion-cynthia.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-fatalis-14",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Fatalis",
+      "asset": "/art/packs/boss-fights-rpg-legends/fatalis.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-gaius-3rd-colossus-15",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Gaius (3rd Colossus)",
+      "asset": "/art/packs/boss-fights-rpg-legends/gaius-3rd-colossus.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-ganondorf-9",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Ganondorf",
+      "asset": "/art/packs/boss-fights-rpg-legends/ganondorf.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-isshin-the-sword-saint-1",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Isshin, the Sword Saint",
+      "asset": "/art/packs/boss-fights-rpg-legends/isshin-the-sword-saint.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-lady-maria-13",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Lady Maria",
+      "asset": "/art/packs/boss-fights-rpg-legends/lady-maria.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-ludwig-the-holy-blade-6",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Ludwig, the Holy Blade",
+      "asset": "/art/packs/boss-fights-rpg-legends/ludwig-the-holy-blade.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-malenia-blade-of-miquella-2",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Malenia, Blade of Miquella",
+      "asset": "/art/packs/boss-fights-rpg-legends/malenia-blade-of-miquella.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-ornstein-and-smough-3",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Ornstein and Smough",
+      "asset": "/art/packs/boss-fights-rpg-legends/ornstein-and-smough.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-raphael-12",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Raphael",
+      "asset": "/art/packs/boss-fights-rpg-legends/raphael.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-sans-8",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Sans",
+      "asset": "/art/packs/boss-fights-rpg-legends/sans.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-sephiroth-4",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Sephiroth",
+      "asset": "/art/packs/boss-fights-rpg-legends/sephiroth.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-slave-knight-gael-7",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Slave Knight Gael",
+      "asset": "/art/packs/boss-fights-rpg-legends/slave-knight-gael.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-starscourge-radahn-11",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Starscourge Radahn",
+      "asset": "/art/packs/boss-fights-rpg-legends/starscourge-radahn.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "boss-fights-rpg-legends-vergil-10",
+      "packId": "boss-fights-rpg-legends",
+      "name": "Vergil",
+      "asset": "/art/packs/boss-fights-rpg-legends/vergil.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "breakfast-foods-acai-bowl-17",
       "packId": "breakfast-foods",
       "name": "Acai Bowl",
@@ -822,6 +1254,150 @@
       "license": "CC BY 2.0",
       "author": "Theo Crazzolara",
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Pumpkin_Spice_(48986157673)_cropped.png"
+    },
+    {
+      "itemId": "dating-red-flags-bad-mouths-every-single-ex-5",
+      "packId": "dating-red-flags",
+      "name": "Bad-Mouths Every Single Ex",
+      "asset": "/art/packs/dating-red-flags/bad-mouths-every-single-ex.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-brags-about-winning-arguments-13",
+      "packId": "dating-red-flags",
+      "name": "Brags About Winning Arguments",
+      "asset": "/art/packs/dating-red-flags/brags-about-winning-arguments.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-cancels-plans-10-mins-before-6",
+      "packId": "dating-red-flags",
+      "name": "Cancels Plans 10 Mins Before",
+      "asset": "/art/packs/dating-red-flags/cancels-plans-10-mins-before.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-checks-phone-mid-sentence-8",
+      "packId": "dating-red-flags",
+      "name": "Checks Phone Mid-Sentence",
+      "asset": "/art/packs/dating-red-flags/checks-phone-mid-sentence.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-claps-when-the-plane-lands-18",
+      "packId": "dating-red-flags",
+      "name": "Claps When the Plane Lands",
+      "asset": "/art/packs/dating-red-flags/claps-when-the-plane-lands.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-hides-location-then-demands-yours-10",
+      "packId": "dating-red-flags",
+      "name": "Hides Location Then Demands Yours",
+      "asset": "/art/packs/dating-red-flags/hides-location-then-demands-yours.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-leaves-you-on-read-for-4-days-9",
+      "packId": "dating-red-flags",
+      "name": "Leaves You on Read for 4 Days",
+      "asset": "/art/packs/dating-red-flags/leaves-you-on-read-for-4-days.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-never-apologizes-for-anything-3",
+      "packId": "dating-red-flags",
+      "name": "Never Apologizes for Anything",
+      "asset": "/art/packs/dating-red-flags/never-apologizes-for-anything.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-never-asks-you-a-question-7",
+      "packId": "dating-red-flags",
+      "name": "Never Asks You a Question",
+      "asset": "/art/packs/dating-red-flags/never-asks-you-a-question.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-only-talks-about-crypto-14",
+      "packId": "dating-red-flags",
+      "name": "Only Talks About Crypto",
+      "asset": "/art/packs/dating-red-flags/only-talks-about-crypto.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-refuses-to-tip-or-split-fairly-4",
+      "packId": "dating-red-flags",
+      "name": "Refuses to Tip or Split Fairly",
+      "asset": "/art/packs/dating-red-flags/refuses-to-tip-or-split-fairly.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-replies-with-just-k-17",
+      "packId": "dating-red-flags",
+      "name": "Replies With Just \"K\"",
+      "asset": "/art/packs/dating-red-flags/replies-with-just-k.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-rude-to-service-staff-1",
+      "packId": "dating-red-flags",
+      "name": "Rude to Service Staff",
+      "asset": "/art/packs/dating-red-flags/rude-to-service-staff.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-says-i-m-just-brutally-honest-11",
+      "packId": "dating-red-flags",
+      "name": "Says \"I'm Just Brutally Honest\"",
+      "asset": "/art/packs/dating-red-flags/says-i-m-just-brutally-honest.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-secretly-texting-their-ex-2",
+      "packId": "dating-red-flags",
+      "name": "Secretly Texting Their Ex",
+      "asset": "/art/packs/dating-red-flags/secretly-texting-their-ex.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-uses-speakerphone-in-public-16",
+      "packId": "dating-red-flags",
+      "name": "Uses Speakerphone in Public",
+      "asset": "/art/packs/dating-red-flags/uses-speakerphone-in-public.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-won-t-post-a-single-photo-together-15",
+      "packId": "dating-red-flags",
+      "name": "Won't Post a Single Photo Together",
+      "asset": "/art/packs/dating-red-flags/won-t-post-a-single-photo-together.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "dating-red-flags-zero-close-friends-12",
+      "packId": "dating-red-flags",
+      "name": "Zero Close Friends",
+      "asset": "/art/packs/dating-red-flags/zero-close-friends.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "elite-snacks-beef-jerky-18",
@@ -1583,6 +2159,150 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Teliris_VL_Modular.JPG"
     },
     {
+      "itemId": "f1-motorsport-legends-alain-prost-5",
+      "packId": "f1-motorsport-legends",
+      "name": "Alain Prost",
+      "asset": "/art/packs/f1-motorsport-legends/alain-prost.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-ayrton-senna-1",
+      "packId": "f1-motorsport-legends",
+      "name": "Ayrton Senna",
+      "asset": "/art/packs/f1-motorsport-legends/ayrton-senna.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-charles-leclerc-17",
+      "packId": "f1-motorsport-legends",
+      "name": "Charles Leclerc",
+      "asset": "/art/packs/f1-motorsport-legends/charles-leclerc.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-dale-earnhardt-14",
+      "packId": "f1-motorsport-legends",
+      "name": "Dale Earnhardt",
+      "asset": "/art/packs/f1-motorsport-legends/dale-earnhardt.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-fernando-alonso-10",
+      "packId": "f1-motorsport-legends",
+      "name": "Fernando Alonso",
+      "asset": "/art/packs/f1-motorsport-legends/fernando-alonso.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-gilles-villeneuve-12",
+      "packId": "f1-motorsport-legends",
+      "name": "Gilles Villeneuve",
+      "asset": "/art/packs/f1-motorsport-legends/gilles-villeneuve.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-jackie-stewart-11",
+      "packId": "f1-motorsport-legends",
+      "name": "Jackie Stewart",
+      "asset": "/art/packs/f1-motorsport-legends/jackie-stewart.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-jim-clark-8",
+      "packId": "f1-motorsport-legends",
+      "name": "Jim Clark",
+      "asset": "/art/packs/f1-motorsport-legends/jim-clark.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-juan-manuel-fangio-7",
+      "packId": "f1-motorsport-legends",
+      "name": "Juan Manuel Fangio",
+      "asset": "/art/packs/f1-motorsport-legends/juan-manuel-fangio.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-kimi-r-ikk-nen-13",
+      "packId": "f1-motorsport-legends",
+      "name": "Kimi Räikkönen",
+      "asset": "/art/packs/f1-motorsport-legends/kimi-r-ikk-nen.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-lance-stroll-18",
+      "packId": "f1-motorsport-legends",
+      "name": "Lance Stroll",
+      "asset": "/art/packs/f1-motorsport-legends/lance-stroll.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-lewis-hamilton-3",
+      "packId": "f1-motorsport-legends",
+      "name": "Lewis Hamilton",
+      "asset": "/art/packs/f1-motorsport-legends/lewis-hamilton.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-mario-andretti-15",
+      "packId": "f1-motorsport-legends",
+      "name": "Mario Andretti",
+      "asset": "/art/packs/f1-motorsport-legends/mario-andretti.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-max-verstappen-4",
+      "packId": "f1-motorsport-legends",
+      "name": "Max Verstappen",
+      "asset": "/art/packs/f1-motorsport-legends/max-verstappen.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-michael-schumacher-2",
+      "packId": "f1-motorsport-legends",
+      "name": "Michael Schumacher",
+      "asset": "/art/packs/f1-motorsport-legends/michael-schumacher.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-niki-lauda-6",
+      "packId": "f1-motorsport-legends",
+      "name": "Niki Lauda",
+      "asset": "/art/packs/f1-motorsport-legends/niki-lauda.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-sebastian-vettel-9",
+      "packId": "f1-motorsport-legends",
+      "name": "Sebastian Vettel",
+      "asset": "/art/packs/f1-motorsport-legends/sebastian-vettel.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "f1-motorsport-legends-valentino-rossi-16",
+      "packId": "f1-motorsport-legends",
+      "name": "Valentino Rossi",
+      "asset": "/art/packs/f1-motorsport-legends/valentino-rossi.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "fast-food-chains-arby-s-22",
       "packId": "fast-food-chains",
       "name": "Arby's",
@@ -2115,6 +2835,150 @@
       "license": "First-Party Original"
     },
     {
+      "itemId": "horror-movie-icons-28-days-later-15",
+      "packId": "horror-movie-icons",
+      "name": "28 Days Later",
+      "asset": "/art/packs/horror-movie-icons/28-days-later.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-a-nightmare-on-elm-street-11",
+      "packId": "horror-movie-icons",
+      "name": "A Nightmare on Elm Street",
+      "asset": "/art/packs/horror-movie-icons/a-nightmare-on-elm-street.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-alien-2",
+      "packId": "horror-movie-icons",
+      "name": "Alien",
+      "asset": "/art/packs/horror-movie-icons/alien.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-get-out-5",
+      "packId": "horror-movie-icons",
+      "name": "Get Out",
+      "asset": "/art/packs/horror-movie-icons/get-out.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-halloween-8",
+      "packId": "horror-movie-icons",
+      "name": "Halloween",
+      "asset": "/art/packs/horror-movie-icons/halloween.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-hereditary-9",
+      "packId": "horror-movie-icons",
+      "name": "Hereditary",
+      "asset": "/art/packs/horror-movie-icons/hereditary.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-midsommar-14",
+      "packId": "horror-movie-icons",
+      "name": "Midsommar",
+      "asset": "/art/packs/horror-movie-icons/midsommar.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-paranormal-activity-18",
+      "packId": "horror-movie-icons",
+      "name": "Paranormal Activity",
+      "asset": "/art/packs/horror-movie-icons/paranormal-activity.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-psycho-4",
+      "packId": "horror-movie-icons",
+      "name": "Psycho",
+      "asset": "/art/packs/horror-movie-icons/psycho.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-rosemary-s-baby-12",
+      "packId": "horror-movie-icons",
+      "name": "Rosemary's Baby",
+      "asset": "/art/packs/horror-movie-icons/rosemary-s-baby.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-saw-16",
+      "packId": "horror-movie-icons",
+      "name": "Saw",
+      "asset": "/art/packs/horror-movie-icons/saw.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-scream-7",
+      "packId": "horror-movie-icons",
+      "name": "Scream",
+      "asset": "/art/packs/horror-movie-icons/scream.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-blair-witch-project-17",
+      "packId": "horror-movie-icons",
+      "name": "The Blair Witch Project",
+      "asset": "/art/packs/horror-movie-icons/the-blair-witch-project.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-conjuring-13",
+      "packId": "horror-movie-icons",
+      "name": "The Conjuring",
+      "asset": "/art/packs/horror-movie-icons/the-conjuring.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-exorcist-6",
+      "packId": "horror-movie-icons",
+      "name": "The Exorcist",
+      "asset": "/art/packs/horror-movie-icons/the-exorcist.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-shining-3",
+      "packId": "horror-movie-icons",
+      "name": "The Shining",
+      "asset": "/art/packs/horror-movie-icons/the-shining.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-silence-of-the-lambs-10",
+      "packId": "horror-movie-icons",
+      "name": "The Silence of the Lambs",
+      "asset": "/art/packs/horror-movie-icons/the-silence-of-the-lambs.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "horror-movie-icons-the-thing-1",
+      "packId": "horror-movie-icons",
+      "name": "The Thing",
+      "asset": "/art/packs/horror-movie-icons/the-thing.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "ice-cream-flavors-birthday-cake-15",
       "packId": "ice-cream-flavors",
       "name": "Birthday Cake",
@@ -2311,6 +3175,150 @@
       "license": "CC BY 2.0",
       "author": "Steven Depolo",
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Vanilla_Ice_Cream_Cone_at_Camp_Manitoulin.jpg"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-balatro-7",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Balatro",
+      "asset": "/art/packs/indie-game-hall-of-fame/balatro.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-celeste-3",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Celeste",
+      "asset": "/art/packs/indie-game-hall-of-fame/celeste.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-cuphead-11",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Cuphead",
+      "asset": "/art/packs/indie-game-hall-of-fame/cuphead.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-dead-cells-13",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Dead Cells",
+      "asset": "/art/packs/indie-game-hall-of-fame/dead-cells.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-disco-elysium-9",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Disco Elysium",
+      "asset": "/art/packs/indie-game-hall-of-fame/disco-elysium.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-factorio-12",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Factorio",
+      "asset": "/art/packs/indie-game-hall-of-fame/factorio.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-hades-2",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Hades",
+      "asset": "/art/packs/indie-game-hall-of-fame/hades.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-hollow-knight-1",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Hollow Knight",
+      "asset": "/art/packs/indie-game-hall-of-fame/hollow-knight.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-inscryption-15",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Inscryption",
+      "asset": "/art/packs/indie-game-hall-of-fame/inscryption.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-ori-and-the-blind-forest-18",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Ori and the Blind Forest",
+      "asset": "/art/packs/indie-game-hall-of-fame/ori-and-the-blind-forest.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-outer-wilds-5",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Outer Wilds",
+      "asset": "/art/packs/indie-game-hall-of-fame/outer-wilds.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-shovel-knight-17",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Shovel Knight",
+      "asset": "/art/packs/indie-game-hall-of-fame/shovel-knight.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-slay-the-spire-8",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Slay the Spire",
+      "asset": "/art/packs/indie-game-hall-of-fame/slay-the-spire.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-stardew-valley-4",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Stardew Valley",
+      "asset": "/art/packs/indie-game-hall-of-fame/stardew-valley.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-subnautica-14",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Subnautica",
+      "asset": "/art/packs/indie-game-hall-of-fame/subnautica.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-terraria-10",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Terraria",
+      "asset": "/art/packs/indie-game-hall-of-fame/terraria.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-undertale-6",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Undertale",
+      "asset": "/art/packs/indie-game-hall-of-fame/undertale.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "indie-game-hall-of-fame-vampire-survivors-16",
+      "packId": "indie-game-hall-of-fame",
+      "name": "Vampire Survivors",
+      "asset": "/art/packs/indie-game-hall-of-fame/vampire-survivors.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
     },
     {
       "itemId": "mcu-films-ant-man-16",
@@ -2795,6 +3803,150 @@
       "packId": "movie-villains",
       "name": "Voldemort",
       "asset": "/art/packs/movie-villains/voldemort.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-among-us-14",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Among Us",
+      "asset": "/art/packs/multiplayer-gaming-icons/among-us.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-apex-legends-16",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Apex Legends",
+      "asset": "/art/packs/multiplayer-gaming-icons/apex-legends.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-call-of-duty-modern-warfare-2-9",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Call of Duty: Modern Warfare 2",
+      "asset": "/art/packs/multiplayer-gaming-icons/call-of-duty-modern-warfare-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-counter-strike-2-4",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Counter-Strike 2",
+      "asset": "/art/packs/multiplayer-gaming-icons/counter-strike-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-fall-guys-18",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Fall Guys",
+      "asset": "/art/packs/multiplayer-gaming-icons/fall-guys.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-fortnite-13",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Fortnite",
+      "asset": "/art/packs/multiplayer-gaming-icons/fortnite.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-halo-3-1",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Halo 3",
+      "asset": "/art/packs/multiplayer-gaming-icons/halo-3.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-helldivers-2-15",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Helldivers 2",
+      "asset": "/art/packs/multiplayer-gaming-icons/helldivers-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-league-of-legends-12",
+      "packId": "multiplayer-gaming-icons",
+      "name": "League of Legends",
+      "asset": "/art/packs/multiplayer-gaming-icons/league-of-legends.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-left-4-dead-2-7",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Left 4 Dead 2",
+      "asset": "/art/packs/multiplayer-gaming-icons/left-4-dead-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-mario-kart-8-deluxe-2",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Mario Kart 8 Deluxe",
+      "asset": "/art/packs/multiplayer-gaming-icons/mario-kart-8-deluxe.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-minecraft-5",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Minecraft",
+      "asset": "/art/packs/multiplayer-gaming-icons/minecraft.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-overwatch-17",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Overwatch",
+      "asset": "/art/packs/multiplayer-gaming-icons/overwatch.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-rocket-league-6",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Rocket League",
+      "asset": "/art/packs/multiplayer-gaming-icons/rocket-league.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-super-smash-bros-melee-3",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Super Smash Bros. Melee",
+      "asset": "/art/packs/multiplayer-gaming-icons/super-smash-bros-melee.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-team-fortress-2-10",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Team Fortress 2",
+      "asset": "/art/packs/multiplayer-gaming-icons/team-fortress-2.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-valorant-11",
+      "packId": "multiplayer-gaming-icons",
+      "name": "Valorant",
+      "asset": "/art/packs/multiplayer-gaming-icons/valorant.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "multiplayer-gaming-icons-world-of-warcraft-8",
+      "packId": "multiplayer-gaming-icons",
+      "name": "World of Warcraft",
+      "asset": "/art/packs/multiplayer-gaming-icons/world-of-warcraft.webp",
       "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },
@@ -5265,6 +6417,150 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Usher_Milan_2026.jpg"
     },
     {
+      "itemId": "shonen-anime-icons-attack-on-titan-5",
+      "packId": "shonen-anime-icons",
+      "name": "Attack on Titan",
+      "asset": "/art/packs/shonen-anime-icons/attack-on-titan.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-bleach-11",
+      "packId": "shonen-anime-icons",
+      "name": "Bleach",
+      "asset": "/art/packs/shonen-anime-icons/bleach.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-chainsaw-man-13",
+      "packId": "shonen-anime-icons",
+      "name": "Chainsaw Man",
+      "asset": "/art/packs/shonen-anime-icons/chainsaw-man.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-cowboy-bebop-17",
+      "packId": "shonen-anime-icons",
+      "name": "Cowboy Bebop",
+      "asset": "/art/packs/shonen-anime-icons/cowboy-bebop.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-death-note-7",
+      "packId": "shonen-anime-icons",
+      "name": "Death Note",
+      "asset": "/art/packs/shonen-anime-icons/death-note.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-demon-slayer-12",
+      "packId": "shonen-anime-icons",
+      "name": "Demon Slayer",
+      "asset": "/art/packs/shonen-anime-icons/demon-slayer.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-dragon-ball-z-4",
+      "packId": "shonen-anime-icons",
+      "name": "Dragon Ball Z",
+      "asset": "/art/packs/shonen-anime-icons/dragon-ball-z.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-fairy-tail-18",
+      "packId": "shonen-anime-icons",
+      "name": "Fairy Tail",
+      "asset": "/art/packs/shonen-anime-icons/fairy-tail.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-fullmetal-alchemist-brotherhood-1",
+      "packId": "shonen-anime-icons",
+      "name": "Fullmetal Alchemist: Brotherhood",
+      "asset": "/art/packs/shonen-anime-icons/fullmetal-alchemist-brotherhood.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-haikyu-16",
+      "packId": "shonen-anime-icons",
+      "name": "Haikyu!!",
+      "asset": "/art/packs/shonen-anime-icons/haikyu.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-hunter-x-hunter-2",
+      "packId": "shonen-anime-icons",
+      "name": "Hunter x Hunter",
+      "asset": "/art/packs/shonen-anime-icons/hunter-x-hunter.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-jojo-s-bizarre-adventure-15",
+      "packId": "shonen-anime-icons",
+      "name": "JoJo's Bizarre Adventure",
+      "asset": "/art/packs/shonen-anime-icons/jojo-s-bizarre-adventure.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-jujutsu-kaisen-10",
+      "packId": "shonen-anime-icons",
+      "name": "Jujutsu Kaisen",
+      "asset": "/art/packs/shonen-anime-icons/jujutsu-kaisen.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-mob-psycho-100-9",
+      "packId": "shonen-anime-icons",
+      "name": "Mob Psycho 100",
+      "asset": "/art/packs/shonen-anime-icons/mob-psycho-100.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-my-hero-academia-14",
+      "packId": "shonen-anime-icons",
+      "name": "My Hero Academia",
+      "asset": "/art/packs/shonen-anime-icons/my-hero-academia.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-naruto-shippuden-6",
+      "packId": "shonen-anime-icons",
+      "name": "Naruto Shippuden",
+      "asset": "/art/packs/shonen-anime-icons/naruto-shippuden.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-one-piece-3",
+      "packId": "shonen-anime-icons",
+      "name": "One Piece",
+      "asset": "/art/packs/shonen-anime-icons/one-piece.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "shonen-anime-icons-yu-yu-hakusho-8",
+      "packId": "shonen-anime-icons",
+      "name": "Yu Yu Hakusho",
+      "asset": "/art/packs/shonen-anime-icons/yu-yu-hakusho.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "sitcom-characters-abed-nadir-13",
       "packId": "sitcom-characters",
       "name": "Abed Nadir",
@@ -6026,6 +7322,294 @@
       "license": "First-Party Original"
     },
     {
+      "itemId": "studio-ghibli-films-castle-in-the-sky-7",
+      "packId": "studio-ghibli-films",
+      "name": "Castle in the Sky",
+      "asset": "/art/packs/studio-ghibli-films/castle-in-the-sky.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-from-up-on-poppy-hill-17",
+      "packId": "studio-ghibli-films",
+      "name": "From Up on Poppy Hill",
+      "asset": "/art/packs/studio-ghibli-films/from-up-on-poppy-hill.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-grave-of-the-fireflies-8",
+      "packId": "studio-ghibli-films",
+      "name": "Grave of the Fireflies",
+      "asset": "/art/packs/studio-ghibli-films/grave-of-the-fireflies.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-howl-s-moving-castle-4",
+      "packId": "studio-ghibli-films",
+      "name": "Howl's Moving Castle",
+      "asset": "/art/packs/studio-ghibli-films/howl-s-moving-castle.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-kiki-s-delivery-service-6",
+      "packId": "studio-ghibli-films",
+      "name": "Kiki's Delivery Service",
+      "asset": "/art/packs/studio-ghibli-films/kiki-s-delivery-service.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-my-neighbor-totoro-3",
+      "packId": "studio-ghibli-films",
+      "name": "My Neighbor Totoro",
+      "asset": "/art/packs/studio-ghibli-films/my-neighbor-totoro.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-nausica-of-the-valley-of-the-wind-5",
+      "packId": "studio-ghibli-films",
+      "name": "Nausicaä of the Valley of the Wind",
+      "asset": "/art/packs/studio-ghibli-films/nausica-of-the-valley-of-the-wind.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-pom-poko-16",
+      "packId": "studio-ghibli-films",
+      "name": "Pom Poko",
+      "asset": "/art/packs/studio-ghibli-films/pom-poko.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-ponyo-12",
+      "packId": "studio-ghibli-films",
+      "name": "Ponyo",
+      "asset": "/art/packs/studio-ghibli-films/ponyo.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-porco-rosso-9",
+      "packId": "studio-ghibli-films",
+      "name": "Porco Rosso",
+      "asset": "/art/packs/studio-ghibli-films/porco-rosso.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-princess-mononoke-2",
+      "packId": "studio-ghibli-films",
+      "name": "Princess Mononoke",
+      "asset": "/art/packs/studio-ghibli-films/princess-mononoke.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-spirited-away-1",
+      "packId": "studio-ghibli-films",
+      "name": "Spirited Away",
+      "asset": "/art/packs/studio-ghibli-films/spirited-away.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-tales-from-earthsea-18",
+      "packId": "studio-ghibli-films",
+      "name": "Tales from Earthsea",
+      "asset": "/art/packs/studio-ghibli-films/tales-from-earthsea.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-the-boy-and-the-heron-10",
+      "packId": "studio-ghibli-films",
+      "name": "The Boy and the Heron",
+      "asset": "/art/packs/studio-ghibli-films/the-boy-and-the-heron.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-the-secret-world-of-arrietty-15",
+      "packId": "studio-ghibli-films",
+      "name": "The Secret World of Arrietty",
+      "asset": "/art/packs/studio-ghibli-films/the-secret-world-of-arrietty.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-the-tale-of-the-princess-kaguya-14",
+      "packId": "studio-ghibli-films",
+      "name": "The Tale of the Princess Kaguya",
+      "asset": "/art/packs/studio-ghibli-films/the-tale-of-the-princess-kaguya.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-the-wind-rises-13",
+      "packId": "studio-ghibli-films",
+      "name": "The Wind Rises",
+      "asset": "/art/packs/studio-ghibli-films/the-wind-rises.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "studio-ghibli-films-whisper-of-the-heart-11",
+      "packId": "studio-ghibli-films",
+      "name": "Whisper of the Heart",
+      "asset": "/art/packs/studio-ghibli-films/whisper-of-the-heart.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-breathe-underwater-14",
+      "packId": "superpowers-ranked",
+      "name": "Breathe Underwater",
+      "asset": "/art/packs/superpowers-ranked/breathe-underwater.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-elasticity-16",
+      "packId": "superpowers-ranked",
+      "name": "Elasticity",
+      "asset": "/art/packs/superpowers-ranked/elasticity.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-elemental-fire-12",
+      "packId": "superpowers-ranked",
+      "name": "Elemental Fire",
+      "asset": "/art/packs/superpowers-ranked/elemental-fire.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-flight-3",
+      "packId": "superpowers-ranked",
+      "name": "Flight",
+      "asset": "/art/packs/superpowers-ranked/flight.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-healing-factor-5",
+      "packId": "superpowers-ranked",
+      "name": "Healing Factor",
+      "asset": "/art/packs/superpowers-ranked/healing-factor.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-invisibility-6",
+      "packId": "superpowers-ranked",
+      "name": "Invisibility",
+      "asset": "/art/packs/superpowers-ranked/invisibility.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-laser-eyes-17",
+      "packId": "superpowers-ranked",
+      "name": "Laser Eyes",
+      "asset": "/art/packs/superpowers-ranked/laser-eyes.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-mind-reading-9",
+      "packId": "superpowers-ranked",
+      "name": "Mind Reading",
+      "asset": "/art/packs/superpowers-ranked/mind-reading.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-shapeshifting-8",
+      "packId": "superpowers-ranked",
+      "name": "Shapeshifting",
+      "asset": "/art/packs/superpowers-ranked/shapeshifting.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-super-hearing-18",
+      "packId": "superpowers-ranked",
+      "name": "Super Hearing",
+      "asset": "/art/packs/superpowers-ranked/super-hearing.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-super-speed-7",
+      "packId": "superpowers-ranked",
+      "name": "Super Speed",
+      "asset": "/art/packs/superpowers-ranked/super-speed.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-super-strength-10",
+      "packId": "superpowers-ranked",
+      "name": "Super Strength",
+      "asset": "/art/packs/superpowers-ranked/super-strength.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-talk-to-animals-13",
+      "packId": "superpowers-ranked",
+      "name": "Talk to Animals",
+      "asset": "/art/packs/superpowers-ranked/talk-to-animals.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-telekinesis-4",
+      "packId": "superpowers-ranked",
+      "name": "Telekinesis",
+      "asset": "/art/packs/superpowers-ranked/telekinesis.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-teleportation-1",
+      "packId": "superpowers-ranked",
+      "name": "Teleportation",
+      "asset": "/art/packs/superpowers-ranked/teleportation.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-time-manipulation-2",
+      "packId": "superpowers-ranked",
+      "name": "Time Manipulation",
+      "asset": "/art/packs/superpowers-ranked/time-manipulation.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-weather-control-11",
+      "packId": "superpowers-ranked",
+      "name": "Weather Control",
+      "asset": "/art/packs/superpowers-ranked/weather-control.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "superpowers-ranked-x-ray-vision-15",
+      "packId": "superpowers-ranked",
+      "name": "X-Ray Vision",
+      "asset": "/art/packs/superpowers-ranked/x-ray-vision.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
       "itemId": "tv-shows-prestige-always-sunny-in-philadelphia-15",
       "packId": "tv-shows-prestige",
       "name": "Always Sunny in Philadelphia",
@@ -6230,6 +7814,150 @@
       "packId": "tv-shows-prestige",
       "name": "Twin Peaks",
       "asset": "/art/packs/tv-shows-prestige/twin-peaks.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-andr-s-iniesta-12",
+      "packId": "world-football-icons",
+      "name": "Andrés Iniesta",
+      "asset": "/art/packs/world-football-icons/andr-s-iniesta.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-cristiano-ronaldo-4",
+      "packId": "world-football-icons",
+      "name": "Cristiano Ronaldo",
+      "asset": "/art/packs/world-football-icons/cristiano-ronaldo.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-diego-maradona-3",
+      "packId": "world-football-icons",
+      "name": "Diego Maradona",
+      "asset": "/art/packs/world-football-icons/diego-maradona.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-franz-beckenbauer-10",
+      "packId": "world-football-icons",
+      "name": "Franz Beckenbauer",
+      "asset": "/art/packs/world-football-icons/franz-beckenbauer.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-gianluigi-buffon-16",
+      "packId": "world-football-icons",
+      "name": "Gianluigi Buffon",
+      "asset": "/art/packs/world-football-icons/gianluigi-buffon.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-johan-cruyff-5",
+      "packId": "world-football-icons",
+      "name": "Johan Cruyff",
+      "asset": "/art/packs/world-football-icons/johan-cruyff.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-kylian-mbapp-15",
+      "packId": "world-football-icons",
+      "name": "Kylian Mbappé",
+      "asset": "/art/packs/world-football-icons/kylian-mbapp.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-lionel-messi-1",
+      "packId": "world-football-icons",
+      "name": "Lionel Messi",
+      "asset": "/art/packs/world-football-icons/lionel-messi.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-luka-modri-14",
+      "packId": "world-football-icons",
+      "name": "Luka Modrić",
+      "asset": "/art/packs/world-football-icons/luka-modri.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-neymar-jr-18",
+      "packId": "world-football-icons",
+      "name": "Neymar Jr.",
+      "asset": "/art/packs/world-football-icons/neymar-jr.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-paolo-maldini-9",
+      "packId": "world-football-icons",
+      "name": "Paolo Maldini",
+      "asset": "/art/packs/world-football-icons/paolo-maldini.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-pel-2",
+      "packId": "world-football-icons",
+      "name": "Pelé",
+      "asset": "/art/packs/world-football-icons/pel.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-ronaldinho-8",
+      "packId": "world-football-icons",
+      "name": "Ronaldinho",
+      "asset": "/art/packs/world-football-icons/ronaldinho.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-ronaldo-naz-rio-7",
+      "packId": "world-football-icons",
+      "name": "Ronaldo Nazário",
+      "asset": "/art/packs/world-football-icons/ronaldo-naz-rio.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-thierry-henry-11",
+      "packId": "world-football-icons",
+      "name": "Thierry Henry",
+      "asset": "/art/packs/world-football-icons/thierry-henry.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-xavi-hern-ndez-13",
+      "packId": "world-football-icons",
+      "name": "Xavi Hernández",
+      "asset": "/art/packs/world-football-icons/xavi-hern-ndez.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-zinedine-zidane-6",
+      "packId": "world-football-icons",
+      "name": "Zinedine Zidane",
+      "asset": "/art/packs/world-football-icons/zinedine-zidane.webp",
+      "source": "Tier Brawl Editorial Studio",
+      "license": "First-Party Original"
+    },
+    {
+      "itemId": "world-football-icons-zlatan-ibrahimovi-17",
+      "packId": "world-football-icons",
+      "name": "Zlatan Ibrahimović",
+      "asset": "/art/packs/world-football-icons/zlatan-ibrahimovi.webp",
       "source": "Tier Brawl Editorial Studio",
       "license": "First-Party Original"
     },

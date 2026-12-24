@@ -1973,7 +1973,7 @@
     gap: 0.25rem 0.55rem;
   }
 
-  .reveal-meta-line > span + span::before {
+  .reveal-meta-line > span:not(.pill) + span:not(.pill)::before {
     content: '·';
     margin-inline-end: 0.55rem;
     color: var(--ink-muted);

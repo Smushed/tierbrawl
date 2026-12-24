@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Plus, Shuffle, Upload, X, Zap } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeftRight, Globe, Plus, Shuffle, Upload, X, Zap } from 'lucide-react';
 import { matchCustomBoardToCatalog } from '../../../shared/consensus';
 import {
   MAX_GUEST_ROOM_INLINE_IMAGES,
@@ -134,6 +134,133 @@ function formatTimerPreset(seconds: TimerPreset): string {
   return `${seconds}s`;
 }
 
+function splitCsvRow(line: string, delimiter: ',' | '\t'): string[] {
+  if (delimiter === '\t') {
+    return line.split('\t').map((cell) => cell.trim().replace(/^"(.*)"$/, '$1').trim());
+  }
+  const cells: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cells.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+const CSV_HEADER_FIRST_COL_RE = /^(name|item|title|contender|entry|label|tier[\s_-]*item)$/i;
+const CSV_INDEX_COL_RE = /^(#|id|no\.?|num|rank|index|position)$/i;
+
+function parseSmartListImport(raw: string): { items: string[]; formatLabel: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { items: [], formatLabel: '' };
+
+  const dedupeClean = (candidates: string[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const c of candidates) {
+      const cleaned = c.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!cleaned) continue;
+      const lower = cleaned.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      out.push(cleaned);
+    }
+    return out;
+  };
+
+  // 1. JSON array: ["A", "B"] or [{"name": "A"}, {"title": "B"}]
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const extracted: string[] = [];
+        for (const el of parsed) {
+          if (typeof el === 'string') {
+            extracted.push(el);
+          } else if (el && typeof el === 'object') {
+            const rec = el as Record<string, unknown>;
+            const val = rec.name ?? rec.title ?? rec.label ?? rec.item;
+            if (typeof val === 'string') extracted.push(val);
+          }
+        }
+        const items = dedupeClean(extracted);
+        if (items.length > 0) return { items, formatLabel: 'JSON array' };
+      }
+    } catch {
+      // Fall through to text parsers
+    }
+  }
+
+  const rawLines = trimmed
+    .split(/[\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // 2. Single-line comma-separated list: "Mario, Zelda, Metroid"
+  if (rawLines.length === 1 && rawLines[0]!.includes(',')) {
+    const items = dedupeClean(splitCsvRow(rawLines[0]!, ','));
+    return { items, formatLabel: 'comma-separated list' };
+  }
+
+  // 3. Multi-line TSV / CSV table
+  const tabLines = rawLines.filter((l) => l.includes('\t')).length;
+  const commaLines = rawLines.filter((l) => splitCsvRow(l, ',').length >= 2).length;
+  if (rawLines.length >= 2 && (tabLines >= Math.ceil(rawLines.length * 0.6) || commaLines >= Math.ceil(rawLines.length * 0.6))) {
+    const delimiter: ',' | '\t' = tabLines >= commaLines ? '\t' : ',';
+    const rows = rawLines.map((l) => splitCsvRow(l, delimiter));
+    const firstRow = rows[0] ?? [];
+    const firstCol = firstRow[0] ?? '';
+    const secondCol = firstRow[1] ?? '';
+    let colIdx = 0;
+    let startRow = 0;
+    if (CSV_INDEX_COL_RE.test(firstCol) && CSV_HEADER_FIRST_COL_RE.test(secondCol)) {
+      colIdx = 1;
+      startRow = 1;
+    } else if (CSV_HEADER_FIRST_COL_RE.test(firstCol)) {
+      startRow = 1;
+    }
+    const items = dedupeClean(rows.slice(startRow).map((r) => r[colIdx] ?? ''));
+    return { items, formatLabel: delimiter === '\t' ? 'TSV table' : 'CSV table' };
+  }
+
+  // 4. Numbered lists, Markdown bullets / checkboxes, or plain lines
+  let numberedCount = 0;
+  let bulletCount = 0;
+  const cleanedLines = rawLines.map((line) => {
+    let s = line;
+    if (/^(?:[-*+•▪–—]\s*\[[ xX]\]\s+|[-*+•▪–—]\s+)/.test(s)) {
+      bulletCount += 1;
+      s = s.replace(/^(?:[-*+•▪–—]\s*\[[ xX]\]\s+|[-*+•▪–—]\s+)/, '');
+    } else if (/^(?:#?\d+[.):-]\s+)/.test(s)) {
+      numberedCount += 1;
+      s = s.replace(/^(?:#?\d+[.):-]\s+)/, '');
+    }
+    return s;
+  });
+
+  const formatLabel =
+    bulletCount >= Math.max(1, Math.ceil(rawLines.length * 0.5))
+      ? 'Markdown bullets'
+      : numberedCount >= Math.max(1, Math.ceil(rawLines.length * 0.5))
+        ? 'numbered list'
+        : 'plain list';
+  return { items: dedupeClean(cleanedLines), formatLabel };
+}
+
 function slugItemId(name: string, idx: number): string {
   const slug = name
     .toLowerCase()
@@ -260,6 +387,11 @@ export function CreateRoomPage() {
   const [isDragHovering, setIsDragHovering] = useState(false);
   const dragDepthRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
+  const [publishingTemplate, setPublishingTemplate] = useState(false);
+  const [publishedTemplate, setPublishedTemplate] = useState<{
+    slug: string;
+    title: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<BuilderToast | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -536,6 +668,7 @@ export function CreateRoomPage() {
       setPlacementOrder([]);
       setEditingImageIdx(null);
       setEditingTierKey(null);
+      setPublishedTemplate(null);
       setError(null);
       pendingSaveRef.current = false;
       hasUserEditedRef.current = false;
@@ -572,6 +705,7 @@ export function CreateRoomPage() {
     setPlacementOrder([]);
     setEditingImageIdx(null);
     setEditingTierKey(null);
+    setPublishedTemplate(null);
     setError(null);
     pendingSaveRef.current = false;
     hasUserEditedRef.current = false;
@@ -605,6 +739,7 @@ export function CreateRoomPage() {
     setPlacementOrder(restoredOrder);
     setEditingImageIdx(null);
     setEditingTierKey(null);
+    setPublishedTemplate(null);
     setError(null);
     pendingSaveRef.current = false;
     hasUserEditedRef.current = false;
@@ -990,6 +1125,21 @@ export function CreateRoomPage() {
     [items]
   );
 
+  const smartImportPreview = useMemo(() => {
+    if (!bulkText.trim()) return null;
+    const { items: parsed, formatLabel } = parseSmartListImport(bulkText);
+    const fresh = parsed.filter((name) => !existingNames.has(name.toLowerCase()));
+    const dupes = parsed.length - fresh.length;
+    const slotsLeft = Math.max(0, 40 - items.length);
+    return {
+      formatLabel,
+      totalParsed: parsed.length,
+      newItems: fresh.slice(0, slotsLeft),
+      dupes,
+      capped: fresh.length > slotsLeft,
+    };
+  }, [bulkText, existingNames, items.length]);
+
   const removeItemByLocalId = useCallback(
     (localId: string) => {
       setItems((prev) => prev.filter((it) => it.localId !== localId));
@@ -1242,22 +1392,19 @@ export function CreateRoomPage() {
   };
 
   const handleBulkImport = () => {
-    const lines = bulkText
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (lines.length === 0) return;
+    const { items: parsed } = parseSmartListImport(bulkText);
+    if (parsed.length === 0) return;
 
     const existing = new Set(items.map((i) => i.name.toLowerCase()));
     const added: DraftItem[] = [];
-    for (const line of lines) {
+    for (const entryName of parsed) {
       if (items.length + added.length >= 40) break;
-      const lower = line.toLowerCase();
+      const lower = entryName.toLowerCase();
       if (existing.has(lower)) continue;
       existing.add(lower);
       added.push({
         localId: `bulk-${Date.now()}-${added.length}`,
-        name: line.slice(0, 80),
+        name: entryName.slice(0, 80),
       });
     }
     if (added.length > 0) {
@@ -1272,6 +1419,62 @@ export function CreateRoomPage() {
       if (autoPhotosRef.current) {
         hydrateMissingPhotos(next);
       }
+    }
+  };
+
+  const handlePublishTemplate = async () => {
+    setError(null);
+    if (items.length < 4) {
+      setError('Add at least 4 contenders to publish a community template.');
+      return;
+    }
+    if (!isAuthenticated) {
+      openAuthModal('Sign in free to publish your tier list as a shareable community template.');
+      return;
+    }
+    setPublishingTemplate(true);
+    setPublishedTemplate(null);
+    try {
+      const trimmedTitle = title.trim();
+      const safeTitle = trimmedTitle.length >= 2 ? trimmedTitle : 'Untitled Tier List';
+      const seenIds = new Set<string>();
+      const payloadItems = items.map((it, idx) => {
+        const cleanName = it.name.trim() || 'Item';
+        let resolvedId = (it.id?.trim() || slugItemId(cleanName, idx)).slice(0, 80);
+        let suffix = 2;
+        while (seenIds.has(resolvedId)) {
+          const tag = `-${suffix}`;
+          resolvedId = `${resolvedId.slice(0, 80 - tag.length)}${tag}`;
+          suffix += 1;
+        }
+        seenIds.add(resolvedId);
+        return {
+          id: resolvedId,
+          name: cleanName,
+          ...(it.subtitle ? { subtitle: it.subtitle } : {}),
+          ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
+          ...(it.imageFit ? { imageFit: it.imageFit } : {}),
+          ...(it.hideLabel ? { hideLabel: true } : {}),
+        };
+      });
+
+      const res = await api.createTemplate({
+        title: safeTitle,
+        description: description.trim(),
+        category: category.trim() || 'Custom',
+        tiers,
+        items: payloadItems,
+      });
+      setPublishedTemplate({ slug: res.template.slug, title: res.template.title });
+      showToast(`Published template: ${res.template.title}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        openAuthModal(err.message);
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not publish community template.');
+      }
+    } finally {
+      setPublishingTemplate(false);
     }
   };
 
@@ -1809,17 +2012,41 @@ export function CreateRoomPage() {
       {showBulkPaste && (
         <div className="bulk-paste-box">
           <label className="field">
-            <span>One contender per line or comma-separated</span>
+            <span>Paste lines, numbered list, Markdown bullets, CSV/TSV, or JSON array</span>
             <textarea
               rows={4}
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
-              placeholder={'Mario Kart\nZelda\nSuper Smash Bros.\nMetroid'}
+              placeholder={'1. Mario Kart\n2. Zelda\n- Super Smash Bros.\n["Metroid", "Kirby"]'}
+              data-smart-import-textarea
             />
           </label>
+          {smartImportPreview && (
+            <p className="smart-import-hint" role="status" aria-live="polite" data-smart-import-hint>
+              {smartImportPreview.newItems.length > 0
+                ? `Detected ${smartImportPreview.newItems.length} new ${
+                    smartImportPreview.newItems.length === 1 ? 'contender' : 'contenders'
+                  } (${smartImportPreview.formatLabel})${
+                    smartImportPreview.dupes > 0
+                      ? ` · ${smartImportPreview.dupes} duplicate${smartImportPreview.dupes === 1 ? '' : 's'} skipped`
+                      : ''
+                  }${smartImportPreview.capped ? ' · capped at 40' : ''}`
+                : smartImportPreview.totalParsed > 0
+                  ? 'All detected items are already on this board.'
+                  : 'No contenders detected yet.'}
+            </p>
+          )}
           <div className="bulk-paste-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkImport}>
-              Import Items
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={!smartImportPreview || smartImportPreview.newItems.length === 0}
+              onClick={handleBulkImport}
+              data-smart-import-btn
+            >
+              {smartImportPreview && smartImportPreview.newItems.length > 0
+                ? `Import ${smartImportPreview.newItems.length} Items`
+                : 'Import Items'}
             </button>
             <button
               type="button"
@@ -1920,6 +2147,16 @@ export function CreateRoomPage() {
               Sign in free to host &gt;{MAX_GUEST_ROOM_INLINE_IMAGES} uploaded photos
             </button>
           )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm publish-template-btn"
+            disabled={items.length < 4 || publishingTemplate}
+            onClick={() => void handlePublishTemplate()}
+            data-publish-template-btn
+          >
+            <Globe size={14} aria-hidden="true" />
+            <span>{publishingTemplate ? 'Publishing…' : 'Publish Template'}</span>
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -2185,6 +2422,17 @@ export function CreateRoomPage() {
             <Zap size={13} aria-hidden="true" />
             <span>Quick Brawl (12)</span>
           </button>
+        </div>
+      )}
+
+      {publishedTemplate && (
+        <div className="publish-template-result" role="status" aria-live="polite" data-published-template>
+          <span>
+            Published community template <strong>{publishedTemplate.title}</strong>!
+          </span>
+          <Link to={`/tier-list/${encodeURIComponent(publishedTemplate.slug)}`}>
+            View Template →
+          </Link>
         </div>
       )}
 

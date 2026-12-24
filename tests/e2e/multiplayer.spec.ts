@@ -98,7 +98,7 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await hostPage
       .locator('.bulk-paste-box textarea')
       .fill("In-N-Out Burger\nChick-fil-A\nTaco Bell\nPopeyes\nWendy's\nSubway");
-    await hostPage.getByRole('button', { name: 'Import Items' }).click();
+    await hostPage.locator('[data-smart-import-btn]').click();
     await hostPage.locator('.builder-title-input').fill('Friday Fast Food Showdown');
 
     await hostPage.locator('.builder-top-bar').getByRole('button', { name: /Launch Room/i }).click();
@@ -173,7 +173,13 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await inspectDialog.getByRole('button', { name: 'Close item breakdown' }).click();
     await expect(inspectDialog).not.toBeVisible();
 
-    // 6. Tabbed Post-Reveal: Live Chirps & Fan Poll mutate state cleanly
+    // 6. Tabbed Post-Reveal: Host vs. Chat, Live Chirps & Fan Poll mutate state cleanly
+    await hostPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Host vs\. Chat/i }).click();
+    await expect(hostPage.locator('[data-host-vs-chat-panel]')).toBeVisible();
+    await expect(hostPage.locator('[data-hvc-compat]')).toContainText('%');
+    await expect(hostPage.locator('[data-hvc-exact]')).toContainText('/6');
+    await expect(hostPage.locator('[data-hvc-clash-grid] .hvc-clash-card').first()).toBeVisible();
+
     await guestPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Live Chirps/i }).click();
     await guestPage.locator('[data-reaction="CRIMINAL"]').click();
     await expect(guestPage.locator('[data-reaction="CRIMINAL"] .chirp-count')).toHaveText('1');
@@ -183,7 +189,7 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await firstBestBtn.click();
     await expect(firstBestBtn).toHaveClass(/is-voted/);
 
-    // 7. Share Poster modal renders 9:16 Story PNG (1080x1920) and re-renders for personal ballot mode
+    // 7. Share Poster modal renders 9:16 Story PNG (1080x1920) across Consensus, My Ballot, & Host vs. Chat modes
     await hostPage.getByRole('button', { name: /^Share PNG$/i }).click();
     const shareDialog = hostPage.locator('dialog.share-dialog');
     const posterImg = shareDialog.locator('img[src^="data:image/png"]');
@@ -199,6 +205,9 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     const consensusStorySrc = await posterImg.getAttribute('src');
     await shareDialog.getByRole('tab', { name: /My Ballot/i }).click();
     await expect.poll(() => posterImg.getAttribute('src')).not.toBe(consensusStorySrc);
+    const personalStorySrc = await posterImg.getAttribute('src');
+    await shareDialog.getByRole('tab', { name: /Host vs\. Chat/i }).click();
+    await expect.poll(() => posterImg.getAttribute('src')).not.toBe(personalStorySrc);
     await shareDialog.getByRole('button', { name: 'Close share dialog' }).click();
     await expect(shareDialog).not.toBeVisible();
 
@@ -580,7 +589,7 @@ test('Solo vs. crowd scoring, zero-ad/zero-data-sale privacy page, Escape modal 
   }
 });
 
-test('Unified 30-pack discovery on Home and /packs: visual category cards, QuickHostModal, search, and 390px zero-overflow', async ({
+test('Unified 42-pack discovery on Home and /packs: visual category cards, QuickHostModal, search, and 390px zero-overflow', async ({
   browser,
   baseURL,
 }) => {
@@ -612,7 +621,7 @@ test('Unified 30-pack discovery on Home and /packs: visual category cards, Quick
     await page.getByRole('tab', { name: 'Movies & TV' }).click();
     await expect(page.locator('#home-packs-grid')).toContainText('All-Time Movies');
     await expect(page.locator('#home-packs-grid')).toContainText('Pixar Movies Ranked');
-    await expect(page.locator('#home-packs-grid .pack-sleeve')).toHaveCount(6);
+    await expect(page.locator('#home-packs-grid .pack-sleeve')).toHaveCount(9);
     await expect(page.locator('#home-packs-grid .pack-editorial-banner').first()).toBeVisible();
 
     // QuickHostModal opens from Host Room button with Untimed + Auto-reveal smart defaults
@@ -626,12 +635,12 @@ test('Unified 30-pack discovery on Home and /packs: visual category cards, Quick
 
     // 2. /packs unified catalog: search Pixar, empty state CTA pre-fills /create title
     await page.goto(`${baseURL}/packs`);
-    await expect(page.locator('.pack-sleeve')).toHaveCount(30);
+    await expect(page.locator('.pack-sleeve')).toHaveCount(42);
 
     await page.locator('#packs-filter-search').fill('Pixar');
     await expect(page.locator('.pack-sleeve')).toHaveCount(1);
     await expect(page.locator('.pack-sleeve').first()).toContainText('Pixar Movies Ranked');
-    await expect(page.locator('.packs-count-summary')).toContainText('1 of 30');
+    await expect(page.locator('.packs-count-summary')).toContainText('1 of 42');
 
     await page.locator('#packs-filter-search').fill('Anime Openings');
     await expect(page.locator('.packs-empty-state')).toBeVisible();
@@ -755,7 +764,7 @@ test('Universal Solo Crowd Reveal: promoted pack pre-reveal PNG export, Edit Pic
     await page
       .locator('.bulk-paste-box textarea')
       .fill('Unique Item Alpha\nUnique Item Beta\nUnique Item Gamma\nUnique Item Delta');
-    await page.getByRole('button', { name: 'Import Items' }).click();
+    await page.locator('[data-smart-import-btn]').click();
     await page.keyboard.press('s');
     await page.locator('.builder-top-bar').getByRole('button', { name: /^Share PNG$/i }).click();
     await expect(shareDialog.locator('img[src^="data:image/png"]')).toBeVisible();
@@ -801,17 +810,19 @@ test('Home hero hierarchy/navigation, permanent + Custom Board links, and Indexe
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // Header & Home Packs section Custom Board links point to /create?custom=1; Footer has crisp 4-link Phase 0 nav
+    // Header & Home Packs section Custom Board links point to /create?custom=1; dynamic 42-pack copy & 5-link Footer
     await expect(page.locator('.site-header .btn-header-host')).toHaveAttribute(
       'href',
       '/create?custom=1'
     );
     await expect(page.locator('.site-header .btn-header-host')).toContainText('Custom Board');
+    await expect(page.locator('.packs-home-top')).toContainText('All 42 packs');
     await expect(
       page.locator('.packs-home-top a', { hasText: 'Custom Board' })
     ).toHaveAttribute('href', '/create?custom=1');
     await expect(page.locator('.site-footer .footer-links a')).toHaveText([
       'Packs',
+      'Templates',
       'Credits',
       'Privacy',
       'Terms',
@@ -852,7 +863,7 @@ test('Home hero hierarchy/navigation, permanent + Custom Board links, and Indexe
     await page.locator('.builder-title-input').fill('My Secret Taco Rankings');
     await page.getByRole('button', { name: 'Paste List' }).click();
     await page.locator('.bulk-paste-box textarea').fill('Al Pastor\nCarnitas\nCarne Asada\nBirria');
-    await page.getByRole('button', { name: 'Import Items' }).click();
+    await page.locator('[data-smart-import-btn]').click();
     await page.waitForTimeout(450);
 
     await page.goto(`${baseURL}/create?pack=pizza-toppings`);
@@ -1115,5 +1126,217 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
     } finally {
       await ctx.close();
     }
+  }
+});
+
+test('Milestone 3: Smart CSV importer, Publish Community Template -> /templates & /tier-list/:slug, OBS transparent overlay Showtime sync, and Discord Activity framing', async ({
+  browser,
+  baseURL,
+}) => {
+  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const obsCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const mobileCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  const hostPage = await hostCtx.newPage();
+  const obsPage = await obsCtx.newPage();
+  const guestPage = await guestCtx.newPage();
+  const mobilePage = await mobileCtx.newPage();
+
+  const pageErrors: string[] = [];
+  hostPage.on('pageerror', (err) => pageErrors.push(`HOST: ${err.message}`));
+  obsPage.on('pageerror', (err) => pageErrors.push(`OBS: ${err.message}`));
+  guestPage.on('pageerror', (err) => pageErrors.push(`GUEST: ${err.message}`));
+  mobilePage.on('pageerror', (err) => pageErrors.push(`MOBILE: ${err.message}`));
+
+  try {
+    // 1. Curated 42-pack SEO landing page (/tier-list/:slug) renders 18 editorial WebP tiles with zero duplicate nameplates
+    const curatedResp = await hostPage.goto(`${baseURL}/tier-list/shonen-anime-icons`, {
+      waitUntil: 'networkidle',
+    });
+    expect(curatedResp?.status()).toBe(200);
+    await expect(hostPage.locator('.template-hero h1')).toContainText('Shonen Anime Classics');
+    await expect(hostPage.locator('.template-preview-tile')).toHaveCount(18);
+    await expect(hostPage.locator('.template-preview-name')).toHaveCount(0);
+    const loadedImgs = await hostPage.evaluate(() =>
+      [...document.querySelectorAll<HTMLImageElement>('.template-preview-art img')].every(
+        (img) => img.complete && img.naturalWidth > 0 && img.alt.trim().length > 0
+      )
+    );
+    expect(loadedImgs).toBe(true);
+
+    // Unknown /tier-list/:badSlug returns real HTTP 404
+    const missingTplResp = await hostPage.goto(`${baseURL}/tier-list/definitely-missing-slug-xyz`);
+    expect(missingTplResp?.status()).toBe(404);
+    await expect(hostPage.getByRole('heading', { name: 'Template Not Found' })).toBeVisible();
+
+    // 2. Sign in locally on /create?custom=1, disable auto-photos for pure text template test, Smart-Import CSV, and Publish Template
+    await hostPage.goto(`${baseURL}/create?custom=1`);
+    await hostPage.locator('.header-signin-link').click();
+    await hostPage
+      .locator('dialog.auth-dialog')
+      .getByRole('button', { name: /Continue with Google/i })
+      .click();
+    await expect(hostPage.locator('dialog.auth-dialog')).not.toBeVisible();
+
+    await hostPage.locator('.builder-options-summary').click();
+    await hostPage.getByLabel('Auto-fetch photos for typed items').uncheck();
+
+    await hostPage.locator('.builder-title-input').fill('Indie & JRPG Masterpieces');
+    await hostPage.getByRole('button', { name: 'Paste List' }).click();
+    await hostPage
+      .locator('.bulk-paste-box textarea')
+      .fill(
+        'name,genre\nChrono Trigger,JRPG\nHollow Knight,Metroidvania\nHades,Roguelike\nOuter Wilds,Exploration\nChrono Trigger,Duplicate'
+      );
+    await expect(hostPage.locator('.smart-import-hint')).toContainText('CSV table');
+    await expect(hostPage.locator('.smart-import-hint')).toContainText('4');
+    await hostPage.getByRole('button', { name: /Import/i }).click();
+    await expect(hostPage.locator('.unranked-grid .item-tile')).toHaveCount(4);
+
+    await hostPage.locator('[data-publish-template-btn]').click();
+    const publishedBanner = hostPage.locator('[data-published-template]');
+    await expect(publishedBanner).toBeVisible();
+    await expect(publishedBanner).toContainText('Indie & JRPG Masterpieces');
+
+    // 3. Browse /templates (44px coarse search input on mobile) -> /tier-list/:slug (dark-jewel poster cards, Play Solo -> /solo/custom, report modal) -> launch room
+    await mobilePage.goto(`${baseURL}/templates`);
+    await assertNoHorizontalOverflow(mobilePage, 'templates-mobile');
+    const searchInputBox = (await mobilePage.locator('#templates-search').boundingBox())!;
+    expect(searchInputBox.height).toBeGreaterThanOrEqual(38);
+
+    await hostPage.goto(`${baseURL}/templates`);
+    await expect(hostPage.locator('.templates-grid')).toContainText('Indie & JRPG Masterpieces');
+    await hostPage
+      .locator('.template-card', { hasText: 'Indie & JRPG Masterpieces' })
+      .getByRole('link', { name: 'View Template' })
+      .click();
+    await hostPage.waitForURL(/\/tier-list\/indie-jrpg-masterpieces/);
+    const templateUrl = hostPage.url();
+    await expect(hostPage.locator('.template-hero h1')).toHaveText('Indie & JRPG Masterpieces');
+    await expect(hostPage.locator('.template-preview-tile.is-poster-card')).toHaveCount(4);
+    await expect(hostPage.locator('.template-preview-initials')).toHaveCount(0);
+    await expect(hostPage.locator('.template-preview-name')).toHaveCount(0);
+    await assertMinContrast(
+      hostPage,
+      '.template-preview-poster-title',
+      'template-poster-card-title'
+    );
+
+    // Community Template Play Solo launches /solo/custom preloaded with all 4 contenders
+    await hostPage.getByRole('button', { name: 'Play Solo' }).click();
+    await hostPage.waitForURL(/\/solo\/custom$/);
+    await expect(hostPage.locator('.unranked-grid .item-tile')).toHaveCount(4);
+    await hostPage.goto(templateUrl);
+
+    await guestPage.goto(templateUrl);
+    await guestPage.getByRole('button', { name: /Report template/i }).click();
+    const tplReportDialog = guestPage.locator('dialog.report-dialog');
+    await expect(tplReportDialog).toBeVisible();
+    await tplReportDialog.getByRole('button', { name: 'Submit Report' }).click();
+    await expect(guestPage.locator('.form-success')).toContainText('Report submitted');
+
+    await hostPage.getByRole('button', { name: 'Host Multiplayer Room' }).click();
+    await hostPage.waitForURL(/\/r\/[A-Z0-9]{6}$/);
+    const roomUrl = hostPage.url();
+    const roomCode = roomUrl.split('/r/')[1]!;
+
+    // 4. OBS Browser-Source Overlay (/r/:code/overlay): chrome-free, transparent bg, live lock ticker & Showtime sync
+    await obsPage.goto(`${baseURL}/r/${roomCode}/overlay`);
+    await expect(obsPage.locator('.site-header')).toHaveCount(0);
+    await expect(obsPage.locator('.site-footer')).toHaveCount(0);
+    await expect(obsPage.locator('[data-obs-overlay]')).toHaveAttribute(
+      'data-obs-bg',
+      'transparent'
+    );
+    await expect(obsPage.locator('[data-obs-overlay]')).toHaveAttribute(
+      'data-obs-phase',
+      'ranking'
+    );
+    const obsBodyBg = await obsPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(obsBodyBg).toBe('rgba(0, 0, 0, 0)');
+    await expect(obsPage.locator('[data-obs-lock-count]')).toContainText('0/1 LOCKED');
+
+    // Host ranks all 4 in S; guest ranks 1 in F and 3 in A -> verifies leave-host-out Host vs. Chat math (0/4 exact, 60% sync, 5-tier clash!)
+    await expect(hostPage.locator('.unranked-grid .item-tile').first()).toBeVisible();
+    for (const key of ['s', 's', 's', 's']) {
+      await hostPage.keyboard.press(key);
+    }
+    await hostPage.locator('[data-lock-btn]').click();
+
+    await guestPage.goto(roomUrl);
+    await guestPage.locator('input[placeholder*="Jordan"]').fill('StreamChatAlex');
+    await guestPage.getByRole('button', { name: /Enter Blind Ranking/i }).click();
+    await expect(guestPage.locator('.unranked-grid .item-tile').first()).toBeVisible();
+    for (const key of ['f', 'a', 'a', 'a']) {
+      await guestPage.keyboard.press(key);
+    }
+    await guestPage.locator('[data-lock-btn]').click();
+
+    await expect(hostPage.locator('.tier-board.is-revealed')).toBeVisible({ timeout: 10_000 });
+
+    // Verify leave-host-out Host vs. Chat math (Chat excludes Host's own S picks: 0/4 exact matches, 60% sync, 5-tier gap)
+    await hostPage.locator('.reveal-panel-tabs').getByRole('tab', { name: /Host vs\. Chat/i }).click();
+    await expect(hostPage.locator('[data-hvc-exact]')).toHaveText('0/4');
+    await expect(hostPage.locator('[data-hvc-compat]')).toHaveText('60%');
+    await expect(hostPage.locator('[data-hvc-clash-grid]')).toContainText(
+      '5 tiers higher than chat'
+    );
+
+    // Start Showtime on Host (stage 0 = all sealed), step 1 tier (stage 1 = F unsealed, S sealed), then Exit Showtime unveils drama callout
+    await hostPage.locator('[data-showtime-btn]').click();
+    await hostPage.locator('[data-showtime-pause-btn]').click();
+    await hostPage.locator('[data-showtime-next-btn]').click();
+    await expect(obsPage.locator('[data-obs-overlay]')).toHaveAttribute(
+      'data-obs-phase',
+      'revealed',
+      { timeout: 10_000 }
+    );
+    await expect(obsPage.locator('[data-obs-tier="F"]')).toHaveAttribute(
+      'data-obs-sealed',
+      'false',
+      { timeout: 8_000 }
+    );
+    await expect(obsPage.locator('[data-obs-tier="S"]')).toHaveAttribute('data-obs-sealed', 'true');
+
+    await hostPage.locator('[data-showtime-btn]').click();
+    await expect(obsPage.locator('[data-obs-tier="S"]')).toHaveAttribute(
+      'data-obs-sealed',
+      'false',
+      { timeout: 8_000 }
+    );
+    await expect(obsPage.locator('[data-obs-drama-callout]')).toBeVisible({ timeout: 8_000 });
+
+    // 5. Native Discord Activity route (/discord-activity): scoped iframe CSP, no X-Frame-Options, local token handshake
+    const discordResp = await guestPage.goto(
+      `${baseURL}/discord-activity?frame_id=frame123&instance_id=inst456&channel_id=987654321&code=local_dev_code`
+    );
+    expect(discordResp?.status()).toBe(200);
+    const discordHeaders = discordResp?.headers() ?? {};
+    expect(discordHeaders['x-frame-options']).toBeUndefined();
+    expect(discordHeaders['content-security-policy']).toContain(
+      "frame-ancestors 'self' https://discord.com https://*.discordsays.com"
+    );
+    await expect(guestPage.locator('[data-discord-activity-mode]')).toContainText(
+      'DISCORD VOICE ACTIVITY'
+    );
+    await expect(guestPage.locator('[data-discord-activity-status]')).toContainText(
+      'Signed in for Discord Voice as Discord Activity Player'
+    );
+    await expect(
+      guestPage.locator('[data-discord-activity-stage]').getByRole('link', { name: /Browse 42 Packs/i })
+    ).toBeVisible();
+    await assertMinContrast(guestPage, '.btn-primary', 'discord-activity-primary-cta');
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await hostCtx.close();
+    await obsCtx.close();
+    await guestCtx.close();
+    await mobileCtx.close();
   }
 });

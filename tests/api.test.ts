@@ -23,7 +23,7 @@ import { escapeXml } from '../backend/src/seo.js';
 import { MemoryStore } from '../backend/src/store/memoryStore.js';
 import { containsDisallowedLanguage } from '../backend/src/validation.js';
 import { DEFAULT_TIER_CONFIGS, OPTIONAL_TIER_PRESETS, PASS_TIER_KEY } from '../shared/types.js';
-import { getStarterPack } from '../shared/packs.js';
+import { getStarterPack, STARTER_PACKS } from '../shared/packs.js';
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -1615,13 +1615,13 @@ test('Public room discovery & sitemap gate strictly to starter-pack rooms (packI
   }
 });
 
-test('Unified 30-pack API, promoted pack solo crowd scoring, recordVote deduplication, OG, and sitemap', async () => {
+test('Unified 42-pack API, promoted pack solo crowd scoring, recordVote deduplication, OG, and sitemap', async () => {
   const srv = await startTestServer();
   try {
     const packsRes = await fetch(`${srv.baseUrl}/api/packs`);
     assert.equal(packsRes.status, 200);
     const packsJson = (await packsRes.json()) as { packs: any[]; suggestions: any[] };
-    assert.equal(packsJson.packs.length, 30);
+    assert.equal(packsJson.packs.length, 42);
     assert.ok(packsJson.suggestions.length >= 18);
 
     const pixarRes = await fetch(`${srv.baseUrl}/api/packs/pixar-movies`);
@@ -2681,5 +2681,297 @@ test('Blind lock-in prop bets (Psychic badge) stay confidential pre-reveal and M
     assert.equal(jordanR2.haterCount, 2);
   } finally {
     await srv.close();
+  }
+});
+
+test('Milestone 3: 42-pack zero profanity false positives, /tier-list/:slug & /solo/:slug SSR ItemList + noscript, sitemap, and real HTTP 404', async () => {
+  // Zero profanity filter false positives across all 42 packs and all 850 contender names
+  assert.equal(STARTER_PACKS.length, 42);
+  for (const pack of STARTER_PACKS) {
+    assert.equal(
+      containsDisallowedLanguage(pack.title),
+      false,
+      `Pack title "${pack.title}" tripped profanity filter`
+    );
+    assert.equal(
+      containsDisallowedLanguage(pack.tagline),
+      false,
+      `Pack tagline "${pack.tagline}" tripped profanity filter`
+    );
+    for (const item of pack.items) {
+      assert.equal(
+        containsDisallowedLanguage(item.name),
+        false,
+        `Item "${item.name}" in pack "${pack.id}" tripped profanity filter`
+      );
+    }
+  }
+
+  const srv = await startTestServer();
+  try {
+    // Curated pack landing page on /tier-list/:slug returns 200 with ItemList JSON-LD + <noscript class="ssr-seo-preview"> outside #root
+    const tlRes = await fetch(`${srv.baseUrl}/tier-list/shonen-anime-icons`);
+    assert.equal(tlRes.status, 200);
+    const tlHtml = await tlRes.text();
+    assert.match(tlHtml, /"@type":"ItemList"/);
+    assert.match(tlHtml, /Fullmetal Alchemist: Brotherhood/);
+    assert.match(tlHtml, /<noscript class="ssr-seo-preview">/);
+    assert.match(
+      tlHtml,
+      /<div id="root">[^<]*<\/div>\s*<noscript class="ssr-seo-preview">/,
+      'SEO noscript preview must stay strictly outside #root'
+    );
+
+    // /solo/:slug also emits ItemList JSON-LD + <noscript class="ssr-seo-preview">
+    const soloRes = await fetch(`${srv.baseUrl}/solo/animals-you-could-beat`);
+    assert.equal(soloRes.status, 200);
+    const soloHtml = await soloRes.text();
+    assert.match(soloHtml, /"@type":"ItemList"/);
+    assert.match(soloHtml, /Canada Goose/);
+    assert.match(soloHtml, /<noscript class="ssr-seo-preview">/);
+
+    // /solo/custom is a first-class SPA route and must return HTTP 200 (noindex)
+    const customSolo = await fetch(`${srv.baseUrl}/solo/custom`);
+    assert.equal(customSolo.status, 200);
+    const customSoloHtml = await customSolo.text();
+    assert.match(customSoloHtml, /Custom Solo Board \| Tier Brawl/);
+    assert.match(customSoloHtml, /content="noindex, nofollow"/);
+
+    // Unknown /solo/:badSlug and /tier-list/:badSlug return real HTTP 404 with no-store
+    const badSolo = await fetch(`${srv.baseUrl}/solo/totally-nonexistent-pack-xyz`);
+    assert.equal(badSolo.status, 404);
+    assert.equal(badSolo.headers.get('cache-control'), 'no-store');
+
+    const badTl = await fetch(`${srv.baseUrl}/tier-list/totally-nonexistent-template-xyz`);
+    assert.equal(badTl.status, 404);
+    assert.equal(badTl.headers.get('cache-control'), 'no-store');
+
+    // Sitemap includes /templates plus /solo/:slug and /tier-list/:slug for all 12 new Milestone 3 packs
+    const sitemapRes = await fetch(`${srv.baseUrl}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200);
+    const sitemap = await sitemapRes.text();
+    assert.match(sitemap, /\/templates</);
+    assert.match(sitemap, /\/solo\/shonen-anime-icons</);
+    assert.match(sitemap, /\/tier-list\/shonen-anime-icons</);
+    assert.match(sitemap, /\/tier-list\/animals-you-could-beat</);
+    assert.match(sitemap, /\/tier-list\/board-and-party-games</);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Milestone 3: Moderated Community Templates CRUD, SSR /tier-list/:slug, sitemap, and >=3 report auto-delist', async () => {
+  const srv = await startTestServer();
+  try {
+    const creator = await signInLocalDev(srv.baseUrl, 'google', 'TemplateCreator');
+    const reporterA = await signInLocalDev(srv.baseUrl, 'google', 'ReporterAlpha');
+    const reporterB = await signInLocalDev(srv.baseUrl, 'google', 'ReporterBravo');
+    const reporterC = await signInLocalDev(srv.baseUrl, 'discord', 'ReporterCharlie');
+
+    // Unauthenticated publish rejected with 401
+    const unauth = await fetch(`${srv.baseUrl}/api/templates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({
+        title: 'Best Indie Coffee Roasters',
+        category: 'Food & Drink',
+        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+      }),
+    });
+    assert.equal(unauth.status, 401);
+
+    // Profanity & disallowed SVG image blocked at publish time
+    const badProfanity = await fetch(`${srv.baseUrl}/api/templates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creator.token}` },
+      body: JSON.stringify({
+        title: 'Worst fuckboy excuses',
+        category: 'Group Chat Chaos',
+        items: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+      }),
+    });
+    assert.equal(badProfanity.status, 400);
+
+    const badImg = await fetch(`${srv.baseUrl}/api/templates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creator.token}` },
+      body: JSON.stringify({
+        title: 'Clean Board With Bad Image',
+        category: 'Custom',
+        items: [
+          { name: 'One', imageUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' },
+          { name: 'Two' },
+          { name: 'Three' },
+          { name: 'Four' },
+        ],
+      }),
+    });
+    assert.equal(badImg.status, 400);
+
+    // Valid publish succeeds with clean public payload (zero internal ownerUid / report hashes)
+    const pubRes = await fetch(`${srv.baseUrl}/api/templates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creator.token}` },
+      body: JSON.stringify({
+        title: 'Best Studio Anime Openings',
+        description: 'Zero skips allowed',
+        category: 'Movies & TV',
+        items: [
+          { name: 'Cruel Angel Thesis', imageUrl: TINY_PNG },
+          { name: 'Unravel' },
+          { name: 'Again' },
+          { name: 'Kick Back' },
+        ],
+      }),
+    });
+    assert.equal(pubRes.status, 201);
+    const pubText = await pubRes.text();
+    assert.equal(pubText.includes(creator.uid), false, 'ownerUid must never leak');
+    assert.equal(pubText.includes('reportedByHashes'), false);
+    const { template } = JSON.parse(pubText) as { template: any };
+    assert.match(template.slug, /^best-studio-anime-openings/);
+    assert.equal(template.creatorDisplayName, 'TemplateCreator');
+    assert.equal(template.items.length, 4);
+
+    // List, filter, get-by-slug, SSR /tier-list/:slug, and sitemap include the published template
+    const listRes = await fetch(
+      `${srv.baseUrl}/api/templates?category=${encodeURIComponent('Movies & TV')}&q=unravel`
+    );
+    assert.equal(listRes.status, 200);
+    const listJson = (await listRes.json()) as { templates: any[] };
+    assert.equal(listJson.templates.length, 1);
+    assert.equal(listJson.templates[0].slug, template.slug);
+
+    const getRes = await fetch(`${srv.baseUrl}/api/templates/${template.slug}`);
+    assert.equal(getRes.status, 200);
+
+    const ssrRes = await fetch(`${srv.baseUrl}/tier-list/${template.slug}`);
+    assert.equal(ssrRes.status, 200);
+    const ssrHtml = await ssrRes.text();
+    assert.match(ssrHtml, /Best Studio Anime Openings/);
+    assert.match(ssrHtml, /"@type":"ItemList"/);
+    assert.match(ssrHtml, /Cruel Angel Thesis/);
+    assert.match(ssrHtml, /<noscript class="ssr-seo-preview">/);
+
+    const sitemapBefore = await (await fetch(`${srv.baseUrl}/sitemap.xml`)).text();
+    assert.equal(sitemapBefore.includes(`/tier-list/${template.slug}`), true);
+
+    // Report deduplication & auto-delist at >=3 unique reporters
+    const rep1 = await fetch(`${srv.baseUrl}/api/templates/${template.slug}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reporterA.token}` },
+      body: JSON.stringify({ reason: 'Spam test' }),
+    });
+    assert.equal(rep1.status, 200);
+    assert.deepEqual(await rep1.json(), { reported: true, reportCount: 1, delisted: false });
+
+    const rep1Dup = await fetch(`${srv.baseUrl}/api/templates/${template.slug}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reporterA.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(rep1Dup.status, 200);
+    assert.deepEqual(await rep1Dup.json(), { reported: false, reportCount: 1, delisted: false });
+
+    const rep2 = await fetch(`${srv.baseUrl}/api/templates/${template.slug}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reporterB.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.deepEqual(await rep2.json(), { reported: true, reportCount: 2, delisted: false });
+
+    const rep3 = await fetch(`${srv.baseUrl}/api/templates/${template.slug}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reporterC.token}` },
+      body: JSON.stringify({}),
+    });
+    assert.deepEqual(await rep3.json(), { reported: true, reportCount: 3, delisted: true });
+
+    // Once delisted: API returns 404, SSR /tier-list/:slug returns real HTTP 404, sitemap drops it
+    assert.equal((await fetch(`${srv.baseUrl}/api/templates/${template.slug}`)).status, 404);
+    assert.equal((await fetch(`${srv.baseUrl}/tier-list/${template.slug}`)).status, 404);
+    const sitemapAfter = await (await fetch(`${srv.baseUrl}/sitemap.xml`)).text();
+    assert.equal(sitemapAfter.includes(`/tier-list/${template.slug}`), false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Milestone 3: Discord Activity strict iframe CSP scoping & /api/auth/discord/activity-token (local + prod unconfigured)', async () => {
+  const srv = await startTestServer();
+  try {
+    // /discord-activity allows Discord framing ONLY and omits X-Frame-Options
+    const actRes = await fetch(`${srv.baseUrl}/discord-activity`);
+    assert.equal(actRes.status, 200);
+    assert.equal(actRes.headers.get('x-frame-options'), null);
+    assert.match(
+      actRes.headers.get('content-security-policy') ?? '',
+      /frame-ancestors 'self' https:\/\/discord\.com https:\/\/\*\.discordsays\.com/
+    );
+    assert.equal(actRes.headers.get('cache-control'), 'private, no-cache');
+
+    // ALL other routes strictly keep X-Frame-Options: DENY & frame-ancestors 'none'
+    for (const nonActivityPath of ['/', '/packs', '/templates', '/r/ABC234/overlay', '/api/health']) {
+      const r = await fetch(`${srv.baseUrl}${nonActivityPath}`);
+      assert.equal(
+        r.headers.get('x-frame-options'),
+        'DENY',
+        `${nonActivityPath} must retain X-Frame-Options: DENY`
+      );
+      assert.match(
+        r.headers.get('content-security-policy') ?? '',
+        /frame-ancestors 'none'/,
+        `${nonActivityPath} must retain frame-ancestors 'none'`
+      );
+    }
+
+    // Local-dev activity-token exchange returns usable local customToken
+    const exRes = await fetch(`${srv.baseUrl}/api/auth/discord/activity-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TIERBRAWL' },
+      body: JSON.stringify({ code: 'discord-activity-oauth-code-12345' }),
+    });
+    assert.equal(exRes.status, 200);
+    const exJson = (await exRes.json()) as {
+      customToken?: string;
+      displayName?: string;
+      mode: string;
+    };
+    assert.equal(exJson.mode, 'local');
+    assert.ok(exJson.customToken && exJson.customToken.length > 10);
+    assert.ok(exJson.displayName && exJson.displayName.length > 0);
+
+    const meRes = await fetch(`${srv.baseUrl}/api/me`, {
+      headers: { Authorization: `Bearer ${exJson.customToken}` },
+    });
+    assert.equal(meRes.status, 200);
+    const meJson = (await meRes.json()) as { user: { uid: string; displayName: string } | null };
+    assert.ok(meJson.user?.uid.startsWith('local-discord-'));
+    assert.equal(meJson.user?.displayName, exJson.displayName);
+  } finally {
+    await srv.close();
+  }
+
+  // Production server without Discord OAuth credentials fails gracefully with 503
+  const prodSrv = await startTestServer({
+    isProd: true,
+    authMode: 'firebase',
+    discord: null,
+  });
+  try {
+    const unconfRes = await fetch(`${prodSrv.baseUrl}/api/auth/discord/activity-token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'TIERBRAWL',
+        Host: 'tierbrawl.com',
+      },
+      body: JSON.stringify({ code: 'prod-code-12345' }),
+    });
+    assert.equal(unconfRes.status, 503);
+    const unconfJson = (await unconfRes.json()) as { error: { code: string } };
+    assert.equal(unconfJson.error.code, 'DISCORD_ACTIVITY_UNCONFIGURED');
+  } finally {
+    await prodSrv.close();
   }
 });

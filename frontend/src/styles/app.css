@@ -846,6 +846,7 @@
   .text-link-btn {
     display: inline-flex;
     align-items: center;
+    gap: 0.3rem;
     min-block-size: 24px;
     background: none;
     border: 0;
@@ -1729,6 +1730,34 @@
     text-align: center;
     gap: 0.85rem;
     padding-block: 3.5rem 4rem;
+  }
+
+  .discord-activity-stage {
+    max-inline-size: 620px;
+    margin: 2rem auto;
+    padding: 1.75rem 1.5rem;
+    background: var(--bg-surface);
+    border: 2px solid var(--border-ink);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.9rem;
+  }
+
+  .discord-activity-stage h1 {
+    font-size: clamp(1.9rem, 1.35rem + 1.8vw, 2.5rem);
+    color: var(--ink-primary);
+  }
+
+  .discord-activity-stage p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    max-inline-size: 48ch;
   }
 
 

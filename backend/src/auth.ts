@@ -670,3 +670,133 @@ export async function completeDiscordOAuth(
     clearedSession,
   };
 }
+
+export async function exchangeDiscordActivityCode(
+  code: string,
+  config: AppConfig,
+  localAuthSecret: string | null
+): Promise<{
+  accessToken: string;
+  customToken: string;
+  displayName: string;
+  uid: string;
+  email: string | null;
+  mode: 'discord' | 'local';
+}> {
+  if (config.discord && config.authMode === 'firebase') {
+    const tokenRes = await fetchDiscordWithTimeout('https://discord.com/api/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: config.discord.clientId,
+        client_secret: config.discord.clientSecret,
+        grant_type: 'authorization_code',
+        code,
+      }),
+    });
+    if (!tokenRes.ok) {
+      throw new HttpError(
+        502,
+        'DISCORD_TOKEN_ERROR',
+        'Failed to exchange Discord Activity authorization code.'
+      );
+    }
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      throw new HttpError(502, 'DISCORD_TOKEN_ERROR', 'Discord did not return an access token.');
+    }
+
+    const meRes = await fetchDiscordWithTimeout('https://discord.com/api/users/@me', {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    });
+    if (!meRes.ok) {
+      throw new HttpError(502, 'DISCORD_PROFILE_ERROR', 'Failed to load Discord Activity profile.');
+    }
+    const me = (await meRes.json()) as {
+      id?: string;
+      username?: string;
+      global_name?: string;
+      email?: string;
+      verified?: boolean;
+    };
+    if (typeof me.id !== 'string' || !DISCORD_ID_RE.test(me.id)) {
+      throw new HttpError(502, 'DISCORD_PROFILE_ERROR', 'Discord profile missing valid user ID.');
+    }
+
+    const uid = `discord:${me.id}`;
+    const displayName = (me.global_name || me.username || 'Discord Player').trim().slice(0, 32);
+    const verifiedEmail =
+      me.verified === true && typeof me.email === 'string' && me.email.includes('@')
+        ? me.email.trim().toLowerCase()
+        : null;
+
+    const adminAuth = getAdminAuth(config.gcpProjectId);
+    let exists = false;
+    try {
+      await adminAuth.getUser(uid);
+      exists = true;
+    } catch {
+      exists = false;
+    }
+
+    if (exists) {
+      try {
+        await adminAuth.updateUser(uid, {
+          displayName,
+          ...(verifiedEmail ? { email: verifiedEmail, emailVerified: true } : {}),
+        });
+      } catch {
+        await adminAuth.updateUser(uid, { displayName });
+      }
+    } else {
+      try {
+        await adminAuth.createUser({
+          uid,
+          displayName,
+          ...(verifiedEmail ? { email: verifiedEmail, emailVerified: true } : {}),
+        });
+      } catch {
+        await adminAuth.createUser({ uid, displayName });
+      }
+    }
+
+    const customToken = await adminAuth.createCustomToken(uid, {
+      provider: 'discord',
+      discordId: me.id,
+      activity: true,
+    });
+
+    return {
+      accessToken: tokenJson.access_token,
+      customToken,
+      displayName,
+      uid,
+      email: verifiedEmail,
+      mode: 'discord',
+    };
+  }
+
+  if (localAuthSecret) {
+    const uid = 'local-discord-activity';
+    const displayName = 'Discord Activity Player';
+    const email = 'activity.discord@tierbrawl.local';
+    const customToken = signLocalDevToken(
+      { uid, displayName, email, providerIds: ['discord'] },
+      localAuthSecret
+    );
+    return {
+      accessToken: 'local-discord-activity-token',
+      customToken,
+      displayName,
+      uid,
+      email,
+      mode: 'local',
+    };
+  }
+
+  throw new HttpError(
+    503,
+    'DISCORD_ACTIVITY_UNCONFIGURED',
+    'Discord Activity OAuth is not configured on this server yet.'
+  );
+}

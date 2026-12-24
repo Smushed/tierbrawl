@@ -17,6 +17,7 @@ import {
   Shield,
   Sparkles,
   Timer,
+  Tv,
   Unlock,
   X,
   Zap,
@@ -205,6 +206,7 @@ export function RoomPage() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [actionBusy, setActionBusy] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [copiedOverlay, setCopiedOverlay] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [revealConfirmOpen, setRevealConfirmOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -230,6 +232,10 @@ export function RoomPage() {
 
   const inviteUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/r/${upperCode}` : `/r/${upperCode}`;
+  const overlayUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/r/${upperCode}/overlay`
+      : `/r/${upperCode}/overlay`;
   const [qrData, setQrData] = useState<{ size: number; pathD: string } | null>(null);
 
   useEffect(() => {
@@ -1434,6 +1440,33 @@ export function RoomPage() {
                   <QrCode size={14} aria-hidden="true" />
                   <span className="room-overflow-label">Show QR Code</span>
                 </button>
+                {room.viewer.isHost && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="room-overflow-item"
+                    onClick={() => {
+                      void copyTextToClipboard(overlayUrl).then((ok) => {
+                        if (ok) {
+                          setCopiedOverlay(true);
+                          window.setTimeout(() => setCopiedOverlay(false), 2200);
+                          announceRoom('OBS Overlay URL copied to clipboard.');
+                        }
+                      });
+                      setOverflowOpen(false);
+                    }}
+                    data-copy-obs-url-btn
+                  >
+                    {copiedOverlay ? (
+                      <Check size={14} aria-hidden="true" />
+                    ) : (
+                      <Tv size={14} aria-hidden="true" />
+                    )}
+                    <span className="room-overflow-label">
+                      {copiedOverlay ? 'OBS URL Copied' : 'Copy OBS Overlay URL'}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>

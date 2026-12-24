@@ -186,6 +186,10 @@ export function PacksPage() {
               <span>{mode === 'host' ? 'Random Room' : 'Play Random'}</span>
             </button>
 
+            <Link to="/templates" className="btn btn-ghost btn-sm">
+              <span>Community Templates</span>
+            </Link>
+
             <Link to="/create?custom=1" className="btn btn-secondary btn-sm">
               <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
               <span>Custom Board</span>

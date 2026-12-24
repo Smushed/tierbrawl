@@ -252,6 +252,81 @@ export const reportRoomSchema = z.object({
   reason: cleanString(0, 200).optional(),
 });
 
+export const reportTemplateSchema = z.object({
+  reason: cleanString(0, 200).optional(),
+});
+
+export const createTemplateSchema = z
+  .object({
+    title: cleanString(3, 90, 'Template title must be at least 3 characters'),
+    description: cleanString(0, 240).optional().default(''),
+    category: cleanString(1, 40).optional().default('Custom'),
+    tiers: z
+      .array(tierConfigSchema)
+      .min(3, 'Include at least 3 tiers')
+      .max(8, 'Maximum 8 tiers allowed')
+      .optional(),
+    items: z
+      .array(tierItemInputSchema)
+      .min(4, 'Add at least 4 contenders to publish a template')
+      .max(40, 'Maximum 40 contenders per template'),
+  })
+  .superRefine((data, ctx) => {
+    if (containsDisallowedLanguage(data.title)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Template titles cannot contain slurs or explicit profanity.',
+        path: ['title'],
+      });
+    }
+    if (data.description && containsDisallowedLanguage(data.description)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Template descriptions cannot contain slurs or explicit profanity.',
+        path: ['description'],
+      });
+    }
+    for (let i = 0; i < data.items.length; i += 1) {
+      const item = data.items[i]!;
+      if (
+        containsDisallowedLanguage(item.name) ||
+        (item.subtitle && containsDisallowedLanguage(item.subtitle))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Contender names cannot contain slurs or explicit profanity.',
+          path: ['items', i, 'name'],
+        });
+        break;
+      }
+    }
+    if (data.tiers) {
+      const seen = new Set<TierKey>();
+      for (const tier of data.tiers) {
+        if (seen.has(tier.key)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Duplicate tier key "${tier.key}"`,
+            path: ['tiers'],
+          });
+        }
+        seen.add(tier.key);
+      }
+    }
+    const imgCheck = validateRoomImageBudget(data.items);
+    if (!imgCheck.ok) {
+      ctx.addIssue({
+        code: 'custom',
+        message: imgCheck.reason ?? 'Invalid image URL or image budget exceeded.',
+        path: ['items'],
+      });
+    }
+  });
+
+export const discordActivityTokenSchema = z.object({
+  code: cleanString(1, 256, 'Authorization code is required'),
+});
+
 export const reactionChirpSchema = z.object({
   kind: z.enum(REACTION_KINDS),
   authorName: cleanString(1, 32)

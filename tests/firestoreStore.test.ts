@@ -63,6 +63,21 @@ function createFakeFirestore() {
   const makeDocRef = (colName: string, id: string) => ({
     __col: colName,
     __id: id,
+    collection(subColName: string) {
+      const subPath = `${colName}/${id}/${subColName}`;
+      return {
+        doc: (subId: string) => makeDocRef(subPath, subId),
+        async get() {
+          readLog.push(`subcol:${subPath}`);
+          const docs = Array.from(getCol(subPath).entries()).map(([subId, raw]) => ({
+            id: subId,
+            exists: true,
+            data: () => applyMerge(undefined, raw),
+          }));
+          return { empty: docs.length === 0, docs };
+        },
+      };
+    },
     async create(data: Record<string, unknown>) {
       const col = getCol(colName);
       if (col.has(id)) {
@@ -166,6 +181,12 @@ function createFakeFirestore() {
           ops.push(() => {
             const col = getCol(ref.__col);
             col.set(ref.__id, opts?.merge ? applyMerge(col.get(ref.__id), data) : applyMerge(undefined, data));
+          });
+          return this;
+        },
+        delete(ref: ReturnType<typeof makeDocRef>) {
+          ops.push(() => {
+            getCol(ref.__col).delete(ref.__id);
           });
           return this;
         },
@@ -546,4 +567,171 @@ test('FirestoreStore 1-doc meta/pack_stats_summary reduces discovery to 1 read, 
   });
   const afterDelist = await store3.listPublicRevealedRooms(10);
   assert.deepEqual(afterDelist, []);
+});
+
+test('FirestoreStore auto-shards ballots at >=25 participants, transparently hydrates, cleans shards on kick/delete, and protects listUserRooms cache', async () => {
+  const { db, collections } = createFakeFirestore();
+  const store = new FirestoreStore('tierbrawl-test', db);
+  const now = Date.now();
+
+  const makeParticipant = (idx: number, tier: 'S' | 'A' | 'B' | 'C' | 'D' | 'F') => ({
+    id: `p-${idx}`,
+    displayName: `Player ${idx}`,
+    uid: idx === 1 ? 'host-shard-uid' : null,
+    guestId: idx === 1 ? null : `guest-${idx}`,
+    isHost: idx === 1,
+    joinedAt: now + idx,
+    lockedIn: true,
+    lockedAt: now + idx,
+    placements: { 'item-1': tier },
+    placementOrder: ['item-1'],
+    updatedAt: now + idx,
+  });
+
+  // 24 participants stays inline (below BALLOT_SHARD_THRESHOLD of 25)
+  const room24 = makeRoomDoc({
+    code: 'SHRD25',
+    ownerUid: 'host-shard-uid',
+    ownerGuestId: null,
+    expiresAt: null,
+    memberUids: ['host-shard-uid'],
+    auditUids: ['host-shard-uid'],
+    participants: Array.from({ length: 24 }, (_, i) => makeParticipant(i + 1, 'A')),
+  });
+  await store.createRoom(room24);
+  const raw24 = collections.get('rooms')?.get('SHRD25') as unknown as RoomDocument;
+  assert.equal(Boolean(raw24.shardedBallots), false);
+  assert.deepEqual(raw24.participants[0]?.placements, { 'item-1': 'A' });
+  assert.equal(collections.get('rooms/SHRD25/ballots')?.size ?? 0, 0);
+
+  // Adding participant #25 auto-enables ballot sharding and moves all ballots to rooms/SHRD25/ballots/{pid}
+  await store.mutateRoom('SHRD25', (r) => {
+    r.participants.push(makeParticipant(25, 'S'));
+    r.version += 1;
+    return { room: r, result: undefined };
+  });
+
+  const rawSharded = collections.get('rooms')?.get('SHRD25') as unknown as RoomDocument;
+  assert.equal(rawSharded.shardedBallots, true);
+  assert.ok(
+    rawSharded.participants.every(
+      (p) => Object.keys(p.placements).length === 0 && p.placementOrder === undefined
+    ),
+    'Parent room doc must strip inline placements/placementOrder once sharded'
+  );
+  const shardsCol = collections.get('rooms/SHRD25/ballots');
+  assert.equal(shardsCol?.size, 25);
+  assert.deepEqual((shardsCol?.get('p-25') as any)?.placements, { 'item-1': 'S' });
+  assert.deepEqual((shardsCol?.get('p-25') as any)?.placementOrder, ['item-1']);
+
+  // Cold-start store listing user rooms must NOT poison roomCache with stripped parent doc
+  const coldStore = new FirestoreStore('tierbrawl-test', db);
+  const listed = await coldStore.listUserRooms('host-shard-uid');
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0]?.code, 'SHRD25');
+
+  const hydrated = await coldStore.getRoom('SHRD25');
+  assert.ok(hydrated);
+  assert.equal(hydrated.participants.length, 25);
+  assert.deepEqual(hydrated.participants.find((p) => p.id === 'p-1')?.placements, { 'item-1': 'A' });
+  assert.deepEqual(hydrated.participants.find((p) => p.id === 'p-25')?.placements, { 'item-1': 'S' });
+  assert.deepEqual(hydrated.participants.find((p) => p.id === 'p-25')?.placementOrder, ['item-1']);
+
+  // Mutating 1 participant ballot updates its shard and kicking participant #25 deletes its shard
+  await coldStore.mutateRoom('SHRD25', (r) => {
+    const p1 = r.participants.find((p) => p.id === 'p-1')!;
+    p1.placements = { 'item-1': 'F' };
+    r.participants = r.participants.filter((p) => p.id !== 'p-25');
+    r.version += 1;
+    return { room: r, result: undefined };
+  });
+  assert.equal(collections.get('rooms/SHRD25/ballots')?.has('p-25'), false);
+  assert.equal(collections.get('rooms/SHRD25/ballots')?.size, 24);
+  assert.deepEqual((collections.get('rooms/SHRD25/ballots')?.get('p-1') as any)?.placements, {
+    'item-1': 'F',
+  });
+
+  // Deleting sharded room cleans up parent doc AND all 24 remaining ballot shards
+  const deleted = await coldStore.deleteRoom('SHRD25', 'host-shard-uid');
+  assert.equal(deleted, true);
+  assert.equal(collections.get('rooms')?.has('SHRD25'), false);
+  assert.equal(collections.get('rooms/SHRD25/ballots')?.size, 0);
+});
+
+test('FirestoreStore Community Templates CRUD, report auto-delist, and account deletion scrubbing', async () => {
+  const { db } = createFakeFirestore();
+  const store = new FirestoreStore('tierbrawl-test', db);
+  const now = Date.now();
+
+  await store.createTemplate({
+    slug: 'best-coffee-shops',
+    title: 'Best Coffee Shops',
+    description: 'Neighborhood espresso showdown',
+    category: 'Food & Drink',
+    creatorDisplayName: 'BaristaHost',
+    ownerUid: 'tpl-owner-1',
+    tiers: structuredClone(DEFAULT_TIER_CONFIGS),
+    items: [
+      { id: 'c1', name: 'Blue Bottle' },
+      { id: 'c2', name: 'Philz' },
+      { id: 'c3', name: 'Verve' },
+      { id: 'c4', name: 'Stumptown' },
+    ],
+    createdAt: now,
+    updatedAt: now,
+    reportCount: 0,
+    reportedByHashes: [],
+    delisted: false,
+  });
+
+  await store.createTemplate({
+    slug: 'best-retro-consoles',
+    title: 'Best Retro Consoles',
+    description: 'Classic cartridges only',
+    category: 'Gaming & Music',
+    creatorDisplayName: 'BaristaHost',
+    ownerUid: 'tpl-owner-1',
+    tiers: structuredClone(DEFAULT_TIER_CONFIGS),
+    items: [
+      { id: 'g1', name: 'SNES' },
+      { id: 'g2', name: 'N64' },
+      { id: 'g3', name: 'GameCube' },
+      { id: 'g4', name: 'PS2' },
+    ],
+    createdAt: now + 10,
+    updatedAt: now + 10,
+    reportCount: 0,
+    reportedByHashes: [],
+    delisted: false,
+  });
+
+  const listedFood = await store.listTemplates({ category: 'Food & Drink', q: 'espresso' });
+  assert.equal(listedFood.length, 1);
+  assert.equal(listedFood[0]?.slug, 'best-coffee-shops');
+  assert.equal('ownerUid' in (listedFood[0] as unknown as Record<string, unknown>), false);
+  assert.equal('reportedByHashes' in (listedFood[0] as unknown as Record<string, unknown>), false);
+
+  // Deduplicated reports auto-delist at >=3 distinct reporters
+  const r1 = await store.reportTemplate('best-coffee-shops', 'hash-a');
+  assert.deepEqual(r1, { reported: true, reportCount: 1, delisted: false });
+  const r1Dup = await store.reportTemplate('best-coffee-shops', 'hash-a');
+  assert.deepEqual(r1Dup, { reported: false, reportCount: 1, delisted: false });
+  const r2 = await store.reportTemplate('best-coffee-shops', 'hash-b');
+  assert.deepEqual(r2, { reported: true, reportCount: 2, delisted: false });
+  const r3 = await store.reportTemplate('best-coffee-shops', 'hash-c');
+  assert.deepEqual(r3, { reported: true, reportCount: 3, delisted: true });
+
+  assert.equal(await store.getTemplateBySlug('best-coffee-shops'), null);
+  const afterDelist = await store.listTemplates();
+  assert.deepEqual(
+    afterDelist.map((t) => t.slug),
+    ['best-retro-consoles']
+  );
+
+  // Account deletion scrubs creatorDisplayName & ownerUid on surviving templates
+  await store.deleteAndAnonymizeAccount('tpl-owner-1', null);
+  const scrubbed = await store.getTemplateBySlug('best-retro-consoles');
+  assert.ok(scrubbed);
+  assert.equal(scrubbed.creatorDisplayName, 'Deleted User');
+  assert.equal(scrubbed.ownerUid, 'deleted');
 });

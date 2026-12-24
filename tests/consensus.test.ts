@@ -194,8 +194,8 @@ test('computeSoloVsCrowd blends seed + live crowd stats and detects wildest defi
   assert.equal(comp.wildestTake?.crowdTier, 'S');
 });
 
-test('Unified 30-pack catalog integrity, original IDs, art manifest coverage, and Daily Spotlight', () => {
-  assert.equal(STARTER_PACKS.length, 30);
+test('Unified 42-pack catalog integrity, original IDs, Milestone 3 editorial packs, art manifest coverage, and Daily Spotlight', () => {
+  assert.equal(STARTER_PACKS.length, 42);
   assert.equal(SUGGESTION_CATEGORIES.length, 6);
   assert.ok(SUGGESTION_CATEGORIES.includes('Tech & Work'));
   assert.equal(GROUP_SUGGESTIONS.length, 18);
@@ -216,6 +216,27 @@ test('Unified 30-pack catalog integrity, original IDs, art manifest coverage, an
   ];
   for (const id of original12Ids) {
     assert.ok(getStarterPack(id), `Original pack ${id} must remain intact`);
+  }
+
+  const milestone3PackIds = [
+    'shonen-anime-icons',
+    'studio-ghibli-films',
+    'horror-movie-icons',
+    'multiplayer-gaming-icons',
+    'boss-fights-rpg-legends',
+    'indie-game-hall-of-fame',
+    'world-football-icons',
+    'f1-motorsport-legends',
+    'animals-you-could-beat',
+    'superpowers-ranked',
+    'dating-red-flags',
+    'board-and-party-games',
+  ];
+  for (const id of milestone3PackIds) {
+    const pack = getStarterPack(id);
+    assert.ok(pack, `Milestone 3 pack ${id} must exist`);
+    assert.equal(pack.artStyle, 'editorial', `Milestone 3 pack ${id} must use uniform editorial art`);
+    assert.equal(pack.items.length, 18, `Milestone 3 pack ${id} must have 18 curated contenders`);
   }
   const ff = getStarterPack('fast-food-chains')!;
   assert.equal(ff.items[0]?.id, 'fast-food-chains-in-n-out-burger-1');

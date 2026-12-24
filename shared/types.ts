@@ -189,6 +189,8 @@ export interface RoomDocument {
   reportCount?: number;
   reportedByHashes?: string[];
   delisted?: boolean;
+  /** Internal flag indicating participant ballots are stored in rooms/{code}/ballots/{participantId}. */
+  shardedBallots?: boolean;
   ownerUid: string | null;
   ownerGuestId?: string | null;
   expiresAt?: number | null;
@@ -551,6 +553,55 @@ export interface ReportRoomResponse {
   reported: boolean;
   reportCount: number;
   delisted: boolean;
+}
+
+export interface CommunityTemplate {
+  slug: string;
+  title: string;
+  description: string;
+  category: string;
+  creatorDisplayName: string;
+  tiers: TierConfig[];
+  items: TierItem[];
+  roomsLaunched: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateTemplateRequest {
+  title: string;
+  description?: string;
+  category?: string;
+  tiers?: TierConfig[];
+  items: Array<{
+    id?: string;
+    name: string;
+    subtitle?: string;
+    imageUrl?: string;
+    imageFit?: ImageFitMode;
+    hideLabel?: boolean;
+  }>;
+}
+
+export interface CommunityTemplateListResponse {
+  templates: CommunityTemplate[];
+}
+
+export interface ReportTemplateResponse {
+  reported: boolean;
+  reportCount: number;
+  delisted: boolean;
+}
+
+export interface DiscordActivityTokenRequest {
+  code: string;
+}
+
+export interface DiscordActivityTokenResponse {
+  accessToken?: string;
+  customToken?: string;
+  displayName?: string;
+  mode: 'discord' | 'local';
 }
 
 export interface ResolveImageMeta {

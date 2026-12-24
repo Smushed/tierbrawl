@@ -12,13 +12,15 @@ import {
   Shuffle,
   SkipForward,
   Sparkles,
+  Swords,
   Trophy,
+  Tv,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
-import { computeTierWeights } from '../../../shared/consensus';
+import { computeTierWeights, scoreToTier } from '../../../shared/consensus';
 import { STARTER_PACKS } from '../../../shared/packs';
 import { SUGGESTION_CATEGORIES } from '../../../shared/suggestions';
 import {
@@ -76,7 +78,7 @@ interface ChirpBurstItem {
   offsetPct: number;
 }
 
-type RevealPanelKey = 'verdict' | 'chirps' | 'poll' | 'matrix';
+type RevealPanelKey = 'verdict' | 'hostVsChat' | 'chirps' | 'poll' | 'matrix';
 
 const REACTION_META: Record<ReactionKind, { label: string; tone: string }> = {
   VALID: { label: 'VALID', tone: 'tone-valid' },
@@ -105,6 +107,7 @@ export function ConsensusReveal({
   const [inspectTargetParticipantId, setInspectTargetParticipantId] = useState<string | null>(null);
   const [inspectChirpSent, setInspectChirpSent] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedOverlay, setCopiedOverlay] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [nextRoundOpen, setNextRoundOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -444,6 +447,15 @@ export function ConsensusReveal({
     }
   };
 
+  const handleCopyOverlayUrl = async () => {
+    const overlayUrl = `${window.location.origin}/r/${room.code}/overlay`;
+    const ok = await copyTextToClipboard(overlayUrl);
+    if (ok) {
+      setCopiedOverlay(true);
+      window.setTimeout(() => setCopiedOverlay(false), 2200);
+    }
+  };
+
   const triggerReaction = async (
     kind: ReactionKind,
     targetItemId?: string | null,
@@ -517,6 +529,77 @@ export function ConsensusReveal({
       p.placements &&
       Object.values(p.placements).some((val) => Boolean(val) && val !== PASS_TIER_KEY)
   );
+  const hostParticipant = room.participants.find((p) => p.isHost) ?? null;
+  const hostVsChat = (() => {
+    if (!hostParticipant?.placements) return null;
+    const hasNonHostBallot = activeParticipants.some((p) => p.id !== hostParticipant.id);
+    if (!hasNonHostBallot) return null;
+    const rows: Array<{
+      item: (typeof room.items)[number];
+      hostTier: TierKey;
+      chatTier: TierKey;
+      hostIdx: number;
+      chatIdx: number;
+      tierGap: number;
+      weightGap: number;
+      signedDiff: number;
+      chatMean: number;
+      chatVoteCount: number;
+      stdDev: number;
+    }> = [];
+    for (const item of room.items) {
+      const hostVal = hostParticipant.placements[item.id];
+      if (!hostVal || hostVal === PASS_TIER_KEY) continue;
+      const consItem = consensus.itemsById[item.id];
+      if (!consItem) continue;
+      const chatVotes = consItem.votes.filter((v) => v.participantId !== hostParticipant.id);
+      if (chatVotes.length === 0) continue;
+      const chatMean = chatVotes.reduce((sum, v) => sum + v.score, 0) / chatVotes.length;
+      const chatTier = scoreToTier(chatMean, room.tiers);
+      const hostIdx = tierIndexByKey.get(hostVal);
+      const chatIdx = tierIndexByKey.get(chatTier);
+      if (hostIdx === undefined || chatIdx === undefined) continue;
+      rows.push({
+        item,
+        hostTier: hostVal,
+        chatTier,
+        hostIdx,
+        chatIdx,
+        tierGap: Math.abs(hostIdx - chatIdx),
+        weightGap: Math.abs(tierWeights[hostVal] - chatMean),
+        signedDiff: chatIdx - hostIdx,
+        chatMean,
+        chatVoteCount: chatVotes.length,
+        stdDev: consItem.stdDev,
+      });
+    }
+    if (rows.length === 0) return null;
+    const exactMatches = rows.filter((r) => r.tierGap === 0).length;
+    const totalGap = rows.reduce((sum, r) => sum + r.tierGap, 0);
+    const maxGap = Math.max(1, room.tiers.length - 1);
+    const compatibilityPct = Math.max(
+      0,
+      Math.min(100, Math.round((1 - totalGap / (rows.length * maxGap)) * 100))
+    );
+    const sortedRows = [...rows].sort(
+      (a, b) =>
+        b.tierGap - a.tierGap ||
+        b.weightGap - a.weightGap ||
+        b.stdDev - a.stdDev ||
+        a.hostIdx - b.hostIdx
+    );
+    const clashes = sortedRows.filter((r) => r.tierGap >= 1).slice(0, 3);
+    return {
+      hostName: hostParticipant.displayName,
+      compatibilityPct,
+      exactMatches,
+      totalCompared: rows.length,
+      biggestGap: sortedRows[0]?.tierGap ?? 0,
+      clashes: clashes.length > 0 ? clashes : sortedRows.slice(0, 3),
+      rows: sortedRows,
+    };
+  })();
+
   const wildestAward =
     consensus.superlatives.find((a) => a.id === 'wildestHotTake') ??
     consensus.superlatives[0] ??
@@ -548,10 +631,13 @@ export function ConsensusReveal({
 
   const panelTabs: Array<{ id: RevealPanelKey; label: string }> = [
     { id: 'verdict', label: 'The Verdict' },
+    ...(hostVsChat ? [{ id: 'hostVsChat' as const, label: 'Host vs. Chat' }] : []),
     { id: 'chirps', label: `Live Chirps (${room.reactions.length})` },
     { id: 'poll', label: 'Fan Poll' },
     { id: 'matrix', label: 'Ballot Matrix' },
   ];
+  const effectiveActivePanel: RevealPanelKey =
+    activePanel === 'hostVsChat' && !hostVsChat ? 'verdict' : activePanel;
 
   const handlePanelTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -742,6 +828,21 @@ export function ConsensusReveal({
                   >
                     {copiedLink ? 'Room Link Copied' : 'Copy Room Link'}
                   </button>
+                  {room.viewer.isHost && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reveal-overflow-item"
+                      onClick={() => {
+                        void handleCopyOverlayUrl();
+                        setOverflowOpen(false);
+                      }}
+                      data-copy-obs-url-btn
+                    >
+                      <Tv size={14} aria-hidden="true" />{' '}
+                      {copiedOverlay ? 'OBS URL Copied' : 'Copy OBS Overlay URL'}
+                    </button>
+                  )}
                   {onReportRoom && (
                     <button
                       type="button"
@@ -762,9 +863,9 @@ export function ConsensusReveal({
               )}
             </div>
 
-            {copiedLink && (
+            {(copiedLink || copiedOverlay) && (
               <span className="reveal-copied-note" role="status" aria-live="polite">
-                Link copied
+                {copiedOverlay ? 'OBS URL copied' : 'Link copied'}
               </span>
             )}
           </div>
@@ -1179,7 +1280,7 @@ export function ConsensusReveal({
       <section className="reveal-panels-section" aria-label="Post-reveal breakdown">
         <div className="reveal-panel-tabs" role="tablist" aria-label="Post-reveal breakdown">
           {panelTabs.map((tab, idx) => {
-            const isSelected = activePanel === tab.id;
+            const isSelected = effectiveActivePanel === tab.id;
             return (
               <button
                 key={tab.id}
@@ -1192,6 +1293,7 @@ export function ConsensusReveal({
                 aria-selected={isSelected}
                 tabIndex={isSelected ? 0 : -1}
                 className={`reveal-panel-tab ${isSelected ? 'is-active' : ''}`}
+                data-panel-tab={tab.id}
                 onClick={(event) => {
                   setActivePanel(tab.id);
                   event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1210,7 +1312,7 @@ export function ConsensusReveal({
           </p>
         )}
 
-        {activePanel === 'verdict' && (
+        {effectiveActivePanel === 'verdict' && (
           <div
             role="tabpanel"
             aria-labelledby={`${idPrefix}-panel-tab-verdict`}
@@ -1294,7 +1396,163 @@ export function ConsensusReveal({
           </div>
         )}
 
-        {activePanel === 'chirps' && (
+        {effectiveActivePanel === 'hostVsChat' && hostVsChat && (
+          <div
+            role="tabpanel"
+            aria-labelledby={`${idPrefix}-panel-tab-hostVsChat`}
+            className="reveal-tabpanel panel-card host-vs-chat-panel"
+            data-host-vs-chat-panel
+          >
+            <div className="hvc-stats-bar">
+              <div className="hvc-stat-card">
+                <span className="hvc-stat-value" data-hvc-compat>
+                  {hostVsChat.compatibilityPct}%
+                </span>
+                <span className="hvc-stat-label">
+                  {hostVsChat.hostName} vs. Chat Sync
+                </span>
+              </div>
+              <div className="hvc-stat-card">
+                <span className="hvc-stat-value" data-hvc-exact>
+                  {hostVsChat.exactMatches}/{hostVsChat.totalCompared}
+                </span>
+                <span className="hvc-stat-label">Exact Tier Matches</span>
+              </div>
+              <div className="hvc-stat-card">
+                <span className="hvc-stat-value">
+                  {hostVsChat.biggestGap === 0
+                    ? 'LOCKED'
+                    : `${hostVsChat.biggestGap} ${hostVsChat.biggestGap === 1 ? 'TIER' : 'TIERS'}`}
+                </span>
+                <span className="hvc-stat-label">Biggest Clash Gap</span>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="superlative-title" style={{ marginBottom: '0.5rem' }}>
+                <Swords size={15} aria-hidden="true" /> Top Streamer vs. Chat Clashes
+              </h3>
+              <div className="hvc-clash-grid" data-hvc-clash-grid>
+                {hostVsChat.clashes.map((clash) => {
+                  const hostCfg = tierByKey.get(clash.hostTier);
+                  const chatCfg = tierByKey.get(clash.chatTier);
+                  return (
+                    <article key={clash.item.id} className="hvc-clash-card">
+                      <div className="hvc-clash-head">
+                        {clash.item.imageUrl && (
+                          <img
+                            src={clash.item.imageUrl}
+                            alt=""
+                            width={34}
+                            height={34}
+                            className={`matrix-item-thumb ${clash.item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                            referrerPolicy="no-referrer"
+                          />
+                        )}
+                        <span>{clash.item.name}</span>
+                      </div>
+                      <div className="hvc-clash-tiers">
+                        <span>
+                          {hostVsChat.hostName}:{' '}
+                          <span
+                            className="mini-tier-pill"
+                            style={{
+                              backgroundColor: hostCfg?.color ?? '#64748B',
+                              color: hostCfg?.textColor ?? '#FFFFFF',
+                            }}
+                          >
+                            {hostCfg?.label ?? clash.hostTier}
+                          </span>
+                        </span>
+                        <span>
+                          Chat:{' '}
+                          <span
+                            className="mini-tier-pill"
+                            style={{
+                              backgroundColor: chatCfg?.color ?? '#64748B',
+                              color: chatCfg?.textColor ?? '#FFFFFF',
+                            }}
+                          >
+                            {chatCfg?.label ?? clash.chatTier}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="hvc-clash-tiers">
+                        <span>
+                          {clash.tierGap === 0
+                            ? 'Exact match with chat'
+                            : clash.signedDiff > 0
+                              ? `${clash.tierGap} ${clash.tierGap === 1 ? 'tier' : 'tiers'} higher than chat`
+                              : `${clash.tierGap} ${clash.tierGap === 1 ? 'tier' : 'tiers'} lower than chat`}
+                        </span>
+                        <button
+                          type="button"
+                          className="drama-inspect-link"
+                          onClick={() => setInspectItemId(clash.item.id)}
+                        >
+                          Inspect →
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="hvc-rows" aria-label="Side-by-side host vs chat comparison">
+              {hostVsChat.rows.map((row) => {
+                const hostCfg = tierByKey.get(row.hostTier);
+                const chatCfg = tierByKey.get(row.chatTier);
+                return (
+                  <div key={row.item.id} className="hvc-row">
+                    <button
+                      type="button"
+                      className="matrix-item-btn"
+                      onClick={() => setInspectItemId(row.item.id)}
+                    >
+                      {row.item.imageUrl && (
+                        <img
+                          src={row.item.imageUrl}
+                          alt=""
+                          width={28}
+                          height={28}
+                          className={`matrix-item-thumb ${row.item.imageFit === 'contain' ? 'is-fit-contain' : ''}`}
+                          referrerPolicy="no-referrer"
+                        />
+                      )}
+                      <span className="matrix-item-name">{row.item.name}</span>
+                    </button>
+                    <div className="inspect-vote-right">
+                      <span className="mono-dim">Host</span>
+                      <span
+                        className={`mini-tier-pill ${row.tierGap >= 2 ? 'is-hot-outlier' : ''}`}
+                        style={{
+                          backgroundColor: hostCfg?.color ?? '#64748B',
+                          color: hostCfg?.textColor ?? '#FFFFFF',
+                        }}
+                      >
+                        {hostCfg?.label ?? row.hostTier}
+                      </span>
+                      <span className="mono-dim">vs. Chat</span>
+                      <span
+                        className="mini-tier-pill"
+                        style={{
+                          backgroundColor: chatCfg?.color ?? '#64748B',
+                          color: chatCfg?.textColor ?? '#FFFFFF',
+                        }}
+                      >
+                        {chatCfg?.label ?? row.chatTier}
+                      </span>
+                      <span className="mono-dim">({row.chatMean.toFixed(1)}/5)</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {effectiveActivePanel === 'chirps' && (
           <div
             role="tabpanel"
             aria-labelledby={`${idPrefix}-panel-tab-chirps`}
@@ -1368,7 +1626,7 @@ export function ConsensusReveal({
           </div>
         )}
 
-        {activePanel === 'poll' && (
+        {effectiveActivePanel === 'poll' && (
           <div
             role="tabpanel"
             aria-labelledby={`${idPrefix}-panel-tab-poll`}
@@ -1488,7 +1746,7 @@ export function ConsensusReveal({
           </div>
         )}
 
-        {activePanel === 'matrix' && (
+        {effectiveActivePanel === 'matrix' && (
           <div
             role="tabpanel"
             aria-labelledby={`${idPrefix}-panel-tab-matrix`}

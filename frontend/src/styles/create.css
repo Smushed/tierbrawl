@@ -1180,10 +1180,46 @@
     box-shadow: var(--shadow-xs);
   }
 
+  /* Phase 2B: Smart List Importer Hint & Publish Community Template */
+  .smart-import-hint {
+    margin: 0.35rem 0 0;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--jade-ink);
+  }
+
+  .publish-template-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .publish-template-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding: 0.55rem 0.8rem;
+    background: var(--jade-tint);
+    border: 2px solid var(--jade-border);
+    border-radius: var(--radius-sm);
+    font-size: 0.84rem;
+    color: var(--ink-primary);
+  }
+
+  .publish-template-result a {
+    color: var(--arcade-gold);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   @media (pointer: coarse) {
     .tier-manage-bar .btn,
     .tier-modal-manage .btn,
-    .quick-brawl-pill {
+    .quick-brawl-pill,
+    .publish-template-btn {
       min-block-size: var(--target-size);
     }
   }

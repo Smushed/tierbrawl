@@ -16,11 +16,17 @@ const CreditsPage = lazy(() =>
 const CustomSoloPage = lazy(() =>
   import('./pages/CustomSoloPage').then((m) => ({ default: m.CustomSoloPage }))
 );
+const DiscordActivityPage = lazy(() =>
+  import('./pages/DiscordActivityPage').then((m) => ({ default: m.DiscordActivityPage }))
+);
 const DiscordCompletePage = lazy(() =>
   import('./pages/DiscordCompletePage').then((m) => ({ default: m.DiscordCompletePage }))
 );
 const MyBoardsPage = lazy(() =>
   import('./pages/MyBoardsPage').then((m) => ({ default: m.MyBoardsPage }))
+);
+const OverlayPage = lazy(() =>
+  import('./pages/OverlayPage').then((m) => ({ default: m.OverlayPage }))
 );
 const PacksPage = lazy(() =>
   import('./pages/PacksPage').then((m) => ({ default: m.PacksPage }))
@@ -33,6 +39,12 @@ const RoomPage = lazy(() =>
 );
 const SoloPage = lazy(() =>
   import('./pages/SoloPage').then((m) => ({ default: m.SoloPage }))
+);
+const TemplatePage = lazy(() =>
+  import('./pages/TemplatePage').then((m) => ({ default: m.TemplatePage }))
+);
+const TemplatesPage = lazy(() =>
+  import('./pages/TemplatesPage').then((m) => ({ default: m.TemplatesPage }))
 );
 const TermsPage = lazy(() =>
   import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
@@ -117,10 +129,14 @@ const ROUTE_TITLES: ReadonlyArray<[RegExp, string]> = [
   [/^\/$/, 'Tier Brawl — Blind Multiplayer Tier Lists'],
   [/^\/create$/, 'Create a Tier List | Tier Brawl'],
   [/^\/packs$/, 'Starter Packs | Tier Brawl'],
+  [/^\/templates$/, 'Community Templates | Tier Brawl'],
+  [/^\/tier-list\/[^/]+$/, 'Tier List Template | Tier Brawl'],
   [/^\/solo\/custom$/, 'Custom Solo Board | Tier Brawl'],
   [/^\/solo\/[^/]+$/, 'Solo vs. Crowd | Tier Brawl'],
+  [/^\/r\/[^/]+\/overlay\/?$/, 'OBS Broadcast Overlay | Tier Brawl'],
   [/^\/r\/[^/]+$/, 'War Room | Tier Brawl'],
   [/^\/my-boards$/, 'My Boards | Tier Brawl'],
+  [/^\/discord-activity(?:\/.*)?$/, 'Discord Activity | Tier Brawl'],
   [/^\/privacy$/, 'Privacy Policy | Tier Brawl'],
   [/^\/terms$/, 'Terms of Service | Tier Brawl'],
   [/^\/credits$/, 'Credits & Attribution | Tier Brawl'],
@@ -136,38 +152,64 @@ function RouteTitleFallback() {
   return null;
 }
 
+function AppShellRouter() {
+  const { pathname } = useLocation();
+  const isOverlayRoute = /^\/r\/[^/]+\/overlay\/?$/i.test(pathname);
+
+  if (isOverlayRoute) {
+    return (
+      <>
+        <RouteTitleFallback />
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/r/:code/overlay" element={<OverlayPage />} />
+          </Routes>
+        </Suspense>
+      </>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+      <Header />
+      <main id="main-content" className="app-main" tabIndex={-1}>
+        <RouteTitleFallback />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/create" element={<CreateRoomPage />} />
+            <Route path="/packs" element={<PacksPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/tier-list/:slug" element={<TemplatePage />} />
+            <Route path="/r/:code" element={<RoomPage />} />
+            <Route path="/solo" element={<SoloIndexRedirect />} />
+            <Route path="/solo/custom" element={<CustomSoloPage />} />
+            <Route path="/solo/:packId" element={<SoloPage />} />
+            <Route path="/my-boards" element={<MyBoardsPage />} />
+            <Route path="/boards" element={<Navigate to="/my-boards" replace />} />
+            <Route path="/discord-activity/*" element={<DiscordActivityPage />} />
+            <Route path="/discord-activity" element={<DiscordActivityPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/credits" element={<CreditsPage />} />
+            <Route path="/auth/discord-complete" element={<DiscordCompletePage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </main>
+      <Footer />
+      <AuthModal />
+    </div>
+  );
+}
+
 export function App() {
   return (
     <AuthProvider>
-      <div className="app-shell">
-        <a href="#main-content" className="skip-link">
-          Skip to main content
-        </a>
-        <Header />
-        <main id="main-content" className="app-main" tabIndex={-1}>
-          <RouteTitleFallback />
-          <Suspense fallback={<RouteLoadingFallback />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/create" element={<CreateRoomPage />} />
-              <Route path="/packs" element={<PacksPage />} />
-              <Route path="/r/:code" element={<RoomPage />} />
-              <Route path="/solo" element={<SoloIndexRedirect />} />
-              <Route path="/solo/custom" element={<CustomSoloPage />} />
-              <Route path="/solo/:packId" element={<SoloPage />} />
-              <Route path="/my-boards" element={<MyBoardsPage />} />
-              <Route path="/boards" element={<Navigate to="/my-boards" replace />} />
-              <Route path="/terms" element={<TermsPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/credits" element={<CreditsPage />} />
-              <Route path="/auth/discord-complete" element={<DiscordCompletePage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
-        </main>
-        <Footer />
-        <AuthModal />
-      </div>
+      <AppShellRouter />
     </AuthProvider>
   );
 }

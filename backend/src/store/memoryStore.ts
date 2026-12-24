@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import {
   TIER_WEIGHTS,
+  type CommunityTemplate,
   type PackCrowdStatsDoc,
+  type ReportTemplateResponse,
   type RoomDocument,
   type RoomListItem,
   type TierKey,
@@ -9,12 +11,14 @@ import {
 import {
   hashSeriesIdentity,
   roomToListItem,
+  toPublicTemplate,
   type ClaimGuestResult,
   type DataStore,
   type DeletionConfirmationDoc,
   type MutateRoomOptions,
   type PackCrowdSummary,
   type RoomMutationOutcome,
+  type StoredCommunityTemplate,
   type StoredUserProfile,
 } from './types.js';
 
@@ -42,6 +46,7 @@ export class MemoryStore implements DataStore {
   private readonly packStats = new Map<string, PackCrowdStatsDoc>();
   private readonly users = new Map<string, StoredUserProfile>();
   private readonly deletions = new Map<string, DeletionConfirmationDoc>();
+  private readonly templates = new Map<string, StoredCommunityTemplate>();
 
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
@@ -508,6 +513,14 @@ export class MemoryStore implements DataStore {
       }
     }
 
+    for (const tpl of this.templates.values()) {
+      if (tpl.ownerUid === uid) {
+        tpl.ownerUid = 'deleted';
+        tpl.creatorDisplayName = 'Deleted User';
+        tpl.updatedAt = Date.now();
+      }
+    }
+
     return { roomsAnonymized };
   }
 
@@ -518,5 +531,64 @@ export class MemoryStore implements DataStore {
   async getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null> {
     const found = this.deletions.get(code);
     return found ? deepClone(found) : null;
+  }
+
+  async createTemplate(template: StoredCommunityTemplate): Promise<StoredCommunityTemplate> {
+    const slug = template.slug.toLowerCase();
+    if (this.templates.has(slug)) {
+      throw makeRoomConflictError(slug);
+    }
+    const copy = deepClone({ ...template, slug });
+    this.templates.set(slug, copy);
+    return deepClone(copy);
+  }
+
+  async getTemplateBySlug(slug: string): Promise<StoredCommunityTemplate | null> {
+    const found = this.templates.get(slug.toLowerCase());
+    if (!found || found.delisted) return null;
+    return deepClone(found);
+  }
+
+  async listTemplates(options?: {
+    category?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<CommunityTemplate[]> {
+    const cat = options?.category?.trim().toLowerCase();
+    const query = options?.q?.trim().toLowerCase();
+    const limit = Math.min(100, Math.max(1, options?.limit ?? 50));
+
+    const results: StoredCommunityTemplate[] = [];
+    for (const tpl of this.templates.values()) {
+      if (tpl.delisted) continue;
+      if (cat && cat !== 'all' && tpl.category.toLowerCase() !== cat) continue;
+      if (query) {
+        const hay = `${tpl.title} ${tpl.description} ${tpl.category} ${tpl.items.map((i) => i.name).join(' ')}`.toLowerCase();
+        if (!hay.includes(query)) continue;
+      }
+      results.push(tpl);
+    }
+    results.sort((a, b) => b.createdAt - a.createdAt);
+    return results.slice(0, limit).map((t) => toPublicTemplate(t));
+  }
+
+  async reportTemplate(slug: string, reporterHash: string): Promise<ReportTemplateResponse | null> {
+    const key = slug.toLowerCase();
+    const tpl = this.templates.get(key);
+    if (!tpl) return null;
+    const hashes = Array.isArray(tpl.reportedByHashes) ? [...tpl.reportedByHashes] : [];
+    const curCount = typeof tpl.reportCount === 'number' ? tpl.reportCount : hashes.length;
+    if (hashes.includes(reporterHash)) {
+      return { reported: false, reportCount: curCount, delisted: Boolean(tpl.delisted) };
+    }
+    if (hashes.length < 50) hashes.push(reporterHash);
+    const nextCount = curCount + 1;
+    tpl.reportedByHashes = hashes;
+    tpl.reportCount = nextCount;
+    if (nextCount >= 3) {
+      tpl.delisted = true;
+    }
+    tpl.updatedAt = Date.now();
+    return { reported: true, reportCount: nextCount, delisted: Boolean(tpl.delisted) };
   }
 }

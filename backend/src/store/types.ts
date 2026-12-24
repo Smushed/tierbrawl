@@ -1,10 +1,34 @@
 import crypto from 'node:crypto';
 import type {
+  CommunityTemplate,
   PackCrowdStatsDoc,
+  ReportTemplateResponse,
   RoomDocument,
   RoomListItem,
   TierKey,
 } from '../../../shared/types.js';
+
+export interface StoredCommunityTemplate extends CommunityTemplate {
+  ownerUid: string;
+  reportCount?: number;
+  reportedByHashes?: string[];
+  delisted?: boolean;
+}
+
+export function toPublicTemplate(doc: StoredCommunityTemplate): CommunityTemplate {
+  return {
+    slug: doc.slug,
+    title: doc.title,
+    description: doc.description,
+    category: doc.category,
+    creatorDisplayName: doc.creatorDisplayName,
+    tiers: structuredClone(doc.tiers),
+    items: structuredClone(doc.items),
+    roomsLaunched: doc.roomsLaunched ?? 0,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
 
 export function hashSeriesIdentity(kind: 'uid' | 'guest' | 'name', raw: string): string {
   const normalized = kind === 'name' ? raw.trim().toLowerCase() : raw;
@@ -103,6 +127,15 @@ export interface DataStore {
 
   saveDeletionConfirmation(doc: DeletionConfirmationDoc): Promise<void>;
   getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null>;
+
+  createTemplate(template: StoredCommunityTemplate): Promise<StoredCommunityTemplate>;
+  getTemplateBySlug(slug: string): Promise<StoredCommunityTemplate | null>;
+  listTemplates(options?: {
+    category?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<CommunityTemplate[]>;
+  reportTemplate(slug: string, reporterHash: string): Promise<ReportTemplateResponse | null>;
 }
 
 export function roomToListItem(room: RoomDocument, viewerUid: string | null): RoomListItem {

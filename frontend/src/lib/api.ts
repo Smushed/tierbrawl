@@ -2,6 +2,10 @@ import type {
   AppPublicConfig,
   BallotPlacements,
   CatalogSuggestion,
+  CommunityTemplate,
+  CommunityTemplateListResponse,
+  CreateTemplateRequest,
+  DiscordActivityTokenResponse,
   DiscordExchangeResponse,
   FanPollCategory,
   GroupSuggestion,
@@ -15,6 +19,7 @@ import type {
   RematchRoomRequest,
   ReportRoomRequest,
   ReportRoomResponse,
+  ReportTemplateResponse,
   ResolveImagesResponse,
   RoomListItem,
   RoomPublicResponse,
@@ -198,6 +203,11 @@ export const api = {
       method: 'POST',
       body: {},
     }),
+  exchangeDiscordActivityCode: (code: string) =>
+    apiFetch<DiscordActivityTokenResponse>('/api/auth/discord/activity-token', {
+      method: 'POST',
+      body: { code },
+    }),
   claimGuest: () =>
     apiFetch<{
       claimed: boolean;
@@ -252,6 +262,26 @@ export const api = {
 
   getMyBoards: () => apiFetch<{ boards: RoomListItem[] }>('/api/my-boards'),
   getPublicRooms: () => apiFetch<{ rooms: RoomListItem[] }>('/api/rooms/public'),
+
+  listTemplates: (params?: { category?: string; q?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.category) sp.set('category', params.category);
+    if (params?.q) sp.set('q', params.q);
+    const qs = sp.toString();
+    return apiFetch<CommunityTemplateListResponse>(`/api/templates${qs ? `?${qs}` : ''}`);
+  },
+  getTemplate: (slug: string) =>
+    apiFetch<{ template: CommunityTemplate }>(`/api/templates/${encodeURIComponent(slug)}`),
+  createTemplate: (payload: CreateTemplateRequest) =>
+    apiFetch<{ template: CommunityTemplate }>('/api/templates', {
+      method: 'POST',
+      body: payload,
+    }),
+  reportTemplate: (slug: string, reason?: string) =>
+    apiFetch<ReportTemplateResponse>(`/api/templates/${encodeURIComponent(slug)}/report`, {
+      method: 'POST',
+      body: reason ? { reason } : {},
+    }),
 
   createRoom: (payload: CreateRoomPayload) =>
     apiFetch<{ room: RoomPublicResponse }>('/api/rooms', {

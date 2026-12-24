@@ -1538,6 +1538,100 @@
     margin-block: 0.35rem 0;
   }
 
+  /* Phase 2B: Streamer Host vs. Chat Comparison Panel */
+  .host-vs-chat-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .hvc-stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.65rem;
+  }
+
+  .hvc-stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.75rem 0.9rem;
+    background: var(--bg-recessed);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  .hvc-stat-value {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--arcade-gold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hvc-stat-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+
+  .hvc-clash-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.65rem;
+  }
+
+  .hvc-clash-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.75rem 0.85rem;
+    background: var(--bg-recessed);
+    border: 2px solid var(--signal-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .hvc-clash-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .hvc-clash-tiers {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-soft);
+  }
+
+  .hvc-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .hvc-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem 0.75rem;
+    padding: 0.45rem 0.7rem;
+    background: var(--bg-recessed);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.84rem;
+  }
+
   @media (pointer: coarse) {
     .drama-chirp-bar .btn,
     .drama-chirp-bar button {

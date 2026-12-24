@@ -1,3 +1,4 @@
+import { scoreToTier } from '../../../shared/consensus';
 import {
   DEFAULT_TIER_CONFIGS,
   PASS_TIER_KEY,
@@ -28,7 +29,7 @@ export interface PosterRowItem {
 }
 
 export interface PosterInput {
-  mode: 'consensus' | 'personal' | 'solo';
+  mode: 'consensus' | 'personal' | 'solo' | 'host-vs-chat';
   title: string;
   subtitle: string;
   badgeText: string;
@@ -271,7 +272,7 @@ function createEmptyRows(): Record<TierKey, PosterRowItem[]> {
 }
 
 export function buildRoomPosterInput(
-  mode: 'consensus' | 'personal',
+  mode: 'consensus' | 'personal' | 'host-vs-chat',
   room: {
     code: string;
     title: string;
@@ -286,10 +287,128 @@ export function buildRoomPosterInput(
     placements: BallotPlacements;
     placementOrder?: string[];
     participantId?: string | null;
+  },
+  host?: {
+    displayName: string;
+    placements: BallotPlacements;
+    placementOrder?: string[];
+    participantId?: string | null;
   }
 ): PosterInput {
   const rows = createEmptyRows();
   const editorialArt = room.editorialArt ?? isEditorialPack(room.packId);
+
+  if (mode === 'host-vs-chat') {
+    const tierLabelMap = new Map(room.tiers.map((t) => [t.key, t.label]));
+    const tierIndexMap = new Map(room.tiers.map((t, idx) => [t.key, idx]));
+    const hostData = host ?? personal;
+    const hostId = hostData?.participantId ?? null;
+    const hostName = hostData?.displayName?.trim() || 'Host';
+    const hostPlacements = hostData?.placements ?? {};
+    const orderedItems = sortByPlacementOrder(room.items, hostData?.placementOrder);
+
+    let overlapCount = 0;
+    let exactMatches = 0;
+    let totalTierGap = 0;
+    const clashes: Array<{
+      itemName: string;
+      hostLabel: string;
+      chatLabel: string;
+      tierGap: number;
+      chatMean: number;
+    }> = [];
+
+    for (const item of orderedItems) {
+      const hostTier = hostPlacements[item.id];
+      if (!hostTier || hostTier === PASS_TIER_KEY || !rows[hostTier]) continue;
+      const consensusItem = room.consensus.itemsById[item.id];
+      const chatVotes = (consensusItem?.votes ?? []).filter(
+        (v) => !hostId || v.participantId !== hostId
+      );
+      const chatMean =
+        chatVotes.length > 0
+          ? chatVotes.reduce((sum, v) => sum + v.score, 0) / chatVotes.length
+          : null;
+      const chatTier = chatMean !== null ? scoreToTier(chatMean, room.tiers) : null;
+      const hostLabel = tierLabelMap.get(hostTier) ?? hostTier;
+      const chatLabel = chatTier ? (tierLabelMap.get(chatTier) ?? chatTier) : null;
+      const hostIdx = tierIndexMap.get(hostTier);
+      const chatIdx = chatTier ? tierIndexMap.get(chatTier) : undefined;
+      const tierGap =
+        hostIdx !== undefined && chatIdx !== undefined ? Math.abs(hostIdx - chatIdx) : 0;
+
+      if (chatTier && chatMean !== null && hostIdx !== undefined && chatIdx !== undefined) {
+        overlapCount += 1;
+        totalTierGap += tierGap;
+        if (tierGap === 0) exactMatches += 1;
+        if (tierGap >= 1 && chatLabel) {
+          clashes.push({
+            itemName: item.name,
+            hostLabel,
+            chatLabel,
+            tierGap,
+            chatMean,
+          });
+        }
+      }
+
+      rows[hostTier].push({
+        name: item.name,
+        imageUrl: item.imageUrl,
+        imageFit: item.imageFit,
+        hideLabel: item.hideLabel,
+        editorialArt,
+        scoreBadge:
+          chatTier && chatLabel ? (chatTier === hostTier ? 'MATCH' : `CHAT:${chatLabel}`) : undefined,
+        highlight: chatTier ? (tierGap >= 2 ? 'hot' : chatTier === hostTier ? 'lock' : null) : null,
+      });
+    }
+
+    const maxGap = Math.max(1, room.tiers.length - 1);
+    const compatibilityPct =
+      overlapCount > 0
+        ? Math.max(0, Math.min(100, Math.round((1 - totalTierGap / (overlapCount * maxGap)) * 100)))
+        : 0;
+    const chatBallotCount = Math.max(0, room.consensus.activeBallotCount - (hostId ? 1 : 0));
+
+    clashes.sort((a, b) => b.tierGap - a.tierGap);
+    const callouts: PosterInput['callouts'] = [];
+    if (clashes[0]) {
+      const c0 = clashes[0];
+      callouts.push({
+        tag: `BIGGEST STREAMER CLASH · ${c0.tierGap}-TIER GAP`,
+        headline: c0.itemName,
+        detail: `${hostName} put ${c0.hostLabel}-Tier while Chat landed on ${c0.chatLabel}-Tier (${c0.chatMean.toFixed(1)}/5).`,
+      });
+    }
+    if (clashes[1]) {
+      const c1 = clashes[1];
+      callouts.push({
+        tag: `CLASH #2 · ${c1.tierGap}-TIER GAP`,
+        headline: c1.itemName,
+        detail: `${hostName}: ${c1.hostLabel}-Tier vs. Chat: ${c1.chatLabel}-Tier (${c1.chatMean.toFixed(1)}/5).`,
+      });
+    }
+    callouts.push({
+      tag: 'HOST VS. CHAT COMPATIBILITY',
+      headline: `${compatibilityPct}% SYNC`,
+      detail: `${exactMatches}/${overlapCount} exact tier matches vs. ${chatBallotCount} chat ${chatBallotCount === 1 ? 'ballot' : 'ballots'}.`,
+    });
+
+    return {
+      mode: 'host-vs-chat',
+      title: `${hostName} vs. Chat: ${room.title}`,
+      subtitle: `${compatibilityPct}% Compatibility · ${exactMatches}/${overlapCount} Exact Matches · ${chatBallotCount} Chat ${chatBallotCount === 1 ? 'Ballot' : 'Ballots'}`,
+      badgeText: 'HOST VS. CHAT',
+      codeOrSlug: room.code,
+      sharePath: `/r/${room.code}`,
+      tiers: room.tiers,
+      rows,
+      callouts: callouts.slice(0, 3),
+      footerRight: `tierbrawl.com/r/${room.code}`,
+      editorialArt,
+    };
+  }
 
   if (mode === 'consensus') {
     for (const cfg of room.tiers) {
@@ -786,9 +905,11 @@ async function renderStoryPoster(
   ctx.font = '700 17px "IBM Plex Mono", monospace';
   const badgeW = Math.min(380, ctx.measureText(input.badgeText).width + 36);
   roundRect(ctx, padX + 60, 251, badgeW, 38, 2);
-  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
+  ctx.fillStyle =
+    input.mode === 'personal' || input.mode === 'host-vs-chat' ? c.badgeHotBg : c.badgeBg;
   ctx.fill();
-  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
+  ctx.fillStyle =
+    input.mode === 'personal' || input.mode === 'host-vs-chat' ? c.badgeHotFg : c.badgeFg;
   ctx.fillText(input.badgeText, padX + 78, 276);
 
   // Title + Subtitle
@@ -1070,9 +1191,11 @@ export async function renderPosterCanvas(
   ctx.font = '700 14px "IBM Plex Mono", monospace';
   const badgeW = Math.min(340, ctx.measureText(input.badgeText).width + 30);
   roundRect(ctx, padX + 48, 48, badgeW, 32, 2);
-  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotBg : c.badgeBg;
+  ctx.fillStyle =
+    input.mode === 'personal' || input.mode === 'host-vs-chat' ? c.badgeHotBg : c.badgeBg;
   ctx.fill();
-  ctx.fillStyle = input.mode === 'personal' ? c.badgeHotFg : c.badgeFg;
+  ctx.fillStyle =
+    input.mode === 'personal' || input.mode === 'host-vs-chat' ? c.badgeHotFg : c.badgeFg;
   ctx.fillText(input.badgeText, padX + 63, 69);
 
   // Right Meta Header

@@ -2,7 +2,10 @@ import crypto from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import {
   TIER_WEIGHTS,
+  type BallotPlacements,
+  type CommunityTemplate,
   type PackCrowdStatsDoc,
+  type ReportTemplateResponse,
   type RoomDocument,
   type RoomListItem,
   type TierKey,
@@ -12,23 +15,35 @@ import { getAdminFirestore } from '../firebaseAdmin.js';
 import {
   hashSeriesIdentity,
   roomToListItem,
+  toPublicTemplate,
   type ClaimGuestResult,
   type DataStore,
   type DeletionConfirmationDoc,
   type MutateRoomOptions,
   type PackCrowdSummary,
   type RoomMutationOutcome,
+  type StoredCommunityTemplate,
   type StoredUserProfile,
 } from './types.js';
 
 const ROOMS_COL = 'rooms';
+const BALLOTS_SUBCOL = 'ballots';
+const BALLOT_SHARD_THRESHOLD = 25;
 const PACK_STATS_COL = 'pack_stats';
 const META_COL = 'meta';
 const PACK_STATS_SUMMARY_DOC = 'pack_stats_summary';
 const USERS_COL = 'users';
 const GUEST_LINKS_COL = 'guest_links';
 const DELETIONS_COL = 'deletion_confirmations';
+const TEMPLATES_COL = 'templates';
 const GUEST_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface BallotShardDoc {
+  participantId: string;
+  placements: BallotPlacements;
+  placementOrder?: string[];
+  updatedAt: number;
+}
 
 interface NullableCacheEntry<T> {
   doc: T | null;
@@ -90,6 +105,11 @@ export class FirestoreStore implements DataStore {
     2,
     5 * 60_000
   );
+  private readonly templateCache = new LruCache<string, NullableCacheEntry<StoredCommunityTemplate>>(
+    300,
+    60_000
+  );
+  private readonly templatesListCache = new LruCache<string, CommunityTemplate[]>(4, 60_000);
 
   // Singleflight in-flight coalescing maps to prevent cold-cache read thundering herds
   private readonly inflightRooms = new Map<string, Promise<RoomDocument | null>>();
@@ -97,6 +117,7 @@ export class FirestoreStore implements DataStore {
   private readonly inflightUsers = new Map<string, Promise<StoredUserProfile | null>>();
   private readonly inflightPublicRooms = new Map<string, Promise<RoomListItem[]>>();
   private inflightPackSummary: Promise<Record<string, PackCrowdSummary>> | null = null;
+  private readonly inflightTemplates = new Map<string, Promise<StoredCommunityTemplate | null>>();
 
   constructor(projectId: string, db?: Firestore) {
     this.db = db ?? getAdminFirestore(projectId);
@@ -116,12 +137,23 @@ export class FirestoreStore implements DataStore {
     this.roomCache.set(code, { doc: structuredClone(doc) }, ttlMs);
   }
 
-  private toFirestoreRoomPayload(room: RoomDocument): Record<string, unknown> {
+  private toFirestoreRoomPayload(
+    room: RoomDocument,
+    stripBallotsForSharding = false
+  ): Record<string, unknown> {
     pruneRoomAuditUids(room);
+    const participants = stripBallotsForSharding
+      ? room.participants.map((p) => {
+          const { placementOrder: _omitOrder, ...rest } = p;
+          return { ...rest, placements: {} };
+        })
+      : room.participants;
     const payload: Record<string, unknown> = {
       ...room,
+      participants,
       allowLateJoin: room.allowLateJoin !== false,
       lobbyLocked: Boolean(room.lobbyLocked),
+      ...(stripBallotsForSharding || room.shardedBallots ? { shardedBallots: true } : {}),
     };
     if (typeof room.expiresAt === 'number' && room.expiresAt > 0) {
       payload.ttlAt = Timestamp.fromMillis(room.expiresAt);
@@ -129,6 +161,22 @@ export class FirestoreStore implements DataStore {
       delete payload.ttlAt;
     }
     return payload;
+  }
+
+  private mergeBallotShards(
+    room: RoomDocument,
+    shardsByParticipantId: Map<string, BallotShardDoc>
+  ): void {
+    for (const p of room.participants) {
+      const shard = shardsByParticipantId.get(p.id);
+      if (!shard) continue;
+      p.placements = shard.placements ? structuredClone(shard.placements) : {};
+      if (Array.isArray(shard.placementOrder) && shard.placementOrder.length > 0) {
+        p.placementOrder = [...shard.placementOrder];
+      } else {
+        delete p.placementOrder;
+      }
+    }
   }
 
   private stripFirestoreMeta(raw: Record<string, unknown>): RoomDocument {
@@ -197,14 +245,32 @@ export class FirestoreStore implements DataStore {
 
   async createRoom(room: RoomDocument): Promise<RoomDocument> {
     const code = room.code.toUpperCase();
+    const shouldShard =
+      Boolean(room.shardedBallots) || room.participants.length >= BALLOT_SHARD_THRESHOLD;
     const docData: RoomDocument = {
       ...room,
       code,
       allowLateJoin: room.allowLateJoin !== false,
       lobbyLocked: Boolean(room.lobbyLocked),
+      ...(shouldShard ? { shardedBallots: true } : {}),
     };
     const ref = this.db.collection(ROOMS_COL).doc(code);
-    await ref.create(this.toFirestoreRoomPayload(docData));
+    await ref.create(this.toFirestoreRoomPayload(docData, shouldShard));
+    if (shouldShard && docData.participants.length > 0) {
+      const batch = this.db.batch();
+      const ballotsCol = ref.collection(BALLOTS_SUBCOL);
+      for (const p of docData.participants) {
+        batch.set(ballotsCol.doc(p.id), {
+          participantId: p.id,
+          placements: p.placements,
+          ...(p.placementOrder && p.placementOrder.length > 0
+            ? { placementOrder: p.placementOrder }
+            : {}),
+          updatedAt: p.updatedAt,
+        });
+      }
+      await batch.commit();
+    }
     this.setRoomCacheMonotonic(code, docData);
     return structuredClone(docData);
   }
@@ -227,7 +293,8 @@ export class FirestoreStore implements DataStore {
     }
 
     const task = (async (): Promise<RoomDocument | null> => {
-      const snap = await this.db.collection(ROOMS_COL).doc(upper).get();
+      const roomRef = this.db.collection(ROOMS_COL).doc(upper);
+      const snap = await roomRef.get();
       if (!snap.exists) {
         this.setRoomCacheMonotonic(upper, null);
         return null;
@@ -236,6 +303,14 @@ export class FirestoreStore implements DataStore {
       if (isRoomExpired(data)) {
         this.roomCache.set(upper, { doc: null }, 15_000);
         return null;
+      }
+      if (data.shardedBallots) {
+        const shardsSnap = await roomRef.collection(BALLOTS_SUBCOL).get();
+        const shardsMap = new Map<string, BallotShardDoc>();
+        for (const shardDoc of shardsSnap.docs) {
+          shardsMap.set(shardDoc.id, shardDoc.data() as BallotShardDoc);
+        }
+        this.mergeBallotShards(data, shardsMap);
       }
       this.setRoomCacheMonotonic(upper, data);
       return data;
@@ -258,7 +333,7 @@ export class FirestoreStore implements DataStore {
     const upper = code.toUpperCase();
     const roomRef = this.db.collection(ROOMS_COL).doc(upper);
 
-    // Room transaction strictly touches ONLY the room document (never locks hot pack_stats docs!).
+    // Room transaction strictly touches ONLY the room (+ ballot shards when sharded), NEVER hot pack_stats!
     const txOutcome = await this.db.runTransaction(async (tx) => {
       const snap = await tx.get(roomRef);
       if (!snap.exists) return null;
@@ -267,11 +342,68 @@ export class FirestoreStore implements DataStore {
       );
       if (isRoomExpired(current)) return null;
 
+      const wasSharded = Boolean(current.shardedBallots);
+      const ballotsCol = roomRef.collection(BALLOTS_SUBCOL);
+      if (wasSharded && current.participants.length > 0) {
+        const shardSnaps = await Promise.all(
+          current.participants.map((p) => tx.get(ballotsCol.doc(p.id)))
+        );
+        const shardsMap = new Map<string, BallotShardDoc>();
+        for (const s of shardSnaps) {
+          if (s.exists) {
+            shardsMap.set(s.id, s.data() as BallotShardDoc);
+          }
+        }
+        this.mergeBallotShards(current, shardsMap);
+      }
+
+      const prevParticipantIds = new Set(current.participants.map((p) => p.id));
+      const prevBallotFingerprints = new Map<string, string>();
+      for (const p of current.participants) {
+        prevBallotFingerprints.set(
+          p.id,
+          JSON.stringify([p.placements, p.placementOrder ?? []])
+        );
+      }
+
       const wasPublic = Boolean(current.isPublic) && !current.delisted;
       const outcome = updater(current);
       if (!outcome) return null;
 
-      tx.set(roomRef, this.toFirestoreRoomPayload(outcome.room));
+      const shouldShard =
+        wasSharded ||
+        Boolean(outcome.room.shardedBallots) ||
+        outcome.room.participants.length >= BALLOT_SHARD_THRESHOLD;
+      if (shouldShard) {
+        outcome.room.shardedBallots = true;
+      }
+
+      tx.set(roomRef, this.toFirestoreRoomPayload(outcome.room, shouldShard));
+
+      if (shouldShard) {
+        const nextParticipantIds = new Set(outcome.room.participants.map((p) => p.id));
+        for (const p of outcome.room.participants) {
+          const nextFp = JSON.stringify([p.placements, p.placementOrder ?? []]);
+          if (!wasSharded || prevBallotFingerprints.get(p.id) !== nextFp) {
+            tx.set(ballotsCol.doc(p.id), {
+              participantId: p.id,
+              placements: p.placements,
+              ...(p.placementOrder && p.placementOrder.length > 0
+                ? { placementOrder: p.placementOrder }
+                : {}),
+              updatedAt: p.updatedAt,
+            });
+          }
+        }
+        if (wasSharded) {
+          for (const prevId of prevParticipantIds) {
+            if (!nextParticipantIds.has(prevId)) {
+              tx.delete(ballotsCol.doc(prevId));
+            }
+          }
+        }
+      }
+
       const isNowPublic = Boolean(outcome.room.isPublic) && !outcome.room.delisted;
       return {
         room: outcome.room,
@@ -315,19 +447,28 @@ export class FirestoreStore implements DataStore {
   async deleteRoom(code: string, requesterUid: string): Promise<boolean> {
     const upper = code.toUpperCase();
     const ref = this.db.collection(ROOMS_COL).doc(upper);
-    const deleted = await this.db.runTransaction(async (tx) => {
+    const outcome = await this.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists) return false;
+      if (!snap.exists) return { deleted: false, participantIds: [] as string[], sharded: false };
       const data = snap.data() as RoomDocument;
-      if (data.ownerUid !== requesterUid) return false;
+      if (data.ownerUid !== requesterUid) {
+        return { deleted: false, participantIds: [] as string[], sharded: false };
+      }
+      const participantIds = (data.participants ?? []).map((p) => p.id);
+      if (data.shardedBallots) {
+        const ballotsCol = ref.collection(BALLOTS_SUBCOL);
+        for (const pid of participantIds) {
+          tx.delete(ballotsCol.doc(pid));
+        }
+      }
       tx.delete(ref);
-      return true;
+      return { deleted: true, participantIds, sharded: Boolean(data.shardedBallots) };
     });
-    if (deleted) {
+    if (outcome.deleted) {
       this.setRoomCacheMonotonic(upper, null);
       this.publicRoomsCache.clear();
     }
-    return deleted;
+    return outcome.deleted;
   }
 
   async listUserRooms(uid: string, limit = 40): Promise<RoomListItem[]> {
@@ -344,7 +485,9 @@ export class FirestoreStore implements DataStore {
       for (const doc of snap.docs) {
         const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
         if (isRoomExpired(data, now)) continue;
-        this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        if (!data.shardedBallots) {
+          this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        }
         out.push(roomToListItem(data, uid));
       }
       return out;
@@ -359,7 +502,9 @@ export class FirestoreStore implements DataStore {
       for (const doc of snap.docs) {
         const data = this.stripFirestoreMeta(doc.data() as Record<string, unknown>);
         if (isRoomExpired(data, now)) continue;
-        this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        if (!data.shardedBallots) {
+          this.setRoomCacheMonotonic(data.code.toUpperCase(), data);
+        }
         items.push(roomToListItem(data, uid));
       }
       items.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -935,6 +1080,30 @@ export class FirestoreStore implements DataStore {
       }
     }
 
+    // Scrub creator display name on any Community Templates owned by this user
+    try {
+      const tplSnap = await this.db
+        .collection(TEMPLATES_COL)
+        .where('ownerUid', '==', uid)
+        .limit(100)
+        .get();
+      for (const tplDoc of tplSnap.docs) {
+        await this.db
+          .collection(TEMPLATES_COL)
+          .doc(tplDoc.id)
+          .set(
+            { ownerUid: 'deleted', creatorDisplayName: 'Deleted User', updatedAt: Date.now() },
+            { merge: true }
+          );
+        this.templateCache.delete(tplDoc.id);
+      }
+      if (!tplSnap.empty) {
+        this.templatesListCache.clear();
+      }
+    } catch {
+      // Non-fatal if templates index unavailable
+    }
+
     return { roomsAnonymized };
   }
 
@@ -945,5 +1114,133 @@ export class FirestoreStore implements DataStore {
   async getDeletionConfirmation(code: string): Promise<DeletionConfirmationDoc | null> {
     const snap = await this.db.collection(DELETIONS_COL).doc(code).get();
     return snap.exists ? (snap.data() as DeletionConfirmationDoc) : null;
+  }
+
+  async createTemplate(template: StoredCommunityTemplate): Promise<StoredCommunityTemplate> {
+    const slug = template.slug.toLowerCase();
+    const docData: StoredCommunityTemplate = { ...template, slug };
+    await this.db.collection(TEMPLATES_COL).doc(slug).create(docData as unknown as Record<string, unknown>);
+    this.templateCache.set(slug, { doc: structuredClone(docData) });
+    this.templatesListCache.clear();
+    return structuredClone(docData);
+  }
+
+  async getTemplateBySlug(slug: string): Promise<StoredCommunityTemplate | null> {
+    const key = slug.toLowerCase();
+    const cached = this.templateCache.get(key);
+    if (cached !== undefined) {
+      if (!cached.doc || cached.doc.delisted) return null;
+      return structuredClone(cached.doc);
+    }
+
+    const existingInflight = this.inflightTemplates.get(key);
+    if (existingInflight) {
+      const res = await existingInflight;
+      return res && !res.delisted ? structuredClone(res) : null;
+    }
+
+    const task = (async (): Promise<StoredCommunityTemplate | null> => {
+      const snap = await this.db.collection(TEMPLATES_COL).doc(key).get();
+      if (!snap.exists) {
+        this.templateCache.set(key, { doc: null });
+        return null;
+      }
+      const data = snap.data() as StoredCommunityTemplate;
+      this.templateCache.set(key, { doc: structuredClone(data) });
+      return data;
+    })();
+
+    this.inflightTemplates.set(key, task);
+    try {
+      const res = await task;
+      return res && !res.delisted ? structuredClone(res) : null;
+    } finally {
+      this.inflightTemplates.delete(key);
+    }
+  }
+
+  async listTemplates(options?: {
+    category?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<CommunityTemplate[]> {
+    const cat = options?.category?.trim().toLowerCase();
+    const query = options?.q?.trim().toLowerCase();
+    const limit = Math.min(100, Math.max(1, options?.limit ?? 50));
+
+    let allPublic = this.templatesListCache.get('all');
+    if (!allPublic) {
+      try {
+        const snap = await this.db
+          .collection(TEMPLATES_COL)
+          .where('delisted', '==', false)
+          .orderBy('createdAt', 'desc')
+          .limit(100)
+          .get();
+        allPublic = snap.docs
+          .map((d) => d.data() as StoredCommunityTemplate)
+          .filter((t) => !t.delisted)
+          .map((t) => toPublicTemplate(t));
+      } catch {
+        const snap = await this.db
+          .collection(TEMPLATES_COL)
+          .where('delisted', '==', false)
+          .limit(100)
+          .get();
+        allPublic = snap.docs
+          .map((d) => d.data() as StoredCommunityTemplate)
+          .filter((t) => !t.delisted)
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((t) => toPublicTemplate(t));
+      }
+      this.templatesListCache.set('all', structuredClone(allPublic));
+    }
+
+    const filtered = allPublic.filter((tpl) => {
+      if (cat && cat !== 'all' && tpl.category.toLowerCase() !== cat) return false;
+      if (query) {
+        const hay = `${tpl.title} ${tpl.description} ${tpl.category} ${tpl.items.map((i) => i.name).join(' ')}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+    return structuredClone(filtered.slice(0, limit));
+  }
+
+  async reportTemplate(slug: string, reporterHash: string): Promise<ReportTemplateResponse | null> {
+    const key = slug.toLowerCase();
+    const ref = this.db.collection(TEMPLATES_COL).doc(key);
+    const result = await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const tpl = structuredClone(snap.data() as StoredCommunityTemplate);
+      const hashes = Array.isArray(tpl.reportedByHashes) ? [...tpl.reportedByHashes] : [];
+      const curCount = typeof tpl.reportCount === 'number' ? tpl.reportCount : hashes.length;
+      if (hashes.includes(reporterHash)) {
+        return {
+          tpl,
+          res: { reported: false, reportCount: curCount, delisted: Boolean(tpl.delisted) },
+        };
+      }
+      if (hashes.length < 50) hashes.push(reporterHash);
+      const nextCount = curCount + 1;
+      tpl.reportedByHashes = hashes;
+      tpl.reportCount = nextCount;
+      if (nextCount >= 3) {
+        tpl.delisted = true;
+      }
+      tpl.updatedAt = Date.now();
+      tx.set(ref, tpl as unknown as Record<string, unknown>);
+      return {
+        tpl,
+        res: { reported: true, reportCount: nextCount, delisted: Boolean(tpl.delisted) },
+      };
+    });
+    if (!result) return null;
+    this.templateCache.set(key, { doc: structuredClone(result.tpl) });
+    if (result.res.delisted) {
+      this.templatesListCache.clear();
+    }
+    return result.res;
   }
 }

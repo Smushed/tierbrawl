@@ -109,15 +109,29 @@ function hashStr(str) {
   return Math.abs(h);
 }
 
+function tokenizeEditorialWords(text) {
+  return text
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((w) => {
+      // Allow long hyphenated tokens (e.g. COUNTER-STRIKE, SPIDER-VERSE) to wrap cleanly after '-'
+      if (w.length > 10 && w.includes('-')) {
+        return w.split(/(?<=-)/).filter(Boolean);
+      }
+      return [w];
+    });
+}
+
 function wrapLines(text, maxCharsPerLine, maxLines) {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = tokenizeEditorialWords(text);
   if (words.length === 0) return [];
   const lines = [];
   let current = '';
 
   for (let i = 0; i < words.length; i += 1) {
     const w = words[i];
-    const candidate = current ? `${current} ${w}` : w;
+    const joiner = current && !current.endsWith('-') ? ' ' : '';
+    const candidate = current ? `${current}${joiner}${w}` : w;
     if (candidate.length <= maxCharsPerLine) {
       current = candidate;
       continue;
@@ -165,6 +179,18 @@ function pickEditorialPalette(item, pack) {
   return EDITORIAL_PALETTES[hashStr(`${pack.id}:${item.name}`) % EDITORIAL_PALETTES.length];
 }
 
+function estimateEditorialLineWidth(line, size) {
+  let units = 0;
+  for (const ch of line) {
+    if (ch === ' ') units += 0.25;
+    else if ("IL1!|.,':;".includes(ch)) units += 0.28;
+    else if ('MW@%&#'.includes(ch)) units += 0.62;
+    else if ('GOQDCUVKNHBRPAX'.includes(ch)) units += 0.49;
+    else units += 0.44;
+  }
+  return units * size + Math.max(0, line.length - 1) * 0.4;
+}
+
 function renderBespokePng(item, pack) {
   const h = hashStr(`${pack.id}:${item.name}`);
   const palette = pickEditorialPalette(item, pack);
@@ -172,31 +198,46 @@ function renderBespokePng(item, pack) {
   const cleanName =
     rawName.startsWith('"') && rawName.endsWith('"') ? rawName.slice(1, -1).trim() : rawName;
   const displayName = cleanName.toUpperCase();
-  const longestWord = Math.max(...displayName.split(/\s+/).map((w) => w.length));
+  const tokens = tokenizeEditorialWords(displayName);
+  const longestWord = Math.max(...tokens.map((w) => w.length), 1);
 
   // Barlow Condensed is taller and narrower than geometric sans, so it fits bold collectible titles crisply
-  let fontSize = 31;
-  let maxChars = 11;
+  let fontSize = 28;
+  let maxChars = 10;
   let maxLines = 3;
-  if (displayName.length <= 10 && longestWord <= 10) {
-    fontSize = 36;
-    maxChars = 10;
+  if (displayName.length <= 8 && longestWord <= 8) {
+    fontSize = 35;
+    maxChars = 8;
     maxLines = 2;
-  } else if (displayName.length <= 18 && longestWord <= 12) {
-    fontSize = 29;
-    maxChars = 12;
+  } else if (displayName.length <= 18 && longestWord <= 11) {
+    fontSize = 28;
+    maxChars = Math.max(10, longestWord);
     maxLines = 3;
   } else if (displayName.length <= 28 && longestWord <= 14) {
-    fontSize = 24;
-    maxChars = 15;
+    fontSize = 23;
+    maxChars = Math.max(13, longestWord);
     maxLines = 3;
   } else {
-    fontSize = 20;
-    maxChars = 17;
+    fontSize = 19;
+    maxChars = Math.max(16, Math.min(20, longestWord));
     maxLines = 4;
   }
 
-  const lines = wrapLines(displayName, maxChars, maxLines);
+  // Guarantee complete words with zero mid-word ellipsis truncation; width-aware scaler fits lines cleanly
+  maxChars = Math.max(maxChars, Math.min(20, longestWord));
+  let lines = wrapLines(displayName, maxChars, maxLines);
+  while (lines.some((line) => line.includes('…')) && (maxLines < 5 || maxChars < 24)) {
+    if (maxLines < 5) maxLines += 1;
+    else maxChars += 2;
+    lines = wrapLines(displayName, maxChars, maxLines);
+  }
+  const maxLinePx = Math.max(...lines.map((line) => estimateEditorialLineWidth(line, fontSize)), 1);
+  if (maxLinePx > 130) {
+    fontSize = Math.max(13, Math.floor(fontSize * (130 / maxLinePx)));
+  }
+  if (lines.length >= 4 && fontSize > 21) {
+    fontSize = 21;
+  }
   const lineHeight = Math.round(fontSize * 1.04);
   const totalTextH = lines.length * lineHeight;
   const subtitle = (item.subtitle || pack.shortTitle || '').trim().toUpperCase().slice(0, 22);

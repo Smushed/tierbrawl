@@ -422,6 +422,14 @@ test('resolveImagesBatch returns imageFit/isEditorial meta and excludes editoria
     assert.equal(res.images['Spider-Man: Into the Spider-Verse'], null);
     assert.equal(res.meta?.['Spider-Man: Into the Spider-Verse']?.isEditorial, true);
 
+    // Milestone 3 editorial pack contenders are also excluded from photo search and custom auto-hydration
+    assert.equal(searchLocalPackImages('Fullmetal Alchemist: Brotherhood', 'all').length, 0);
+    const m3Res = await resolveImagesBatch(['Fullmetal Alchemist: Brotherhood', 'Canada Goose']);
+    assert.equal(m3Res.images['Fullmetal Alchemist: Brotherhood'], null);
+    assert.equal(m3Res.meta?.['Fullmetal Alchemist: Brotherhood']?.isEditorial, true);
+    assert.equal(m3Res.images['Canada Goose'], null);
+    assert.equal(m3Res.meta?.['Canada Goose']?.isEditorial, true);
+
     // Autocomplete searchLocalCatalog also omits editorial poster cards
     const suggestions = searchLocalCatalog('Spider-Man: Into the Spider-Verse', 5);
     assert.ok(suggestions.length >= 1);
