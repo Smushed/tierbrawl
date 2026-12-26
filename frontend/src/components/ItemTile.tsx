@@ -48,7 +48,7 @@ export interface ItemTileProps {
   labelMode?: TileLabelMode;
   boardMode?: 'visual' | 'text';
   editorialArt?: boolean;
-  tileContext?: 'board' | 'tray';
+  tileContext?: 'board' | 'tray' | 'dock';
   scoreLabel?: string | null;
   badge?: ConsensusBadge | null;
   diffLabel?: string | null;
@@ -130,7 +130,7 @@ export const ItemTile = React.memo(function ItemTile({
     'item-tile',
     showImage ? 'is-visual-tile' : isPureTextLandscape ? 'is-text-card' : 'is-poster-card',
     showImage ? `is-fit-${fitMode}` : '',
-    tileContext === 'tray' ? 'is-tray-tile' : '',
+    tileContext === 'tray' ? 'is-tray-tile' : tileContext === 'dock' ? 'is-dock-tile' : '',
     showImage ? (showNameplate ? 'has-nameplate' : 'is-art-only') : '',
     onQuickRemove || onQuickRestore ? 'has-quick-remove' : '',
     editable ? 'is-editable-tile' : '',
@@ -192,7 +192,9 @@ export const ItemTile = React.memo(function ItemTile({
     return (
       <div
         ref={dragRef as React.Ref<HTMLDivElement>}
-        className={`item-tile-slot ${tileContext === 'tray' ? 'is-tray-slot' : ''} ${
+        className={`item-tile-slot ${
+          tileContext === 'tray' ? 'is-tray-slot' : tileContext === 'dock' ? 'is-dock-slot' : ''
+        } ${
           isPureTextLandscape ? 'is-text-slot' : ''
         } ${isDragging ? 'is-dragging-source' : ''}`}
         style={dragStyle}
@@ -236,6 +238,7 @@ export const ItemTile = React.memo(function ItemTile({
         aria-label={resolvedAriaLabel}
         title={tooltipTitle}
         data-item-id={item.id}
+        data-dock-tile={tileContext === 'dock' ? item.id : undefined}
       >
         {children}
       </button>
@@ -252,6 +255,7 @@ export const ItemTile = React.memo(function ItemTile({
             <img
               src={item.imageUrl}
               alt=""
+              draggable={false}
               loading={tileContext === 'tray' ? 'lazy' : 'eager'}
               decoding="async"
               referrerPolicy="no-referrer"

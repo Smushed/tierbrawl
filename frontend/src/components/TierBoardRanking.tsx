@@ -4,18 +4,22 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MeasuringStrategy,
+  MouseSensor,
   pointerWithin,
   rectIntersection,
-  TouchSensor,
+  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type Activators,
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type SensorInstance,
+  type SensorProps,
 } from '@dnd-kit/core';
 import {
   arrayMove,
@@ -26,14 +30,15 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  ArrowLeft,
+  ArrowRight,
   Ban,
+  Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
+  MoreHorizontal,
   Redo2,
   RotateCcw,
-  SkipForward,
   Undo2,
   Volume2,
   VolumeX,
@@ -141,6 +146,26 @@ type DropZoneKey = TierKey | typeof PASS_TIER_KEY | 'UNRANKED';
 const TIER_CONTAINER_PREFIX = 'tier:';
 const UNRANKED_CONTAINER_ID = 'tier:UNRANKED';
 const PASS_CONTAINER_ID = 'tier:PASS';
+const DOCK_DRAG_PREFIX = 'dock:';
+
+function stripDragPrefix(id: string): string {
+  return id.startsWith(DOCK_DRAG_PREFIX) ? id.slice(DOCK_DRAG_PREFIX.length) : id;
+}
+
+function triggerHaptic(ms: number): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // Ignore blocked or unsupported vibration
+    }
+  }
+}
+
+function isMobileOrCoarseViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(max-width: 1023px), (pointer: coarse)').matches;
+}
 
 function parseContainerTier(containerId: string): DropZoneKey | null {
   if (containerId === UNRANKED_CONTAINER_ID) return 'UNRANKED';
@@ -152,12 +177,327 @@ function parseContainerTier(containerId: string): DropZoneKey | null {
   return null;
 }
 
+interface DirectionalTouchSensorOptions {
+  /** Vertical drag distance (px) that immediately activates drag on dock tiles (0ms delay) */
+  dockVerticalDistance: number;
+  /** Horizontal swipe distance (px) that aborts drag on dock tiles so carousel scrolls smoothly */
+  dockHorizontalCancelDistance: number;
+  /** Motionless hold delay (ms) that also activates drag on dock tiles */
+  dockHoldDelay: number;
+  /** Motionless hold delay (ms) on board/tray tiles so vertical page scroll works cleanly */
+  boardHoldDelay: number;
+  /** Movement tolerance (px) while holding a board/tray tile before cancelling for page scroll */
+  boardHoldTolerance: number;
+}
+
+function getTrackedTouchCoordinates(
+  event: Event,
+  trackedIdentifier: number | null
+): { x: number; y: number; identifier: number | null } | null {
+  if (!('touches' in event)) return null;
+  const touchEvent = event as TouchEvent;
+  const findInList = (list: TouchList): Touch | null => {
+    if (trackedIdentifier !== null) {
+      for (let i = 0; i < list.length; i += 1) {
+        const t = list.item(i);
+        if (t && t.identifier === trackedIdentifier) return t;
+      }
+    }
+    return list.length > 0 ? list.item(0) : null;
+  };
+  const touch = findInList(touchEvent.touches) ?? findInList(touchEvent.changedTouches);
+  if (!touch) return null;
+  return { x: touch.clientX, y: touch.clientY, identifier: touch.identifier };
+}
+
+function suppressPostDragClick(event: Event): void {
+  event.stopPropagation();
+  event.preventDefault();
+}
+
+function preventDefaultEvent(event: Event): void {
+  if (event.cancelable) {
+    event.preventDefault();
+  }
+}
+
+/**
+ * Custom mobile touch sensor for Tier Brawl:
+ * - On bottom-dock tiles (`dock:*` / `[data-dock-tile]`):
+ *   - Vertical drag (`|dy| >= 6px` and `|dy| >= |dx|`) activates IMMEDIATELY (0ms delay!)
+ *   - Horizontal swipe (`|dx| >= 8px` and `|dx| > |dy|`) aborts so the carousel scrolls smoothly
+ *   - Motionless hold (`180ms`) also lifts the tile
+ *   - Short tap (`< 6px`) aborts cleanly so normal tap-to-focus works
+ * - On board/tray tiles:
+ *   - Short motionless hold (`150ms`, tolerance `8px`) lifts the tile while keeping vertical page scrolling natural
+ */
+class DirectionalTouchSensor implements SensorInstance {
+  public autoScrollEnabled = true;
+  private props: SensorProps<DirectionalTouchSensorOptions>;
+  private doc: Document;
+  private win: Window;
+  private isDockTile: boolean;
+  private activated = false;
+  private detached = false;
+  private initialCoordinates: { x: number; y: number } | null;
+  private touchIdentifier: number | null;
+  private timeoutId: number | null = null;
+  private cleanupClickTimerId: number | null = null;
+
+  constructor(props: SensorProps<DirectionalTouchSensorOptions>) {
+    this.props = props;
+    const target = props.event.target as Node | null;
+    this.doc = target?.ownerDocument ?? document;
+    this.win = this.doc.defaultView ?? window;
+    const targetEl = target instanceof Element ? target : target?.parentElement ?? null;
+    this.isDockTile =
+      String(props.active).startsWith(DOCK_DRAG_PREFIX) ||
+      Boolean(targetEl?.closest('[data-dock-tile], .is-dock-tile'));
+
+    const initial = getTrackedTouchCoordinates(props.event, null);
+    this.initialCoordinates = initial ? { x: initial.x, y: initial.y } : null;
+    this.touchIdentifier = initial?.identifier ?? null;
+
+    this.handleStart = this.handleStart.bind(this);
+    this.handleMove = this.handleMove.bind(this);
+    this.handleEnd = this.handleEnd.bind(this);
+    this.handleCancel = this.handleCancel.bind(this);
+    this.handleKeydown = this.handleKeydown.bind(this);
+    this.removeTextSelection = this.removeTextSelection.bind(this);
+
+    this.attach();
+  }
+
+  static activators: Activators<DirectionalTouchSensorOptions> = [
+    {
+      eventName: 'onTouchStart',
+      handler: ({ nativeEvent: event }: React.TouchEvent) => {
+        return event.touches.length <= 1;
+      },
+    },
+  ];
+
+  static setup(): () => void {
+    // Non-passive window touchmove listener forces preventDefault() to work on iOS Safari
+    const noop = () => {};
+    window.addEventListener('touchmove', noop, { capture: false, passive: false });
+    return () => {
+      window.removeEventListener('touchmove', noop);
+    };
+  }
+
+  private attach(): void {
+    if (!this.initialCoordinates) {
+      this.handleCancel();
+      return;
+    }
+
+    this.doc.addEventListener('touchmove', this.handleMove, { passive: false });
+    this.doc.addEventListener('touchend', this.handleEnd);
+    this.doc.addEventListener('touchcancel', this.handleCancel);
+    this.doc.addEventListener('keydown', this.handleKeydown);
+    this.win.addEventListener('resize', this.handleCancel);
+    this.win.addEventListener('visibilitychange', this.handleCancel);
+    this.win.addEventListener('dragstart', preventDefaultEvent);
+    this.win.addEventListener('contextmenu', preventDefaultEvent);
+
+    const holdDelay = this.isDockTile
+      ? this.props.options.dockHoldDelay
+      : this.props.options.boardHoldDelay;
+    this.timeoutId = this.win.setTimeout(() => {
+      this.timeoutId = null;
+      this.handleStart();
+    }, holdDelay);
+  }
+
+  private detach(): void {
+    if (this.detached) return;
+    this.detached = true;
+
+    if (this.timeoutId !== null) {
+      this.win.clearTimeout(this.timeoutId);
+      this.timeoutId = null;
+    }
+
+    this.doc.removeEventListener('touchmove', this.handleMove);
+    this.doc.removeEventListener('touchend', this.handleEnd);
+    this.doc.removeEventListener('touchcancel', this.handleCancel);
+    this.doc.removeEventListener('keydown', this.handleKeydown);
+    this.win.removeEventListener('resize', this.handleCancel);
+    this.win.removeEventListener('visibilitychange', this.handleCancel);
+    this.win.removeEventListener('dragstart', preventDefaultEvent);
+    this.win.removeEventListener('contextmenu', preventDefaultEvent);
+
+    if (this.activated) {
+      this.cleanupClickTimerId = this.win.setTimeout(() => {
+        this.doc.removeEventListener('click', suppressPostDragClick, true);
+        this.doc.removeEventListener('selectionchange', this.removeTextSelection);
+        this.cleanupClickTimerId = null;
+      }, 60);
+    } else if (this.cleanupClickTimerId !== null) {
+      this.win.clearTimeout(this.cleanupClickTimerId);
+      this.cleanupClickTimerId = null;
+    }
+  }
+
+  private handleStart(moveToCoords?: { x: number; y: number }): void {
+    if (this.activated || this.detached || !this.initialCoordinates) return;
+    if (this.timeoutId !== null) {
+      this.win.clearTimeout(this.timeoutId);
+      this.timeoutId = null;
+    }
+    this.activated = true;
+    this.doc.addEventListener('click', suppressPostDragClick, { capture: true });
+    this.removeTextSelection();
+    this.doc.addEventListener('selectionchange', this.removeTextSelection);
+    this.props.onStart(this.initialCoordinates);
+    if (moveToCoords) {
+      this.props.onMove(moveToCoords);
+    }
+  }
+
+  private handleMove(event: Event): void {
+    if (this.detached || !this.initialCoordinates) return;
+    const coords = getTrackedTouchCoordinates(event, this.touchIdentifier);
+    if (!coords) return;
+
+    const dx = coords.x - this.initialCoordinates.x;
+    const dy = coords.y - this.initialCoordinates.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (!this.activated) {
+      if (this.isDockTile) {
+        const { dockVerticalDistance, dockHorizontalCancelDistance } = this.props.options;
+        // Immediate 0ms activation on upward/downward drag off the dock carousel
+        if (absY >= dockVerticalDistance && absY >= absX) {
+          if (event.cancelable) event.preventDefault();
+          this.handleStart({ x: coords.x, y: coords.y });
+          return;
+        }
+        // Horizontal swipe -> abort drag so the dock carousel scrolls smoothly
+        if (absX >= dockHorizontalCancelDistance && absX > absY) {
+          this.handleCancel();
+          return;
+        }
+        return;
+      }
+
+      // Board/tray tile: cancel hold if finger moves past tolerance so vertical page scroll works
+      if (Math.hypot(dx, dy) > this.props.options.boardHoldTolerance) {
+        this.handleCancel();
+      }
+      return;
+    }
+
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+    this.props.onMove({ x: coords.x, y: coords.y });
+  }
+
+  private handleEnd(): void {
+    const wasActivated = this.activated;
+    this.detach();
+    if (!wasActivated) {
+      this.props.onAbort(this.props.active);
+    }
+    this.props.onEnd();
+  }
+
+  private handleCancel(): void {
+    const wasActivated = this.activated;
+    this.detach();
+    if (!wasActivated) {
+      this.props.onAbort(this.props.active);
+    }
+    this.props.onCancel();
+  }
+
+  private handleKeydown(event: KeyboardEvent): void {
+    if (event.code === 'Escape') {
+      this.handleCancel();
+    }
+  }
+
+  private removeTextSelection(): void {
+    this.doc.getSelection()?.removeAllRanges();
+  }
+}
+
+const DND_MEASURING_CONFIG = {
+  droppable: {
+    strategy: MeasuringStrategy.Always,
+    frequency: 80,
+  },
+};
+
+function isPointInsideRect(
+  point: { x: number; y: number },
+  rect: { left: number; right: number; top: number; bottom: number }
+): boolean {
+  return (
+    point.x >= rect.left &&
+    point.x <= rect.right &&
+    point.y >= rect.top &&
+    point.y <= rect.bottom
+  );
+}
+
 const tierCollisionDetection: CollisionDetection = (args) => {
-  const pointerHits = pointerWithin(args);
+  const { pointerCoordinates } = args;
+
+  // If pointer is inside the visible fixed mobile dock, treat it as Unranked
+  // (cancels accidental dock-tile drops onto tiers hidden behind the dock, and allows board-tile unrank)
+  if (pointerCoordinates && typeof document !== 'undefined') {
+    const dockEl = document.querySelector<HTMLElement>('.quick-tier-dock');
+    if (dockEl) {
+      const dockRect = dockEl.getBoundingClientRect();
+      if (dockRect.width > 0 && dockRect.height > 0 && isPointInsideRect(pointerCoordinates, dockRect)) {
+        const unrankedContainer = args.droppableContainers.find(
+          (c) => c.id === UNRANKED_CONTAINER_ID
+        );
+        if (unrankedContainer) {
+          return [{ id: UNRANKED_CONTAINER_ID, data: { droppableContainer: unrankedContainer, value: 0 } }];
+        }
+        return [];
+      }
+    }
+  }
+
+  // Re-read live viewport rects & filter out hidden (display: none -> 0x0) droppables
+  // so hidden mobile .unranked-tray items never pollute collisions and scrolled pages stay exact.
+  const liveRects = new Map(args.droppableRects);
+  const visibleContainers = args.droppableContainers.filter((container) => {
+    const node = container.node.current;
+    if (node) {
+      const r = node.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      liveRects.set(container.id, {
+        top: r.top,
+        left: r.left,
+        right: r.right,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+      });
+      return true;
+    }
+    const cached = args.droppableRects.get(container.id);
+    return Boolean(cached && cached.width > 0 && cached.height > 0);
+  });
+
+  const liveArgs = {
+    ...args,
+    droppableContainers: visibleContainers,
+    droppableRects: liveRects,
+  };
+
+  const pointerHits = pointerWithin(liveArgs);
   if (pointerHits.length > 0) return pointerHits;
-  const rectHits = rectIntersection(args);
+  const rectHits = rectIntersection(liveArgs);
   if (rectHits.length > 0) return rectHits;
-  return closestCenter(args);
+  return closestCenter(liveArgs);
 };
 
 interface SortableTileProps {
@@ -239,11 +579,68 @@ const SortableTile = React.memo(function SortableTile({
   );
 });
 
+interface DockDraggableTileProps {
+  item: TierItem;
+  selected: boolean;
+  disabled: boolean;
+  boardMode: 'visual' | 'text';
+  labelMode: TileLabelMode;
+  editorialArt: boolean;
+  onSelectItem: (itemId: string) => void;
+}
+
+const DockDraggableTile = React.memo(function DockDraggableTile({
+  item,
+  selected,
+  disabled,
+  boardMode,
+  labelMode,
+  editorialArt,
+  onSelectItem,
+}: DockDraggableTileProps) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `${DOCK_DRAG_PREFIX}${item.id}`,
+    disabled,
+  });
+
+  const { role: _dndRole, tabIndex: _dndTabIndex, ...safeAttributes } = attributes;
+
+  const handleClick = useCallback(() => {
+    if (!disabled) onSelectItem(item.id);
+  }, [disabled, item.id, onSelectItem]);
+
+  return (
+    <div className="quick-dock-strip-cell" role="listitem" data-dock-tile-id={item.id}>
+      <ItemTile
+        item={item}
+        selected={disabled ? undefined : selected}
+        editable={false}
+        isDragging={isDragging}
+        compact={false}
+        boardMode={boardMode}
+        labelMode={labelMode}
+        editorialArt={editorialArt}
+        tileContext="dock"
+        onClick={handleClick}
+        dragRef={setNodeRef}
+        dragProps={
+          {
+            ...safeAttributes,
+            ...listeners,
+          } as React.HTMLAttributes<HTMLButtonElement>
+        }
+      />
+    </div>
+  );
+});
+
 interface DroppableTierRowProps {
   tier: TierConfig;
   rowItems: TierItem[];
   locked: boolean;
   isOver: boolean;
+  justPlaced: boolean;
+  isDraggingAny: boolean;
   selectedItemId: string | null;
   activeItemName: string | null;
   editableTiles: boolean;
@@ -264,6 +661,8 @@ function DroppableTierRow({
   rowItems,
   locked,
   isOver,
+  justPlaced,
+  isDraggingAny,
   selectedItemId,
   activeItemName,
   editableTiles,
@@ -285,14 +684,26 @@ function DroppableTierRow({
 
   const canQuickAssign = Boolean(!onClickTierStamp && !locked && onQuickAssignTier && activeItemName);
 
+  const handleRowClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!canQuickAssign || isDraggingAny || !isMobileOrCoarseViewport()) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.item-tile, .item-tile-slot, button, a')) return;
+      onQuickAssignTier!(tier.key);
+    },
+    [canQuickAssign, isDraggingAny, onQuickAssignTier, tier.key]
+  );
+
   return (
     <div
       ref={setNodeRef}
       className={`tier-row ${rowItems.length === 0 ? 'is-empty-row' : ''} ${
         isOver ? 'is-drag-over' : ''
-      }`}
+      } ${justPlaced ? 'is-just-placed' : ''} ${canQuickAssign ? 'is-tappable-row' : ''}`}
       data-tier-row={tier.key}
+      data-tier-row-tap={tier.key}
       style={{ '--row-tier-color': tier.color } as React.CSSProperties}
+      onClick={handleRowClick}
     >
       {onClickTierStamp ? (
         <button
@@ -310,7 +721,11 @@ function DroppableTierRow({
           type="button"
           className="tier-stamp"
           style={{ backgroundColor: tier.color, color: tier.textColor, cursor: 'pointer' }}
-          onClick={() => onQuickAssignTier!(tier.key)}
+          data-quick-tier={tier.key}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickAssignTier!(tier.key);
+          }}
           aria-label={`Assign ${activeItemName} to ${tier.label}-Tier`}
           title={`Place ${activeItemName} in ${tier.label}-Tier`}
         >
@@ -345,7 +760,7 @@ function DroppableTierRow({
                     Drop tiles here or press {tier.key === 'SP' ? '1' : tier.key}
                   </span>
                   <span className="hint-pointer-coarse">
-                    Drag tiles here or tap {tier.label} below
+                    Tap this row to place or hold &amp; drag
                   </span>
                 </span>
               )
@@ -537,6 +952,7 @@ interface DroppableUnrankedTrayProps {
   unrankedItems: TierItem[];
   locked: boolean;
   isOver: boolean;
+  hideOnMobileDock: boolean;
   selectedItemId: string | null;
   editableTiles: boolean;
   compact: boolean;
@@ -553,6 +969,7 @@ function DroppableUnrankedTray({
   unrankedItems,
   locked,
   isOver,
+  hideOnMobileDock,
   selectedItemId,
   editableTiles,
   compact,
@@ -574,7 +991,7 @@ function DroppableUnrankedTray({
       ref={setNodeRef}
       className={`unranked-tray ${unrankedItems.length > 0 ? 'has-unranked' : ''} ${
         isOver ? 'is-drag-over' : ''
-      }`}
+      } ${hideOnMobileDock ? 'is-hidden-on-mobile-dock' : ''}`}
       aria-label="Unranked items"
     >
       <div className="unranked-header">
@@ -637,9 +1054,9 @@ export function TierBoardRanking({
   placementOrder,
   onChangePlacementOrder,
   actionSlot,
-  dockPrimaryAction,
-  dockSecondaryAction,
-  dockCompleteTitle = 'Ready to lock in your board?',
+  dockPrimaryAction: _dockPrimaryAction,
+  dockSecondaryAction: _dockSecondaryAction,
+  dockCompleteTitle: _dockCompleteTitle,
   editorialArt = false,
   allowEmptyBoard = false,
   onClickTierStamp,
@@ -659,6 +1076,7 @@ export function TierBoardRanking({
   const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
   const [internalOrder, setInternalOrder] = useState<string[]>([]);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [activeDragFromDock, setActiveDragFromDock] = useState(false);
   const [overZone, setOverZone] = useState<DropZoneKey | null>(null);
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
@@ -668,20 +1086,31 @@ export function TierBoardRanking({
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sfxEnabled, setSfxEnabled] = useState(() => isSoundEnabled());
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [justPlacedTier, setJustPlacedTier] = useState<{ key: TierKey; seq: number } | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const passShelfRef = useRef<HTMLElement | null>(null);
   const passHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const passPulseTimerRef = useRef<number | null>(null);
+  const justPlacedTimerRef = useRef<number | null>(null);
+  const justPlacedSeqRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
   const toastIdRef = useRef(0);
   const toastRemainingRef = useRef(0);
   const toastStartedAtRef = useRef(0);
   const toastPausedRef = useRef(false);
   const lastDraggedIdRef = useRef<string | null>(null);
+  const lastDragEndedAtRef = useRef<number>(0);
   const clearDraggedTimerRef = useRef<number | null>(null);
   const helpWrapRef = useRef<HTMLDivElement | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toolsWrapRef = useRef<HTMLDivElement | null>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const dockStripRef = useRef<HTMLDivElement | null>(null);
   const shortcutsPopoverId = useId();
+  const toolsMenuId = useId();
+  const toolsTriggerId = useId();
   const { labelMode, setLabelMode } = useTileLabelMode();
 
   useEffect(() => subscribeSoundEnabled(setSfxEnabled), []);
@@ -771,6 +1200,54 @@ export function TierBoardRanking({
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (clearDraggedTimerRef.current !== null) window.clearTimeout(clearDraggedTimerRef.current);
       if (passPulseTimerRef.current !== null) window.clearTimeout(passPulseTimerRef.current);
+      if (justPlacedTimerRef.current !== null) window.clearTimeout(justPlacedTimerRef.current);
+    };
+  }, []);
+
+  // Dismiss compact mobile toolbar overflow menu on outside click, focus exit, Tab, or Escape
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (toolsWrapRef.current && !toolsWrapRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (toolsWrapRef.current && !toolsWrapRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setToolsMenuOpen(false);
+        toolsBtnRef.current?.focus();
+      } else if (e.key === 'Tab') {
+        setToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('focusin', onFocusIn);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [toolsMenuOpen]);
+
+  // Close mobile toolbar overflow menu if viewport widens to desktop
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const desktopMq = window.matchMedia('(min-width: 1024px)');
+    const onDesktopChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setToolsMenuOpen(false);
+      }
+    };
+    desktopMq.addEventListener('change', onDesktopChange);
+    return () => {
+      desktopMq.removeEventListener('change', onDesktopChange);
     };
   }, []);
 
@@ -915,12 +1392,27 @@ export function TierBoardRanking({
   // Clear dock edit mode whenever `allPlaced` transitions false->true (or becomes false)
   const allPlacedNow = items.length > 0 && unrankedItems.length === 0;
   const prevAllPlacedRef = useRef(allPlacedNow);
+  const prevShuffleSeedRef = useRef(shuffleSeed);
+  const pendingShuffleResetRef = useRef(false);
   useEffect(() => {
     if ((allPlacedNow && !prevAllPlacedRef.current) || !allPlacedNow) {
       setEditingInDock(false);
     }
     prevAllPlacedRef.current = allPlacedNow;
   }, [allPlacedNow]);
+
+  // Keep fresh 0/N boards stationary at unrankedItems[0] (scrollLeft = 0) when shuffleSeed settles after mount
+  useEffect(() => {
+    if (prevShuffleSeedRef.current === shuffleSeed) return;
+    prevShuffleSeedRef.current = shuffleSeed;
+    if (!locked && Object.keys(placements).length === 0) {
+      pendingShuffleResetRef.current = true;
+      setSelectionDismissed(false);
+      setEditingInDock(false);
+      setSelectedItemId(orderedPoolItems[0]?.id ?? null);
+      dockStripRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+    }
+  }, [locked, orderedPoolItems, placements, shuffleSeed]);
 
   // Keep a valid active item selected for instant 1-tap mobile & keyboard flow (unless user explicitly pressed Escape)
   useEffect(() => {
@@ -943,6 +1435,12 @@ export function TierBoardRanking({
     }
     return unrankedItems[0] ?? null;
   }, [itemById, selectedItemId, selectionDismissed, unrankedItems]);
+
+  // Active unranked contender targeted by the mobile bottom dock strip when not explicitly editing a placed/passed tile
+  const dockActiveItem = useMemo(() => {
+    if (activeItem && !placements[activeItem.id]) return activeItem;
+    return unrankedItems[0] ?? null;
+  }, [activeItem, placements, unrankedItems]);
 
   const pushHistory = useCallback(
     (snapshot?: HistorySnapshot): HistorySnapshot => {
@@ -1078,34 +1576,6 @@ export function TierBoardRanking({
       setSelectedItemId(itemId);
     },
     [assignTier, locked]
-  );
-
-  const handleReviewPassedInDock = useCallback(() => {
-    if (passedItems.length === 0) return;
-    dismissToast();
-    setPassShelfCollapsed(false);
-    triggerPassShelfHighlight();
-    scrollPassShelfIntoView(false);
-    if (!locked) {
-      setSelectionDismissed(false);
-      setSelectedItemId(passedItems[0]!.id);
-      setEditingInDock(true);
-    }
-  }, [dismissToast, locked, passedItems, scrollPassShelfIntoView, triggerPassShelfHighlight]);
-
-  const handleStepPassed = useCallback(
-    (delta: -1 | 1) => {
-      if (locked || passedItems.length <= 1) return;
-      setSelectionDismissed(false);
-      const curIdx = activeItem ? passedItems.findIndex((it) => it.id === activeItem.id) : -1;
-      if (curIdx < 0) {
-        setSelectedItemId(passedItems[0]?.id ?? null);
-        return;
-      }
-      const nextIdx = (curIdx + delta + passedItems.length) % passedItems.length;
-      setSelectedItemId(passedItems[nextIdx]?.id ?? null);
-    },
-    [activeItem, locked, passedItems]
   );
 
   const handleToastUndo = useCallback(() => {
@@ -1369,25 +1839,57 @@ export function TierBoardRanking({
     shortcutsOpen,
   ]);
 
-  // @dnd-kit pointer, touch, and keyboard sensors
+  // Prevent native browser scrolling from hijacking touchmove while any drag is actively underway
+  useEffect(() => {
+    if (!activeDragId) return;
+    const blockScrollDuringDrag = (e: TouchEvent) => {
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('touchmove', blockScrollDuringDrag, { passive: false });
+    return () => {
+      document.removeEventListener('touchmove', blockScrollDuringDrag);
+    };
+  }, [activeDragId]);
+
+  // @dnd-kit mouse, directional touch, and keyboard sensors
+  // (MouseSensor handles desktop + narrow non-touch windows; DirectionalTouchSensor gives 0ms upward drag from dock + smooth carousel swipe + 150ms board-tile hold)
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(MouseSensor, {
       activationConstraint: { distance: 5 },
     }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 140, tolerance: 6 },
+    useSensor(DirectionalTouchSensor, {
+      dockVerticalDistance: 6,
+      dockHorizontalCancelDistance: 8,
+      dockHoldDelay: 180,
+      boardHoldDelay: 150,
+      boardHoldTolerance: 8,
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
 
+  const flashTierRow = useCallback((tierKey: TierKey) => {
+    if (justPlacedTimerRef.current !== null) {
+      window.clearTimeout(justPlacedTimerRef.current);
+    }
+    justPlacedSeqRef.current += 1;
+    setJustPlacedTier({ key: tierKey, seq: justPlacedSeqRef.current });
+    justPlacedTimerRef.current = window.setTimeout(() => {
+      setJustPlacedTier(null);
+      justPlacedTimerRef.current = null;
+    }, 420);
+  }, []);
+
   const resolveOverZone = useCallback(
     (overId: string | null | undefined): DropZoneKey | null => {
       if (!overId) return null;
       const direct = parseContainerTier(overId);
       if (direct) return direct;
-      const placed = placements[overId];
+      const cleanId = stripDragPrefix(overId);
+      const placed = placements[cleanId];
       if (!placed) return 'UNRANKED';
       if (placed === PASS_TIER_KEY) return PASS_TIER_KEY;
       return placed;
@@ -1404,24 +1906,147 @@ export function TierBoardRanking({
       }
       setSelectionDismissed(false);
       setSelectedItemId(itemId);
-      if (allPlacedNow && !onEditItem && placements[itemId]) {
+      if (!onEditItem && placements[itemId]) {
         setEditingInDock(true);
       }
       onEditItem?.(itemId);
     },
-    [allPlacedNow, locked, onEditItem, placements]
+    [locked, onEditItem, placements]
   );
 
-  const handleQuickAssignTier = useCallback(
-    (tierKey: TierKey) => {
-      if (locked || !activeItem) return;
-      assignTier(activeItem.id, tierKey, { autoAdvance: true, showFeedback: false });
+  const handleDockStripSelect = useCallback(
+    (itemId: string) => {
+      if (locked) return;
+      if (lastDraggedIdRef.current === itemId) {
+        lastDraggedIdRef.current = null;
+        return;
+      }
+      setSelectionDismissed(false);
+      setEditingInDock(false);
+      setSelectedItemId(itemId);
     },
-    [activeItem, assignTier, locked]
+    [locked]
   );
+
+  const handleRowQuickAssignTier = useCallback(
+    (tierKey: TierKey) => {
+      if (locked) return;
+      if (Date.now() - lastDragEndedAtRef.current < 80) return;
+      const targetItem =
+        isMobileOrCoarseViewport() && !editingInDock ? dockActiveItem : activeItem;
+      if (!targetItem) return;
+      assignTier(targetItem.id, tierKey, { autoAdvance: true, showFeedback: false });
+      setEditingInDock(false);
+      flashTierRow(tierKey);
+      if (isMobileOrCoarseViewport()) {
+        triggerHaptic(10);
+      }
+    },
+    [activeItem, assignTier, dockActiveItem, editingInDock, flashTierRow, locked]
+  );
+
+  const handleNudgeWithinTier = useCallback(
+    (itemId: string, delta: -1 | 1) => {
+      if (locked) return;
+      const tierKey = placements[itemId];
+      if (!tierKey || tierKey === PASS_TIER_KEY) return;
+      const tierIds = itemsByTier[tierKey].map((it) => it.id);
+      const idx = tierIds.indexOf(itemId);
+      const targetIdx = idx + delta;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= tierIds.length) return;
+      pushHistory();
+      dismissToast();
+      const reorderedTier = arrayMove(tierIds, idx, targetIdx);
+      const nextOrder: string[] = [];
+      for (const t of tiers) {
+        if (t.key === tierKey) {
+          nextOrder.push(...reorderedTier);
+        } else {
+          nextOrder.push(...itemsByTier[t.key].map((it) => it.id));
+        }
+      }
+      updateOrder(nextOrder);
+      triggerHaptic(8);
+      const itemObj = itemById.get(itemId);
+      announce(
+        `Moved ${itemObj?.name ?? 'item'} ${delta < 0 ? 'left' : 'right'} in ${
+          tierByKey.get(tierKey)?.label ?? tierKey
+        }-Tier`
+      );
+    },
+    [
+      announce,
+      dismissToast,
+      itemById,
+      itemsByTier,
+      locked,
+      placements,
+      pushHistory,
+      tierByKey,
+      tiers,
+      updateOrder,
+    ]
+  );
+
+  const handleToolsMenuKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const menuItems = Array.from(
+      toolsMenuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
+    );
+    if (menuItems.length === 0) return;
+    e.preventDefault();
+    const cur = menuItems.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIdx = 0;
+    if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = menuItems.length - 1;
+    } else if (e.key === 'ArrowDown') {
+      nextIdx = cur < 0 ? 0 : (cur + 1) % menuItems.length;
+    } else {
+      nextIdx = cur <= 0 ? menuItems.length - 1 : cur - 1;
+    }
+    menuItems[nextIdx]?.focus();
+  }, []);
+
+  // Keep active unranked tile fully visible inside the mobile bottom carousel (aligned with scroll-snap-align: start)
+  useEffect(() => {
+    const strip = dockStripRef.current;
+    if (!strip) return;
+    if (pendingShuffleResetRef.current) {
+      pendingShuffleResetRef.current = false;
+      strip.scrollTo({ left: 0, behavior: 'auto' });
+      return;
+    }
+    if (editingInDock || !dockActiveItem) return;
+    const cells = Array.from(strip.querySelectorAll<HTMLElement>('[data-dock-tile-id]'));
+    const activeIdx = cells.findIndex((el) => el.dataset.dockTileId === dockActiveItem.id);
+    if (activeIdx < 0) return;
+    const activeCell = cells[activeIdx]!;
+    const padStart = 4;
+    const padEnd = 20;
+    let targetLeft: number;
+    if (activeIdx === 0) {
+      targetLeft = 0;
+    } else {
+      const cellLeft = Math.max(0, activeCell.offsetLeft - padStart);
+      const cellRight = activeCell.offsetLeft + activeCell.offsetWidth + padEnd;
+      const viewLeft = strip.scrollLeft;
+      const viewRight = viewLeft + strip.clientWidth;
+      if (cellLeft >= viewLeft && cellRight <= viewRight) {
+        return;
+      }
+      const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      targetLeft = Math.min(cellLeft, maxScroll);
+    }
+    if (Math.abs(strip.scrollLeft - targetLeft) < 1) return;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: targetLeft, behavior: prefersReduced ? 'auto' : 'smooth' });
+  }, [dockActiveItem, editingInDock, unrankedItems.length]);
 
   const dndAnnouncements = useMemo<Announcements>(() => {
-    const labelForItem = (id: string | number) => itemById.get(String(id))?.name ?? 'Contender';
+    const labelForItem = (id: string | number) =>
+      itemById.get(stripDragPrefix(String(id)))?.name ?? 'Contender';
     const labelForZone = (overId: string | number | undefined) => {
       const zone = resolveOverZone(overId !== undefined ? String(overId) : null);
       if (!zone) return null;
@@ -1452,47 +2077,6 @@ export function TierBoardRanking({
     };
   }, [itemById, resolveOverZone, tierByKey]);
 
-  const inlineDockLockAction = useMemo(() => {
-    if (!dockPrimaryAction) return null;
-    if (
-      React.isValidElement<{
-        className?: string;
-        children?: React.ReactNode;
-        'aria-label'?: string;
-      }>(dockPrimaryAction)
-    ) {
-      const extractText = (node: React.ReactNode): string => {
-        if (typeof node === 'string' || typeof node === 'number') return String(node);
-        if (Array.isArray(node)) return node.map(extractText).join('');
-        if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
-          return extractText(node.props.children);
-        }
-        return '';
-      };
-      const fullLabel = extractText(dockPrimaryAction.props.children).trim();
-      const existing = (dockPrimaryAction.props.className ?? '').replace(/\bbtn-sm\b/g, 'btn-xs');
-      const nextClass = `${existing} ${existing.includes('btn-xs') ? '' : 'btn-xs'} dock-lock-btn`.trim();
-      const compactLabel =
-        fullLabel.length > 9
-          ? /export/i.test(fullLabel)
-            ? 'Export'
-            : /lock/i.test(fullLabel)
-              ? 'Lock In'
-              : 'Finish'
-          : null;
-      return React.cloneElement(dockPrimaryAction, {
-        className: nextClass,
-        ...(compactLabel
-          ? {
-              'aria-label': dockPrimaryAction.props['aria-label'] ?? fullLabel,
-              children: <span>{compactLabel}</span>,
-            }
-          : {}),
-      });
-    }
-    return <span className="dock-lock-btn">{dockPrimaryAction}</span>;
-  }, [dockPrimaryAction]);
-
   const scheduleClearLastDragged = useCallback(() => {
     if (clearDraggedTimerRef.current !== null) {
       window.clearTimeout(clearDraggedTimerRef.current);
@@ -1504,14 +2088,24 @@ export function TierBoardRanking({
   }, []);
 
   const handleDragStart = (event: DragStartEvent) => {
-    const id = String(event.active.id);
+    const rawId = String(event.active.id);
+    const id = stripDragPrefix(rawId);
     if (clearDraggedTimerRef.current !== null) {
       window.clearTimeout(clearDraggedTimerRef.current);
       clearDraggedTimerRef.current = null;
     }
+    const activatorType = event.activatorEvent?.type ?? '';
+    if (
+      activatorType.startsWith('touch') ||
+      (isMobileOrCoarseViewport() && !activatorType.startsWith('mouse') && !activatorType.startsWith('key'))
+    ) {
+      triggerHaptic(15);
+    }
     lastDraggedIdRef.current = id;
     setSelectionDismissed(false);
+    setEditingInDock(false);
     setActiveDragId(id);
+    setActiveDragFromDock(rawId.startsWith(DOCK_DRAG_PREFIX));
     setSelectedItemId(id);
   };
 
@@ -1521,10 +2115,19 @@ export function TierBoardRanking({
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    const activeId = String(event.active.id);
-    const overId = event.over ? String(event.over.id) : null;
+    const rawActiveId = String(event.active.id);
+    const wasFromDock = rawActiveId.startsWith(DOCK_DRAG_PREFIX);
+    const activeId = stripDragPrefix(rawActiveId);
+    const overId =
+      event.over != null
+        ? String(event.over.id)
+        : event.collisions && event.collisions.length > 0
+          ? String(event.collisions[0]!.id)
+          : null;
+    lastDragEndedAtRef.current = Date.now();
     scheduleClearLastDragged();
     setActiveDragId(null);
+    setActiveDragFromDock(false);
     setOverZone(null);
 
     if (!overId || locked) return;
@@ -1540,26 +2143,31 @@ export function TierBoardRanking({
     if (directZone === PASS_TIER_KEY) {
       if (allowPass && placements[activeId] !== PASS_TIER_KEY) {
         setPassShelfCollapsed(false);
-        assignTier(activeId, PASS_TIER_KEY, { autoAdvance: false, showFeedback: true });
+        assignTier(activeId, PASS_TIER_KEY, { autoAdvance: wasFromDock, showFeedback: true });
       }
       return;
     }
 
     if (directZone) {
       // Dropped onto a tier row container
-      assignTier(activeId, directZone, { autoAdvance: false });
+      assignTier(activeId, directZone, { autoAdvance: wasFromDock });
+      if (wasFromDock) {
+        flashTierRow(directZone);
+        triggerHaptic(10);
+      }
       return;
     }
 
     // Dropped onto another item tile
-    if (activeId === overId) return;
+    const cleanOverId = stripDragPrefix(overId);
+    if (activeId === cleanOverId) return;
     const rawSource = placements[activeId] ?? null;
-    const rawTarget = placements[overId] ?? null;
+    const rawTarget = placements[cleanOverId] ?? null;
 
     if (rawTarget === PASS_TIER_KEY) {
       if (allowPass && rawSource !== PASS_TIER_KEY) {
         setPassShelfCollapsed(false);
-        assignTier(activeId, PASS_TIER_KEY, { autoAdvance: false, showFeedback: true });
+        assignTier(activeId, PASS_TIER_KEY, { autoAdvance: wasFromDock, showFeedback: true });
       }
       return;
     }
@@ -1578,7 +2186,7 @@ export function TierBoardRanking({
       // Reorder left-to-right within the same tier!
       const tierIds = itemsByTier[targetTier].map((it) => it.id);
       const oldIdx = tierIds.indexOf(activeId);
-      const newIdx = tierIds.indexOf(overId);
+      const newIdx = tierIds.indexOf(cleanOverId);
       if (oldIdx >= 0 && newIdx >= 0 && oldIdx !== newIdx) {
         pushHistory();
         dismissToast();
@@ -1598,12 +2206,18 @@ export function TierBoardRanking({
     }
 
     // Cross-tier drop directly onto target item -> place in targetTier at overId's position
-    assignTier(activeId, targetTier, { autoAdvance: false, insertBeforeId: overId });
+    assignTier(activeId, targetTier, { autoAdvance: wasFromDock, insertBeforeId: cleanOverId });
+    if (wasFromDock) {
+      flashTierRow(targetTier);
+      triggerHaptic(10);
+    }
   };
 
   const handleDragCancel = () => {
+    lastDragEndedAtRef.current = Date.now();
     scheduleClearLastDragged();
     setActiveDragId(null);
+    setActiveDragFromDock(false);
     setOverZone(null);
   };
 
@@ -1635,230 +2249,400 @@ export function TierBoardRanking({
     activePlacementVal && activePlacementVal !== PASS_TIER_KEY
       ? (tierByKey.get(activePlacementVal)?.label ?? activePlacementVal)
       : null;
-  const activePassedIndex =
-    activeItem && activePlacementVal === PASS_TIER_KEY
-      ? passedItems.findIndex((it) => it.id === activeItem.id)
-      : -1;
-  const showMobileDockPassBar = Boolean(
-    !locked &&
-      !hideMobileDock &&
-      passedCount > 0 &&
-      activeItem &&
-      !(allPlaced && dockPrimaryAction && !editingInDock) &&
-      activePlacementVal !== PASS_TIER_KEY
+  const activeTierItems =
+    activeItem && activePlacementVal && activePlacementVal !== PASS_TIER_KEY
+      ? itemsByTier[activePlacementVal]
+      : [];
+  const activeTileTierIndex = activeItem
+    ? activeTierItems.findIndex((it) => it.id === activeItem.id)
+    : -1;
+  const rowAssignItem = editingInDock ? activeItem : (dockActiveItem ?? activeItem);
+  const showPlacedEditBar = Boolean(
+    editingInDock && activeItem && (activePlacementLabel || activePlacementVal === PASS_TIER_KEY)
   );
+  const showMobileDock = Boolean(
+    !locked && !hideMobileDock && (unrankedItems.length > 0 || showPlacedEditBar)
+  );
+  const hideUnrankedTrayOnMobile = Boolean(
+    !locked && !hideMobileDock && !unrankedHeaderSlot && !unrankedFooterSlot
+  );
+  const hideActionSlotOnMobileEmpty = Boolean(!hideMobileDock && !locked && scoredCount === 0);
 
   return (
     <div
       ref={workspaceRef}
-      className={`ranking-workspace ${showMobileDockPassBar ? 'has-dock-pass-bar' : ''}`}
+      className={`ranking-workspace ${showMobileDock ? 'has-mobile-dock' : ''} ${
+        activeDragId !== null ? 'is-dragging-active' : ''
+      }`}
     >
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
       {items.length > 0 && (
         <div className="ranking-toolbar">
-          <div className="ranking-progress-group">
-            <div className="ranking-progress-text">
-              <span className="mono-metric">
-                {handledCount}/{items.length}
-              </span>
-              <span>{passedCount > 0 ? 'RANKED' : `RANKED (${pct}%)`}</span>
-              {passedCount > 0 && (
+          <div className="ranking-toolbar-top-row">
+            <div className="ranking-progress-group">
+              <div className="ranking-progress-text">
+                <span className="mono-metric">
+                  {handledCount}/{items.length}
+                </span>
+                <span className="ranking-progress-label-full">
+                  {passedCount > 0 ? 'RANKED' : `RANKED (${pct}%)`}
+                </span>
+                {passedCount > 0 && (
+                  <button
+                    type="button"
+                    className="pass-count-pill"
+                    onClick={handleJumpToPassShelf}
+                    data-toolbar-pass-badge
+                    aria-label={`${passedCount} Passed — jump to Passed shelf`}
+                    title="Jump to Passed shelf"
+                  >
+                    <Ban size={11} aria-hidden="true" />
+                    <span>{passedCount} Passed</span>
+                  </button>
+                )}
+              </div>
+              <div className="progress-track" aria-hidden="true">
+                <div
+                  className={`progress-fill ${pct >= 100 ? 'is-complete' : ''}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+
+            {!locked &&
+              activeItem &&
+              (!placements[activeItem.id] || activePlacementVal === PASS_TIER_KEY) && (
+                <div
+                  className={`toolbar-next-up ${
+                    activePlacementVal === PASS_TIER_KEY ? 'is-passed-preview' : ''
+                  }`}
+                  aria-live="polite"
+                >
+                  {activeItem.imageUrl && (
+                    <span
+                      className={`toolbar-next-thumb ${
+                        activeItem.imageFit === 'contain' ? 'is-fit-contain' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <img src={activeItem.imageUrl} alt="" referrerPolicy="no-referrer" />
+                    </span>
+                  )}
+                  <span className="toolbar-next-label">
+                    <span className="toolbar-next-kicker">
+                      {activePlacementVal === PASS_TIER_KEY ? 'PASSED' : 'NEXT'}
+                    </span>
+                    <strong className="toolbar-next-name">
+                      {activeHideLabel
+                        ? activeItemIndex >= 0
+                          ? `#${activeItemIndex + 1}`
+                          : 'Photo'
+                        : activeItem.name}
+                    </strong>
+                  </span>
+                </div>
+              )}
+
+            {/* Compact mobile (<640px) inline Undo + ⋯ tools popover */}
+            <div className="toolbar-mobile-controls">
+              {!locked && (
                 <button
                   type="button"
-                  className="pass-count-pill"
-                  onClick={handleJumpToPassShelf}
-                  data-toolbar-pass-badge
-                  aria-label={`${passedCount} Passed — jump to Passed shelf`}
-                  title="Jump to Passed shelf"
+                  className="btn btn-ghost btn-icon toolbar-mobile-icon-btn"
+                  disabled={history.length === 0}
+                  onClick={handleUndo}
+                  aria-label="Undo"
+                  title="Undo"
+                  data-mobile-undo-btn
                 >
-                  <Ban size={11} aria-hidden="true" />
-                  <span>{passedCount} Passed</span>
+                  <Undo2 size={16} aria-hidden="true" />
                 </button>
               )}
-            </div>
-            <div className="progress-track" aria-hidden="true">
-              <div
-                className={`progress-fill ${pct >= 100 ? 'is-complete' : ''}`}
-                style={{ width: `${pct}%` }}
-              />
+
+              <div className="toolbar-more-wrap" ref={toolsWrapRef}>
+                <button
+                  ref={toolsBtnRef}
+                  id={toolsTriggerId}
+                  type="button"
+                  className={`btn btn-ghost btn-icon toolbar-mobile-icon-btn ${
+                    toolsMenuOpen ? 'is-active' : ''
+                  }`}
+                  aria-haspopup="menu"
+                  aria-expanded={toolsMenuOpen}
+                  aria-controls={toolsMenuId}
+                  aria-label="Board tools"
+                  title="Board tools"
+                  onClick={() => setToolsMenuOpen((open) => !open)}
+                  data-toolbar-more-btn
+                >
+                  <MoreHorizontal size={17} aria-hidden="true" />
+                </button>
+
+                {toolsMenuOpen && (
+                  <div
+                    ref={toolsMenuRef}
+                    id={toolsMenuId}
+                    className="toolbar-more-menu"
+                    role="menu"
+                    aria-labelledby={toolsTriggerId}
+                    onKeyDown={handleToolsMenuKeyDown}
+                    data-toolbar-more-menu
+                  >
+                    {!locked && allowPass && dockActiveItem && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="toolbar-more-item"
+                        title={`Pass on ${dockActiveItem.name} (never tried)`}
+                        aria-label={`Pass on ${dockActiveItem.name}`}
+                        onClick={() => {
+                          assignTier(dockActiveItem.id, PASS_TIER_KEY, {
+                            autoAdvance: true,
+                            showFeedback: true,
+                          });
+                          setToolsMenuOpen(false);
+                        }}
+                        data-mobile-pass-btn
+                      >
+                        <Ban size={14} aria-hidden="true" />
+                        <span className="toolbar-more-label">Pass active item</span>
+                      </button>
+                    )}
+                    {!locked && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="toolbar-more-item"
+                        disabled={redoStack.length === 0}
+                        onClick={() => {
+                          handleRedo();
+                          setToolsMenuOpen(false);
+                        }}
+                        data-mobile-redo-btn
+                      >
+                        <Redo2 size={14} aria-hidden="true" />
+                        <span className="toolbar-more-label">Redo</span>
+                      </button>
+                    )}
+                    {!locked && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="toolbar-more-item"
+                        disabled={handledCount === 0}
+                        onClick={() => {
+                          handleReset();
+                          setToolsMenuOpen(false);
+                        }}
+                        data-mobile-reset-btn
+                      >
+                        <RotateCcw size={14} aria-hidden="true" />
+                        <span className="toolbar-more-label">Reset board</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={sfxEnabled}
+                      className={`toolbar-more-item ${sfxEnabled ? 'is-checked' : ''}`}
+                      onClick={() => {
+                        const next = !sfxEnabled;
+                        setSoundEnabled(next);
+                        if (next) playSound('place');
+                      }}
+                      data-mobile-sfx-toggle
+                    >
+                      {sfxEnabled ? (
+                        <Volume2 size={14} aria-hidden="true" />
+                      ) : (
+                        <VolumeX size={14} aria-hidden="true" />
+                      )}
+                      <span className="toolbar-more-label">Sound FX</span>
+                      <span className="toolbar-more-check" aria-hidden="true">
+                        {sfxEnabled ? <Check size={14} /> : null}
+                      </span>
+                    </button>
+                    {hasAnyImages && !editorialArt && (
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={labelsVisible}
+                        className={`toolbar-more-item ${labelsVisible ? 'is-checked' : ''}`}
+                        onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
+                        data-mobile-label-toggle
+                      >
+                        <span className="toolbar-more-aa" aria-hidden="true">
+                          Aa
+                        </span>
+                        <span className="toolbar-more-label">Tile labels</span>
+                        <span className="toolbar-more-check" aria-hidden="true">
+                          {labelsVisible ? <Check size={14} /> : null}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-
-          {!locked &&
-            activeItem &&
-            (!placements[activeItem.id] || activePlacementVal === PASS_TIER_KEY) && (
-              <div
-                className={`toolbar-next-up ${
-                  activePlacementVal === PASS_TIER_KEY ? 'is-passed-preview' : ''
-                }`}
-                aria-live="polite"
-              >
-                {activeItem.imageUrl && (
-                  <span
-                    className={`toolbar-next-thumb ${
-                      activeItem.imageFit === 'contain' ? 'is-fit-contain' : ''
-                    }`}
-                    aria-hidden="true"
-                  >
-                    <img src={activeItem.imageUrl} alt="" referrerPolicy="no-referrer" />
-                  </span>
-                )}
-                <span className="toolbar-next-label">
-                  <span className="toolbar-next-kicker">
-                    {activePlacementVal === PASS_TIER_KEY ? 'PASSED' : 'NEXT'}
-                  </span>
-                  <strong className="toolbar-next-name">
-                    {activeHideLabel
-                      ? activeItemIndex >= 0
-                        ? `#${activeItemIndex + 1}`
-                        : 'Photo'
-                      : activeItem.name}
-                  </strong>
-                </span>
-              </div>
-            )}
 
           <div className="ranking-toolbar-actions">
-          {!locked && allowPass && activeItem && placements[activeItem.id] !== PASS_TIER_KEY && (
-            <button
-              type="button"
-              className="pass-btn"
-              onClick={() =>
-                assignTier(activeItem.id, PASS_TIER_KEY, {
-                  autoAdvance: true,
-                  showFeedback: true,
-                })
-              }
-              title={`Mark ${activeItem.name} as Passed / Never Tried (P)`}
-              aria-label={`Pass on ${activeItem.name} (never tried)`}
-              data-pass-btn
-            >
-              <Ban size={13} aria-hidden="true" />
-              <span>Pass</span>
-            </button>
-          )}
-          {!locked && activeItem && activePlacementVal === PASS_TIER_KEY && (
-            <button
-              type="button"
-              className="pass-btn"
-              onClick={() => handleRestorePassedItem(activeItem.id)}
-              title={`Restore ${activeItem.name} to Unranked (Backspace)`}
-              aria-label={`Unrank ${activeItem.name}`}
-              data-toolbar-unrank-pass
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              <span>Unrank</span>
-            </button>
-          )}
-          <div className="toolbar-help-wrap" ref={helpWrapRef}>
-            <button
-              ref={helpBtnRef}
-              type="button"
-              className={`btn btn-ghost btn-icon toolbar-help-btn ${
-                shortcutsOpen ? 'is-active' : ''
-              }`}
-              aria-label="Keyboard shortcuts"
-              aria-expanded={shortcutsOpen}
-              aria-haspopup="true"
-              aria-controls={shortcutsPopoverId}
-              title="Keyboard shortcuts"
-              onClick={() => setShortcutsOpen((open) => !open)}
-            >
-              <span aria-hidden="true">?</span>
-            </button>
-            {shortcutsOpen && (
-              <div
-                id={shortcutsPopoverId}
-                className="toolbar-help-popover"
-                role="region"
-                aria-label="Keyboard shortcuts"
+            <div className="toolbar-desktop-controls">
+              {!locked && allowPass && activeItem && placements[activeItem.id] !== PASS_TIER_KEY && (
+                <button
+                  type="button"
+                  className="pass-btn"
+                  onClick={() =>
+                    assignTier(activeItem.id, PASS_TIER_KEY, {
+                      autoAdvance: true,
+                      showFeedback: true,
+                    })
+                  }
+                  title={`Mark ${activeItem.name} as Passed / Never Tried (P)`}
+                  aria-label={`Pass on ${activeItem.name} (never tried)`}
+                  data-pass-btn
+                >
+                  <Ban size={13} aria-hidden="true" />
+                  <span>Pass</span>
+                </button>
+              )}
+              {!locked && activeItem && activePlacementVal === PASS_TIER_KEY && (
+                <button
+                  type="button"
+                  className="pass-btn"
+                  onClick={() => handleRestorePassedItem(activeItem.id)}
+                  title={`Restore ${activeItem.name} to Unranked (Backspace)`}
+                  aria-label={`Unrank ${activeItem.name}`}
+                  data-toolbar-unrank-pass
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>Unrank</span>
+                </button>
+              )}
+              <div className="toolbar-help-wrap" ref={helpWrapRef}>
+                <button
+                  ref={helpBtnRef}
+                  type="button"
+                  className={`btn btn-ghost btn-icon toolbar-help-btn ${
+                    shortcutsOpen ? 'is-active' : ''
+                  }`}
+                  aria-label="Keyboard shortcuts"
+                  aria-expanded={shortcutsOpen}
+                  aria-haspopup="true"
+                  aria-controls={shortcutsPopoverId}
+                  title="Keyboard shortcuts"
+                  onClick={() => setShortcutsOpen((open) => !open)}
+                >
+                  <span aria-hidden="true">?</span>
+                </button>
+                {shortcutsOpen && (
+                  <div
+                    id={shortcutsPopoverId}
+                    className="toolbar-help-popover"
+                    role="region"
+                    aria-label="Keyboard shortcuts"
+                  >
+                    <span className="toolbar-help-copy">
+                      {editableTiles
+                        ? `Click tile to edit · ${tierShortcutSpan} to place · Space + arrows on focused tile to reorder · ←/→ switch · E edit · Cmd+Z undo`
+                        : `${tierShortcutSpan} to place · P pass · Space + arrows on focused tile to reorder · ←/→ switch · Backspace unrank · Cmd+Z undo`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className={`btn btn-ghost btn-icon sfx-toggle-btn ${sfxEnabled ? 'is-active' : ''}`}
+                aria-pressed={sfxEnabled}
+                aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+                title={sfxEnabled ? 'Sound effects on' : 'Sound effects muted'}
+                onClick={() => {
+                  const next = !sfxEnabled;
+                  setSoundEnabled(next);
+                  if (next) playSound('place');
+                }}
+                data-sfx-toggle
               >
-                <span className="toolbar-help-copy">
-                  {editableTiles
-                    ? `Click tile to edit · ${tierShortcutSpan} to place · Space + arrows on focused tile to reorder · ←/→ switch · E edit · Cmd+Z undo`
-                    : `${tierShortcutSpan} to place · P pass · Space + arrows on focused tile to reorder · ←/→ switch · Backspace unrank · Cmd+Z undo`}
-                </span>
+                {sfxEnabled ? (
+                  <Volume2 size={14} aria-hidden="true" />
+                ) : (
+                  <VolumeX size={14} aria-hidden="true" />
+                )}
+              </button>
+
+              {hasAnyImages && !editorialArt && (
+                <button
+                  type="button"
+                  className={`btn btn-secondary btn-xs label-toggle-btn ${
+                    labelsVisible ? 'is-active' : ''
+                  }`}
+                  aria-pressed={labelsVisible}
+                  aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
+                  title={labelsVisible ? 'Hide tile labels (L)' : 'Show tile labels (L)'}
+                  onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
+                >
+                  Aa
+                </button>
+              )}
+
+              {!locked && (
+                <div className="ranking-history-btns">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    disabled={history.length === 0}
+                    onClick={handleUndo}
+                    aria-label="Undo"
+                    title="Undo (Cmd+Z)"
+                  >
+                    <Undo2 size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    disabled={redoStack.length === 0}
+                    onClick={handleRedo}
+                    aria-label="Redo"
+                    title="Redo (Cmd+Shift+Z)"
+                  >
+                    <Redo2 size={14} aria-hidden="true" />
+                  </button>
+                  {handledCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={handleReset}
+                      aria-label="Reset board"
+                      title="Reset board"
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {actionSlot && (
+              <div
+                className={`toolbar-action-slot ${
+                  hideActionSlotOnMobileEmpty ? 'is-hidden-mobile-empty' : ''
+                }`}
+              >
+                {actionSlot}
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            className={`btn btn-ghost btn-icon sfx-toggle-btn ${sfxEnabled ? 'is-active' : ''}`}
-            aria-pressed={sfxEnabled}
-            aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-            title={sfxEnabled ? 'Sound effects on' : 'Sound effects muted'}
-            onClick={() => {
-              const next = !sfxEnabled;
-              setSoundEnabled(next);
-              if (next) playSound('place');
-            }}
-            data-sfx-toggle
-          >
-            {sfxEnabled ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
-          </button>
-
-          {hasAnyImages && !editorialArt && (
-            <button
-              type="button"
-              className={`btn btn-secondary btn-xs label-toggle-btn ${
-                labelsVisible ? 'is-active' : ''
-              }`}
-              aria-pressed={labelsVisible}
-              aria-label={labelsVisible ? 'Hide tile labels' : 'Show tile labels'}
-              title={labelsVisible ? 'Hide tile labels (L)' : 'Show tile labels (L)'}
-              onClick={() => setLabelMode(labelsVisible ? 'off' : 'scrim')}
-            >
-              Aa
-            </button>
-          )}
-
-          {!locked && (
-            <div className="ranking-history-btns">
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                disabled={history.length === 0}
-                onClick={handleUndo}
-                aria-label="Undo"
-                title="Undo (Cmd+Z)"
-              >
-                <Undo2 size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                disabled={redoStack.length === 0}
-                onClick={handleRedo}
-                aria-label="Redo"
-                title="Redo (Cmd+Shift+Z)"
-              >
-                <Redo2 size={14} aria-hidden="true" />
-              </button>
-              {handledCount > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-icon"
-                  onClick={handleReset}
-                  aria-label="Reset board"
-                  title="Reset board"
-                >
-                  <RotateCcw size={14} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )}
-          {actionSlot}
         </div>
-      </div>
       )}
 
-      {/* S / A / B / C / D / F Tier Board + Non-Sticky Unranked Pool inside @dnd-kit */}
+      {/* S / A / B / C / D / F Tier Board + Non-Sticky Unranked Pool + Mobile Dock Carousel inside @dnd-kit */}
       <DndContext
         sensors={sensors}
         collisionDetection={tierCollisionDetection}
+        measuring={DND_MEASURING_CONFIG}
         accessibility={{ announcements: dndAnnouncements }}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
@@ -1878,8 +2662,10 @@ export function TierBoardRanking({
               rowItems={itemsByTier[tier.key]}
               locked={locked}
               isOver={overZone === tier.key}
+              justPlaced={justPlacedTier?.key === tier.key}
+              isDraggingAny={activeDragId !== null}
               selectedItemId={activeItem?.id ?? null}
-              activeItemName={activeItem?.name ?? null}
+              activeItemName={rowAssignItem?.name ?? null}
               editableTiles={editableTiles}
               compact={compact}
               boardMode={boardMode}
@@ -1890,7 +2676,7 @@ export function TierBoardRanking({
                 tierIdx === 0 && scoredCount === 0 && items.length > 0 && !locked
               }
               onClickTierStamp={onClickTierStamp}
-              onQuickAssignTier={onClickTierStamp ? undefined : handleQuickAssignTier}
+              onQuickAssignTier={onClickTierStamp ? undefined : handleRowQuickAssignTier}
               onRemoveItem={onRemoveItem}
               onSelectItem={handleTileSelect}
             />
@@ -1938,6 +2724,7 @@ export function TierBoardRanking({
             unrankedItems={unrankedItems}
             locked={locked}
             isOver={overZone === 'UNRANKED'}
+            hideOnMobileDock={hideUnrankedTrayOnMobile}
             selectedItemId={activeItem?.id ?? null}
             editableTiles={editableTiles}
             compact={compact}
@@ -1951,15 +2738,124 @@ export function TierBoardRanking({
           />
         )}
 
-        <DragOverlay dropAnimation={null}>
+        {/* Minimal Clean Mobile Bottom Contender Dock (unmounts when all items placed & not editing; hidden >=1024px) */}
+        {showMobileDock && (
+          <div className="quick-tier-dock" role="region" aria-label="Unranked contender tray">
+            <div className="quick-dock-inner">
+              {showPlacedEditBar && activeItem ? (
+                /* Compact inline edit bar shown ONLY when user explicitly taps a placed/passed tile */
+                <div className="quick-dock-edit-bar" data-dock-edit-state>
+                  <div className="quick-dock-edit-lead">
+                    <span className="quick-dock-edit-badge">
+                      {activePlacementLabel ?? 'PASS'}
+                    </span>
+                    <strong className="quick-dock-edit-name">
+                      {activeHideLabel && activeItemIndex >= 0
+                        ? `Photo #${activeItemIndex + 1}`
+                        : activeItem.name}
+                    </strong>
+                  </div>
+
+                  <div className="quick-dock-edit-controls">
+                    {activePlacementLabel && (
+                      <>
+                        <button
+                          type="button"
+                          className="dock-action-btn quick-nav-icon-btn"
+                          disabled={activeTileTierIndex <= 0}
+                          onClick={() => handleNudgeWithinTier(activeItem.id, -1)}
+                          aria-label={`Move ${activeItem.name} left in ${activePlacementLabel}-Tier`}
+                          data-dock-move-left
+                        >
+                          <ArrowLeft size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="dock-action-btn quick-nav-icon-btn"
+                          disabled={
+                            activeTileTierIndex < 0 ||
+                            activeTileTierIndex >= activeTierItems.length - 1
+                          }
+                          onClick={() => handleNudgeWithinTier(activeItem.id, 1)}
+                          aria-label={`Move ${activeItem.name} right in ${activePlacementLabel}-Tier`}
+                          data-dock-move-right
+                        >
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="dock-action-btn"
+                      onClick={() => {
+                        setEditingInDock(false);
+                        assignTier(activeItem.id, null, { autoAdvance: false });
+                      }}
+                      data-dock-unrank
+                    >
+                      Unrank
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs dock-edit-done-btn"
+                      onClick={() => {
+                        setEditingInDock(false);
+                        if (allPlaced) {
+                          setSelectedItemId(null);
+                        } else {
+                          setSelectedItemId(pickNextUnranked(placements, skippedIds));
+                        }
+                      }}
+                      data-dock-edit-done
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              ) : dockActiveItem ? (
+                <>
+                  <div className="quick-dock-swipe-cue" aria-hidden="true">
+                    <span>‹ Swipe · Drag up or tap a tier ›</span>
+                  </div>
+
+                  <div
+                    ref={dockStripRef}
+                    className={`quick-dock-strip ${
+                      boardMode === 'visual' ? 'is-visual-strip' : 'is-text-strip'
+                    }`}
+                    role="list"
+                    aria-label="Unranked contenders"
+                    data-dock-strip
+                  >
+                    {unrankedItems.map((item) => (
+                      <DockDraggableTile
+                        key={item.id}
+                        item={item}
+                        selected={dockActiveItem.id === item.id}
+                        disabled={locked}
+                        boardMode={boardMode}
+                        labelMode={labelMode}
+                        editorialArt={editorialArt}
+                        onSelectItem={handleDockStripSelect}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        <DragOverlay dropAnimation={null} zIndex={999}>
           {draggedItem ? (
             <div className="drag-overlay-card">
               <ItemTile
                 item={draggedItem}
-                compact={compact}
+                compact={activeDragFromDock ? false : compact}
                 boardMode={boardMode}
                 labelMode={labelMode}
                 editorialArt={editorialArt}
+                tileContext={activeDragFromDock ? 'dock' : 'board'}
               />
             </div>
           ) : null}
@@ -2003,273 +2899,6 @@ export function TierBoardRanking({
           >
             <X size={13} aria-hidden="true" />
           </button>
-        </div>
-      )}
-
-      {/* Mobile & Tablet Ergonomic Rapid 1-Tap Dock (hidden on >=1024px desktop or when hideMobileDock is set) */}
-      {!locked && !hideMobileDock && (activeItem || (allPlaced && dockPrimaryAction)) && (
-        <div className="quick-tier-dock" role="region" aria-label="Quick 1-tap tier assignment bar">
-          <div className="quick-dock-inner">
-            {allPlaced && dockPrimaryAction && !editingInDock ? (
-              <div
-                className={`quick-dock-complete ${dockSecondaryAction ? 'has-dual-actions' : ''}`}
-              >
-                <div className="quick-dock-meta">
-                  <div className="quick-dock-complete-eyebrow">
-                    <span className="quick-dock-eyebrow">
-                      {passedCount > 0
-                        ? `${scoredCount} RANKED`
-                        : `ALL ${items.length} CONTENDERS RANKED`}
-                    </span>
-                    {passedCount > 0 && (
-                      <button
-                        type="button"
-                        className="dock-pass-badge"
-                        onClick={handleReviewPassedInDock}
-                        data-dock-pass-badge
-                        aria-label={`${passedCount} Passed — review passed items`}
-                      >
-                        <Ban size={11} aria-hidden="true" />
-                        <span>{passedCount} Passed</span>
-                      </button>
-                    )}
-                  </div>
-                  <strong className="quick-dock-title">
-                    {scoredCount === 0 ? 'Rank at least 1 contender to lock in' : dockCompleteTitle}
-                  </strong>
-                </div>
-                {dockSecondaryAction ? (
-                  <div className="quick-dock-complete-actions">
-                    {dockPrimaryAction}
-                    {dockSecondaryAction}
-                  </div>
-                ) : (
-                  <div className="quick-dock-complete-cta">{dockPrimaryAction}</div>
-                )}
-              </div>
-            ) : activeItem ? (
-              <>
-                {showMobileDockPassBar && (
-                  <button
-                    type="button"
-                    className="dock-pass-bar"
-                    onClick={handleReviewPassedInDock}
-                    data-dock-pass-badge
-                    aria-label={`${passedCount} Passed — jump to Passed shelf`}
-                  >
-                    <span className="dock-pass-bar-left">
-                      <Ban size={12} aria-hidden="true" />
-                      <span>{passedCount} Passed</span>
-                    </span>
-                    <span className="dock-pass-bar-cta">Review</span>
-                  </button>
-                )}
-
-                <div className="quick-dock-item">
-                  <div className="quick-dock-identity">
-                    {activeItem.imageUrl && (
-                      <div
-                        className={`quick-dock-thumb ${
-                          activeItem.imageFit === 'contain' ? 'is-fit-contain' : ''
-                        } ${activeHideLabel ? 'is-photo-only' : ''}`}
-                      >
-                        <img
-                          src={activeItem.imageUrl}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                        />
-                      </div>
-                    )}
-                    <div className="quick-dock-meta">
-                      <span className="quick-dock-eyebrow">
-                        {activePlacementLabel
-                          ? `IN ${activePlacementLabel}-TIER`
-                          : activePlacementVal === PASS_TIER_KEY
-                            ? passedCount > 1 && activePassedIndex >= 0
-                              ? `PASSED · ${activePassedIndex + 1} OF ${passedCount}`
-                              : 'PASSED / NEVER TRIED'
-                            : `NEXT UP · ${unrankedItems.length} LEFT`}
-                      </span>
-                      {activeHideLabel ? (
-                        activeItemIndex >= 0 ? (
-                          <span className="quick-dock-title is-subtle">
-                            #{activeItemIndex + 1}
-                          </span>
-                        ) : null
-                      ) : (
-                        <strong className="quick-dock-title">{activeItem.name}</strong>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="quick-dock-nav">
-                    {placements[activeItem.id] ? (
-                      <>
-                        {activePlacementVal === PASS_TIER_KEY && passedCount > 1 && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                              onClick={() => handleStepPassed(-1)}
-                              aria-label="Previous passed item"
-                            >
-                              <ChevronLeft size={16} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                              onClick={() => handleStepPassed(1)}
-                              aria-label="Next passed item"
-                            >
-                              <ChevronRight size={16} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                        {allowPass && placements[activeItem.id] !== PASS_TIER_KEY && (
-                          <button
-                            type="button"
-                            className="pass-btn"
-                            onClick={() =>
-                              assignTier(activeItem.id, PASS_TIER_KEY, {
-                                autoAdvance: true,
-                                showFeedback: true,
-                              })
-                            }
-                            aria-label={`Pass on ${activeItem.name}`}
-                            data-quick-pass
-                          >
-                            Pass
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs"
-                          onClick={() => assignTier(activeItem.id, null, { autoAdvance: false })}
-                        >
-                          Unrank
-                        </button>
-                        {allPlaced && editingInDock ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-xs dock-edit-done-btn"
-                            onClick={() => setEditingInDock(false)}
-                          >
-                            Done
-                          </button>
-                        ) : activePlacementVal === PASS_TIER_KEY && !allPlaced ? (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-xs dock-edit-done-btn"
-                            onClick={() => {
-                              setEditingInDock(false);
-                              setSelectedItemId(pickNextUnranked(placements, skippedIds));
-                            }}
-                          >
-                            Back
-                          </button>
-                        ) : null}
-                      </>
-                    ) : (
-                      <>
-                        {allowPass && (
-                          <button
-                            type="button"
-                            className="pass-btn"
-                            onClick={() =>
-                              assignTier(activeItem.id, PASS_TIER_KEY, {
-                                autoAdvance: true,
-                                showFeedback: true,
-                              })
-                            }
-                            aria-label={`Pass on ${activeItem.name} (never tried)`}
-                            data-quick-pass
-                          >
-                            Pass
-                          </button>
-                        )}
-                        {unrankedItems.length > 1 && (
-                          <>
-                            {scoredCount === 0 && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                                onClick={() => handleStepQueue(-1)}
-                                aria-label="Previous unranked item"
-                              >
-                                <ChevronLeft size={16} aria-hidden="true" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-xs"
-                              onClick={handleSkipCurrent}
-                              data-quick-skip
-                            >
-                              <SkipForward size={13} aria-hidden="true" />
-                              <span>Skip</span>
-                            </button>
-                            {scoredCount === 0 && (
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-xs quick-nav-icon-btn"
-                                onClick={() => handleStepQueue(1)}
-                                aria-label="Next unranked item"
-                              >
-                                <ChevronRight size={16} aria-hidden="true" />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </>
-                    )}
-                    {!allPlaced &&
-                      scoredCount >= 1 &&
-                      activePlacementVal !== PASS_TIER_KEY &&
-                      inlineDockLockAction}
-                  </div>
-                </div>
-
-                <div
-                  className="quick-dock-buttons"
-                  style={
-                    tiers.length !== 6
-                      ? {
-                          gridTemplateColumns:
-                            tiers.length > 6
-                              ? 'repeat(4, minmax(0, 1fr))'
-                              : `repeat(${tiers.length}, minmax(0, 1fr))`,
-                        }
-                      : undefined
-                  }
-                >
-                  {tiers.map((tier) => {
-                    const isCurrent = placements[activeItem.id] === tier.key;
-                    return (
-                      <button
-                        key={tier.key}
-                        type="button"
-                        className={`quick-tier-btn ${isCurrent ? 'is-current' : ''}`}
-                        style={{
-                          backgroundColor: tier.color,
-                          color: tier.textColor,
-                        }}
-                        aria-label={`Assign ${activeItem.name} to ${tier.label}-Tier`}
-                        data-quick-tier={tier.key}
-                        onClick={() =>
-                          assignTier(activeItem.id, tier.key, {
-                            autoAdvance: true,
-                            showFeedback: false,
-                          })
-                        }
-                      >
-                        {tier.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            ) : null}
-          </div>
         </div>
       )}
     </div>

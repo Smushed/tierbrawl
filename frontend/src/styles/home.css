@@ -486,5 +486,11 @@
     }
   }
 
+  @media (max-width: 639px), (pointer: coarse) {
+    .hero-join-controls input {
+      font-size: max(1rem, 16px);
+    }
+  }
+
 
 }

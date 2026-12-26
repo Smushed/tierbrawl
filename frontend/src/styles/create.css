@@ -1224,4 +1224,12 @@
     }
   }
 
+  @media (max-width: 639px), (pointer: coarse) {
+    .autocomplete-input,
+    .builder-min-players-input,
+    .builder-pack-select {
+      font-size: max(1rem, 16px);
+    }
+  }
+
 }

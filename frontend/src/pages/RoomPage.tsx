@@ -1145,7 +1145,10 @@ export function RoomPage() {
                     placeholder="e.g. Jordan, HotTakeKing, Sam"
                     value={joinName}
                     onChange={(e) => setJoinName(e.target.value)}
-                    autoFocus
+                    autoFocus={
+                      typeof window !== 'undefined' &&
+                      Boolean(window.matchMedia?.('(pointer: fine)').matches)
+                    }
                   />
                 </label>
 
@@ -1229,7 +1232,8 @@ export function RoomPage() {
           <div className="warroom-meta-line">
             <span className="blind-mode-pill" data-blind-mode-pill>
               <EyeOff size={12} aria-hidden="true" />
-              <span>Blind Mode — picks stay hidden until reveal</span>
+              <span className="blind-mode-full">Blind Mode — picks stay hidden until reveal</span>
+              <span className="blind-mode-short" aria-hidden="true">Blind</span>
             </span>
             {currentRound >= 2 && (
               <span className="pill pill-gold" data-series-round-pill>

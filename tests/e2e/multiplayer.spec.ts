@@ -125,16 +125,19 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await expect(guestPage.locator('[data-lock-progress]')).toContainText('1/2');
     await assertNoHorizontalOverflow(guestPage, 'ranking-mobile');
 
-    // Regression guard: mobile Skip advances without jumping back to item #1
-    const firstDockTitle = await guestPage.locator('.quick-dock-title').textContent();
-    await guestPage.locator('[data-quick-skip]').click();
-    const secondDockTitle = await guestPage.locator('.quick-dock-title').textContent();
-    expect(secondDockTitle).not.toBe(firstDockTitle);
-    await guestPage.getByRole('button', { name: 'Previous unranked item' }).click();
+    // Mobile dock carousel selection: tapping contender #2 focuses it, tapping #1 restores In-N-Out Burger
+    const dockTiles = guestPage.locator('[data-dock-strip] .item-tile');
+    await expect(dockTiles.nth(0)).toHaveClass(/is-selected/);
+    await dockTiles.nth(1).click();
+    await expect(dockTiles.nth(1)).toHaveClass(/is-selected/);
+    await dockTiles.nth(0).click();
+    await expect(dockTiles.nth(0)).toHaveClass(/is-selected/);
 
-    // Guest ranks via 1-tap bottom dock (In-N-Out in F-Tier -> wildest hot take) and locks in
+    // Guest ranks via 1-tap tier stamps (In-N-Out in F-Tier -> wildest hot take) and locks in
     for (const tier of ['F', 'S', 'B', 'A', 'D', 'F'] as const) {
-      await guestPage.locator(`[data-quick-tier="${tier}"]`).click();
+      const stamp = guestPage.locator(`[data-quick-tier="${tier}"]`);
+      await stamp.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await stamp.click();
     }
     await guestPage.locator('[data-lock-btn]').click();
     await expect(guestPage.locator('.locked-waiting-banner')).toBeVisible();
@@ -352,15 +355,20 @@ test('Multiplayer blind ranking -> manual reveal -> tabbed Verdict/Chirps/Fan Po
     await guestPage.waitForURL(new RegExp(`/r/${nextRoomCode}$`));
     await expect(guestPage.locator('input[placeholder*="Jordan"]')).toHaveValue('MobileJordan');
 
-    // Mobile dock Pass flow: Pass -> dock Passed review bar appears -> tap to review & rank straight from dock
+    // Mobile Pass flow: top toolbar Pass -> Passed shelf & toolbar badge appear -> tap passed tile to rank into A-Tier
     await guestPage.getByRole('button', { name: /Enter Blind Ranking/i }).click();
-    await guestPage.locator('[data-quick-pass]').click();
+    await guestPage.locator('[data-toolbar-more-btn]').click();
+    await guestPage.locator('[data-mobile-pass-btn]').click();
     await expect(guestPage.locator('[data-pass-shelf]')).toBeVisible();
-    await expect(guestPage.locator('[data-dock-pass-badge]')).toContainText('1 Passed');
+    await expect(guestPage.locator('[data-toolbar-pass-badge]')).toContainText('1 Passed');
     await assertNoHorizontalOverflow(guestPage, 'ranking-mobile-with-pass');
-    await guestPage.locator('[data-dock-pass-badge]').click();
-    await expect(guestPage.locator('.quick-dock-eyebrow')).toContainText('PASSED');
-    await guestPage.locator('[data-quick-tier="A"]').click();
+    await guestPage.locator('[data-pass-shelf] .item-tile').first().click();
+    await expect(guestPage.locator('[data-dock-edit-state] .quick-dock-edit-badge')).toHaveText(
+      'PASS'
+    );
+    const aStamp = guestPage.locator('[data-quick-tier="A"]');
+    await aStamp.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await aStamp.click();
     await expect(guestPage.locator('[data-pass-shelf]')).toHaveCount(0);
     await expect(guestPage.locator('[data-tier-row="A"] .item-tile')).toHaveCount(1);
 
@@ -585,11 +593,15 @@ test('Solo vs. crowd scoring, zero-ad/zero-data-sale privacy page, Escape modal 
     // 1. Solo ranking against crowd renders comparison board above mobile fold and switches to crowd view
     await page.goto(`${baseURL}/solo/fast-food-chains`);
     await expect(page.locator('.ad-slot')).toHaveCount(0);
-    // Skip Lock-In fix: after placing >= 1 item, inline Finish button appears right in the mobile dock
-    await page.locator('[data-quick-tier="F"]').click();
-    await expect(page.locator('.quick-tier-dock .dock-lock-btn')).toBeVisible();
+    // Top Finish CTA: after placing >= 1 item, top Reveal Crowd Verdict CTA is visible in .ranking-toolbar
+    const soloFStamp = page.locator('[data-quick-tier="F"]');
+    await soloFStamp.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await soloFStamp.click();
+    await expect(page.locator('[data-solo-submit]')).toBeVisible();
+    const soloSStamp = page.locator('[data-quick-tier="S"]');
+    await soloSStamp.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     for (let i = 0; i < 4; i += 1) {
-      await page.locator('[data-quick-tier="S"]').click();
+      await soloSStamp.click();
     }
     await page.locator('[data-solo-submit]').click();
     await expect(page.locator('.tier-board.is-revealed')).toBeVisible();
@@ -1087,7 +1099,9 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
       const snapshot = () =>
         page.evaluate(() => {
           const board = document.querySelector('.tier-board')!.getBoundingClientRect();
-          const tray = document.querySelector('.unranked-tray')!.getBoundingClientRect();
+          const trayEl = document.querySelector<HTMLElement>('.unranked-tray');
+          const trayVisible = Boolean(trayEl && getComputedStyle(trayEl).display !== 'none');
+          const tray = trayEl?.getBoundingClientRect();
           const rowHeights = [...document.querySelectorAll('.tier-row')].map((row) =>
             Math.round(row.getBoundingClientRect().height)
           );
@@ -1098,7 +1112,7 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
           return {
             boardHeight: Math.round(board.height),
             boardBottom: Math.round(board.bottom + window.scrollY),
-            trayTop: Math.round(tray.top + window.scrollY),
+            trayTop: trayVisible && tray ? Math.round(tray.top + window.scrollY) : null,
             rowHeights,
             tiles,
           };
@@ -1106,9 +1120,11 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
 
       const before = await snapshot();
       if (vp.name === 'desktop-1440') {
-        expect(before.trayTop).toBeLessThan(vp.height);
+        expect(before.trayTop!).toBeLessThan(vp.height);
       } else if (vp.name === 'desktop-1280') {
         expect(before.boardBottom).toBeLessThanOrEqual(vp.height);
+      } else {
+        expect(before.trayTop).toBeNull();
       }
 
       if (!vp.mobile) {
@@ -1137,7 +1153,9 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
         }
       } else {
         for (const tier of ['S', 'A', 'B', 'C', 'D', 'F'] as const) {
-          await page.locator(`[data-quick-tier="${tier}"]`).click();
+          const stamp = page.locator(`[data-quick-tier="${tier}"]`);
+          await stamp.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+          await stamp.click();
         }
       }
 
@@ -1151,7 +1169,14 @@ test('Tier rows stay height-locked with 0px unranked-tray shift on drop across d
       }
 
       // Toggling tile labels (Aa) must not shift board height or unranked tray
-      await page.locator('.label-toggle-btn').click();
+      if (!vp.mobile) {
+        await page.locator('.label-toggle-btn').click();
+      } else {
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await page.locator('[data-toolbar-more-btn]').click();
+        await page.locator('[data-mobile-label-toggle]').click();
+        await page.keyboard.press('Escape');
+      }
       const labelsOff = await snapshot();
       expect(labelsOff.boardHeight).toBe(before.boardHeight);
       expect(labelsOff.trayTop).toBe(before.trayTop);

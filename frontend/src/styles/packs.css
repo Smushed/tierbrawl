@@ -1058,4 +1058,11 @@
     }
   }
 
+  @media (max-width: 639px), (pointer: coarse) {
+    .search-box-inline input,
+    .quick-host-input {
+      font-size: max(1rem, 16px);
+    }
+  }
+
 }
